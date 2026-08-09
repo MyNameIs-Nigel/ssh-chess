@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
 // allEnv is every CHESS_* variable Load reads. clearEnv blanks all of them so
@@ -151,6 +153,7 @@ func TestLoadRejects(t *testing.T) {
 		{"engine threads zero", "CHESS_ENGINE_THREADS", "0"},
 		{"engine timeout below one second", "CHESS_ENGINE_TIMEOUT", "100ms"},
 		{"max spectators negative", "CHESS_MAX_SPECTATORS", "-1"},
+		{"unknown theme", "CHESS_THEME", "solarized"},
 	}
 
 	for _, tc := range cases {
@@ -234,6 +237,15 @@ func TestLoadAccepts(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "a registered theme",
+			key:  "CHESS_THEME", value: "brutalist",
+			check: func(t *testing.T, c Config) {
+				if c.Theme != "brutalist" {
+					t.Fatalf("Theme = %q, want brutalist", c.Theme)
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -246,6 +258,37 @@ func TestLoadAccepts(t *testing.T) {
 				t.Fatalf("Load() with %s=%q: %v", tc.key, tc.value, err)
 			}
 			tc.check(t, cfg)
+		})
+	}
+}
+
+// TestUnknownThemeListsTheValidNames: an operator who typos CHESS_THEME gets
+// the answer in the boot failure rather than a game that silently looks wrong.
+func TestUnknownThemeListsTheValidNames(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CHESS_THEME", "solarized")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("an unknown theme was accepted")
+	}
+	for _, name := range []string{"phosphor", "ivory", "brutalist", "neon", "parchment"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not list the valid theme %q", err, name)
+		}
+	}
+}
+
+// TestEveryRegisteredThemeIsAcceptedByConfig keeps the two lists from drifting:
+// a theme that exists but cannot be selected is not a theme.
+func TestEveryRegisteredThemeIsAcceptedByConfig(t *testing.T) {
+	for _, name := range theme.Names() {
+		t.Run(name, func(t *testing.T) {
+			clearEnv(t)
+			t.Setenv("CHESS_THEME", name)
+			if _, err := Load(); err != nil {
+				t.Fatalf("CHESS_THEME=%s rejected: %v", name, err)
+			}
 		})
 	}
 }

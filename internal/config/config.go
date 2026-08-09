@@ -9,7 +9,10 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
 // Config holds server settings from CHESS_* environment variables.
@@ -150,11 +153,12 @@ func Load() (Config, error) {
 	if cfg.MatchStaleAfter < time.Minute {
 		return Config{}, fmt.Errorf("CHESS_MATCH_STALE_AFTER must be at least 1m")
 	}
-	if cfg.Theme == "" {
-		// phase1/02 tightens this to theme.ByName so an unknown CHESS_THEME
-		// fails fast with the valid names listed, rather than booting into a
-		// zero-valued palette.
-		return Config{}, fmt.Errorf("CHESS_THEME must not be empty")
+	if _, ok := theme.ByName(cfg.Theme); !ok {
+		// Fail fast with the valid names rather than falling back to the
+		// default: silently ignoring a typo in CHESS_THEME would leave an
+		// operator staring at a game that does not look the way they asked.
+		return Config{}, fmt.Errorf("CHESS_THEME must be one of %s, got %q",
+			strings.Join(theme.SortedNames(), ", "), cfg.Theme)
 	}
 	if cfg.DefaultSlot == "" {
 		// phase1/05 tightens this to identity.SanitizeSlot once that package

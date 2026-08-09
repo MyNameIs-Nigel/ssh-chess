@@ -54,6 +54,16 @@ one — it is what would make the gallery need a running program. Enforce it wit
 
 ### `theme.Theme`
 
+Colour tokens are a package-local `type Color string` (a hex string, an ANSI index, or `""`), not
+`lipgloss.Color` — in lipgloss v2 `Color` is a *function* returning `color.Color`, so it cannot
+name a field type. The indirection earns its keep anyway: `""` means "emit no colour at all",
+which is how `brutalist` stays genuinely colourless rather than merely low-contrast, and it keeps
+palettes as plain comparable data.
+
+Every style is built through `Theme.Fg` / `Theme.FgBg`, which short-circuit on `ASCIIOnly`. That
+makes "no colour" a structural property of the theme rather than a convention each renderer has to
+remember.
+
 ```go
 type Theme struct {
 	Name        string
@@ -61,17 +71,19 @@ type Theme struct {
 	ASCIIOnly   bool   // no box drawing, no figurines, no colour beyond bold/dim/reverse
 
 	// Ground
-	Bg, Panel, Ink, Dim, Accent, Warn, Danger, Good lipgloss.Color
+	Bg, Panel, Ink, Dim, Accent, Warn, Danger, Good Color
 
 	// Board
-	LightSquare, DarkSquare lipgloss.Color
-	LightPiece, DarkPiece   lipgloss.Color
-	Selected, LegalMove     lipgloss.Color
-	LastMove, CheckSquare   lipgloss.Color
+	LightSquare, DarkSquare Color
+	LightPiece, DarkPiece   Color
+	Selected, LegalMove     Color
+	LastMove, CheckSquare   Color
 
 	Border  BorderSet
 	Pieces  PieceSet
 	Squares SquareStyle
+
+	SpacedHeadings bool // "G A M B I T" — the neon cabinet look
 }
 
 type BorderSet struct {
@@ -175,7 +187,7 @@ type PlayerCard struct {
 	Captured  []Piece
 }
 
-type TitleView   struct{ Version, Channel, Tagline string; Menu []MenuItem }
+type TitleView   struct{ Version, Channel, Tagline string; Menu []MenuItem; Selected int }
 type LobbyView   struct{ Handle string; Modes []MenuItem; Selected int; Resume *ResumeCard; Watchable []WatchRow }
 type ResultView  struct{ Board BoardView; Headline, Detail string; Record RecordLine; Actions []MenuItem }
 type ArchiveView struct{ Rows []ArchiveRow; Selected int; Page, Pages int; PGN string }
@@ -185,7 +197,19 @@ type MenuItem struct{ Label, Hint string; Locked bool; LockNote string }
 ```
 
 `MenuItem.Locked` exists from Phase 1 because `phase2/05` needs to render
-`🔒 MULTIPLAYER — arrives in beta` and the gallery should show that state immediately.
+`MULTIPLAYER ⚿ — arrives in beta` and the gallery should show that state immediately.
+
+**Every glyph the theme emits must be one display column.** The board's cell arithmetic and every
+padded panel row assume it, so a double-width rune shears the whole frame. That is why the lock is
+`⚿` (U+26BF) and not the padlock emoji this doc originally specified: 🔒 measures two columns, and
+terminals disagree about it besides. `theme_test.go` asserts the width of every glyph, piece and
+border part.
+
+`Theme.Fold` rewrites a finished frame to pure ASCII for ASCII-only themes, applied once in
+`frame()` on the composed output. `brutalist`'s promise is that it works on a terminal with no
+Unicode and no colour, and a promise that depends on every caller remembering to pass ASCII
+strings is not a promise — handles, status text and SAN all arrive from outside this package.
+Every replacement is one column wide, so padding computed before the fold survives it.
 
 Render functions are pure and total — every one must produce sane output for a zero-valued struct:
 
@@ -209,8 +233,10 @@ func Render(screen Screen, v any, t theme.Theme, w, h int) (string, error) // ga
 - The board is 8 rows of 8 cells, cell width 3 (`" ♞ "`). That is 24 columns plus a 2-column rank
   gutter and a file legend row — 26×9 — which leaves ≥ 50 columns for the side panel at the 80
   floor. Every layout decision follows from that budget; write it down in a comment.
-- Hitboxes are rebuilt from scratch on every render pass, so stale boxes are impossible. Render
-  functions take an optional `*hitbox.Registry`; the gallery passes `nil`.
+- Hitboxes are rebuilt from scratch on every render pass, so stale boxes are impossible. This task
+  builds `internal/tui/hitbox` and tests it standalone; the renderers do not take a registry yet.
+  `phase1/04` adds it as a trailing optional parameter at the same time as it wires the mouse, so
+  the documented four-argument `Render*` calls — the gallery's, among them — keep working.
 
 ## Acceptance criteria
 
