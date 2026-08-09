@@ -15,6 +15,7 @@ import (
 
 	"github.com/charmbracelet/ssh"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/bot/uci"
 	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
@@ -63,8 +64,14 @@ func Run() {
 	resolver := identity.NewResolver(cfg.DefaultSlot, proxyKeys)
 	logger.Debug("identity ready", "proxy_keys", len(proxyKeys))
 
-	// 6. phase2/02: match.NewManager(...) + server.RegisterShutdownHook(mgr.Shutdown).
-	// 7. phase2/03: bot.NewPool(...) + its shutdown hook.
+	// 6. phase2/05: match.NewManager(...) + server.RegisterShutdownHook(mgr.Shutdown).
+
+	// 7. The Stockfish pool. NewPool probes once, here, and a failed probe is
+	//    a warn rather than a fatal: a missing engine means every bot falls
+	//    back to the native search, which is a degraded deployment and not a
+	//    broken one. The game must still boot and still be playable.
+	pool := uci.NewPool(cfg, logger)
+	server.RegisterShutdownHook(pool.Shutdown)
 
 	// 8. The SSH server.
 	srv, err := server.New(cfg, logger, resolver)

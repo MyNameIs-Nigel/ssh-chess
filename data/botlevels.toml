@@ -1,0 +1,78 @@
+# The six opponents, weakest to strongest.
+#
+# `engine` picks where strength comes from. "stockfish" levels still set
+# native_depth, because Stockfish may be missing, hung, or returning nonsense,
+# and a level with no defined fallback would be a level that cannot be played
+# (docs/phase2/03-bot-drivers-native-and-stockfish.md, rule 2: an engine
+# failure must never end a match).
+#
+# Level 1 is native-only on purpose. Stockfish's UCI_LimitStrength floor is
+# around 1320 Elo, which is far too strong for someone's first game, and
+# weakening it further by mangling its search produces strange, inhuman moves
+# rather than weak ones. A shallow search with an honest blunder rate loses
+# material the way a beginner does.
+#
+# think times are milliseconds. The actual budget is derived from the bot's own
+# remaining clock and clamped into this range, so a bot never spends eight
+# seconds on a 1+0 bullet game and never answers so fast it reads as a lookup
+# table.
+
+[[level]]
+id           = 1
+name         = "PAWN"
+engine       = "native"
+native_depth = 1
+blunder_pct  = 35
+min_think_ms = 250
+max_think_ms = 900
+
+[[level]]
+id           = 2
+name         = "KNIGHT"
+engine       = "stockfish"
+uci_elo      = 1320
+native_depth = 2
+blunder_pct  = 0
+min_think_ms = 250
+max_think_ms = 1500
+
+[[level]]
+id           = 3
+name         = "BISHOP"
+engine       = "stockfish"
+uci_elo      = 1600
+native_depth = 3
+blunder_pct  = 0
+min_think_ms = 300
+max_think_ms = 2000
+
+[[level]]
+id           = 4
+name         = "ROOK"
+engine       = "stockfish"
+uci_elo      = 1900
+native_depth = 4
+blunder_pct  = 0
+min_think_ms = 350
+max_think_ms = 2500
+
+[[level]]
+id           = 5
+name         = "QUEEN"
+engine       = "stockfish"
+uci_elo      = 2400
+native_depth = 4
+blunder_pct  = 0
+min_think_ms = 400
+max_think_ms = 3000
+
+# Level 6 sets no uci_elo: UCI_LimitStrength is omitted entirely and Stockfish
+# plays at full strength.
+[[level]]
+id           = 6
+name         = "KING"
+engine       = "stockfish"
+native_depth = 4
+blunder_pct  = 0
+min_think_ms = 400
+max_think_ms = 4000

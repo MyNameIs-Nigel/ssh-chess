@@ -232,11 +232,101 @@ func TestLoadRejectsMalformedTOML(t *testing.T) {
 	}
 }
 
+// writeTimeControls builds an override directory holding the given
+// timecontrols.toml plus a valid botlevels.toml.
+//
+// CHESS_DATA_DIR swaps the whole embedded fs.FS, not one file, so an override
+// directory has to supply every content file — which is why these fixtures
+// carry a bot-levels file they do not care about.
 func writeTimeControls(t *testing.T, body string) string {
 	t.Helper()
+	return writeContent(t, body, validBotLevelsTOML)
+}
+
+// writeBotLevels is the mirror image: a valid time-controls file plus the
+// bot-levels file under test.
+func writeBotLevels(t *testing.T, body string) string {
+	t.Helper()
+	return writeContent(t, validTimeControlsTOML, body)
+}
+
+func writeContent(t *testing.T, timeControls, botLevels string) string {
+	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "timecontrols.toml"), []byte(body), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "timecontrols.toml"), []byte(timeControls), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "botlevels.toml"), []byte(botLevels), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return dir
 }
+
+const validTimeControlsTOML = `
+[[timecontrol]]
+id           = "blitz-3-2"
+label        = "3+2 BLITZ"
+initial_ms   = 180000
+increment_ms = 2000
+order        = 10
+`
+
+// validBotLevelsTOML is the smallest file that passes validation: six levels,
+// ids 1-6, unique names.
+const validBotLevelsTOML = `
+[[level]]
+id = 1
+name = "ONE"
+engine = "native"
+native_depth = 1
+blunder_pct = 35
+min_think_ms = 250
+max_think_ms = 900
+
+[[level]]
+id = 2
+name = "TWO"
+engine = "stockfish"
+uci_elo = 1320
+native_depth = 2
+min_think_ms = 250
+max_think_ms = 1500
+
+[[level]]
+id = 3
+name = "THREE"
+engine = "stockfish"
+uci_elo = 1600
+native_depth = 3
+min_think_ms = 250
+max_think_ms = 1500
+
+[[level]]
+id = 4
+name = "FOUR"
+engine = "stockfish"
+uci_elo = 1900
+native_depth = 4
+min_think_ms = 250
+max_think_ms = 1500
+
+[[level]]
+id = 5
+name = "FIVE"
+engine = "stockfish"
+uci_elo = 2400
+native_depth = 4
+min_think_ms = 250
+max_think_ms = 1500
+
+` + sixthLevelTOML
+
+// sixthLevelTOML is split out so a test can delete exactly one level.
+const sixthLevelTOML = `[[level]]
+id = 6
+name = "SIX"
+engine = "stockfish"
+native_depth = 4
+min_think_ms = 250
+max_think_ms = 1500
+`
