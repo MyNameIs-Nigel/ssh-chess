@@ -370,20 +370,27 @@ func TestEveryLevelPlaysAFullGame(t *testing.T) {
 				if _, _, over := sim.Status(g); over {
 					break
 				}
-				var mv sim.Move
+				var (
+					mv      sim.Move
+					moveErr error
+				)
 				if g.Position.ToMove == sim.White {
 					// The scripted opponent: always the first legal move.
 					// Weak, deterministic, and it loses to anything.
 					mv = sim.LegalMoves(g.Position)[0]
 				} else {
-					mv, err = b.Move(t.Context(), g, sim.Black)
-					if err != nil {
-						t.Fatalf("ply %d: %v", ply, err)
+					// moveErr, not the err from content.Load above: these
+					// subtests run in parallel, and assigning to a variable
+					// they all close over is a data race. CI's -race caught
+					// exactly that here.
+					mv, moveErr = b.Move(t.Context(), g, sim.Black)
+					if moveErr != nil {
+						t.Fatalf("ply %d: %v", ply, moveErr)
 					}
 				}
-				next, err := sim.Apply(g, mv, 0)
-				if err != nil {
-					t.Fatalf("ply %d: the bot played an illegal move %s: %v", ply, sim.UCI(mv), err)
+				next, applyErr := sim.Apply(g, mv, 0)
+				if applyErr != nil {
+					t.Fatalf("ply %d: the bot played an illegal move %s: %v", ply, sim.UCI(mv), applyErr)
 				}
 				g = next
 			}

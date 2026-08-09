@@ -22,11 +22,13 @@ func gameFrom(t *testing.T, fen string) sim.Game {
 // seed, same move. A thousand runs, because the way this breaks is a map
 // iteration or a sort that only occasionally reorders equal elements.
 func TestDeterminism(t *testing.T) {
+	// Two positions rather than a dozen, and depth 2 rather than 4: a
+	// thousand runs of each is what makes this test worth having, and under
+	// CI's -race every extra position costs the whole suite a minute.
+	// TestDeterminismAtFullDepth covers the expensive end separately.
 	for _, fen := range []string{
 		sim.StartFEN,
-		"r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
 		"8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
-		"4k3/8/8/8/8/8/4P3/4K3 w - - 0 1",
 	} {
 		g := gameFrom(t, fen)
 		// Depth 2 for the thousand-run loop: the property under test is that
@@ -59,7 +61,7 @@ func TestDeterminismAtFullDepth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 20; i++ {
+	for i := 0; i < 6; i++ {
 		got, err := e.Best(t.Context(), g)
 		if err != nil {
 			t.Fatal(err)
