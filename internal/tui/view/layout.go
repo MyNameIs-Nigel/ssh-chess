@@ -98,7 +98,7 @@ func centreText(t theme.Theme, s string, w int) string {
 	if sw >= w {
 		return s
 	}
-	return t.Fill((w - sw) / 2) + s
+	return t.Fill((w-sw)/2) + s
 }
 
 // centreRowsH centres a group of lines as one block, using a single left pad

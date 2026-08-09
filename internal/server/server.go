@@ -18,6 +18,7 @@ import (
 
 	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
+	"github.com/mynameis-nigel/ssh-chess/internal/store"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/version"
@@ -26,8 +27,12 @@ import (
 type sessionKey struct{}
 
 type sessionState struct {
-	id      identity.SessionIdentity
-	proxied bool
+	id       identity.SessionIdentity
+	proxied  bool
+	handle   string
+	theme    theme.Theme
+	resumeID string
+	record   store.Record
 }
 
 // Server wraps the Wish SSH server.
@@ -37,10 +42,16 @@ type Server struct {
 	ssh      *ssh.Server
 	identity *identity.Resolver
 	theme    theme.Theme
+	deps     tui.Deps
 }
 
 // New constructs the SSH server.
-func New(cfg config.Config, logger *slog.Logger, resolver *identity.Resolver) (*Server, error) {
+//
+// deps carries what a session needs from the rest of the process — the match
+// manager, the store, the content and the engine pool. It is passed whole
+// rather than as four fields so that adding a fifth is a change in app.Run
+// and nowhere else.
+func New(cfg config.Config, logger *slog.Logger, resolver *identity.Resolver, deps tui.Deps) (*Server, error) {
 	if err := ensureHostKeyDir(cfg.HostKeyPath); err != nil {
 		return nil, err
 	}
@@ -51,7 +62,10 @@ func New(cfg config.Config, logger *slog.Logger, resolver *identity.Resolver) (*
 
 	limits := NewSessionLimits(cfg.MaxConnections, cfg.MaxSessionsPerKey, resolver)
 	rl := ratelimiter.NewRateLimiter(rate.Limit(cfg.RateLimitPerSecond), cfg.RateLimitBurst, cfg.RateLimitMaxEntries)
-	srv := &Server{cfg: cfg, logger: logger, identity: resolver, theme: th}
+	if deps.IdleTimeout == 0 {
+		deps.IdleTimeout = cfg.IdleTimeout
+	}
+	srv := &Server{cfg: cfg, logger: logger, identity: resolver, theme: th, deps: deps}
 
 	s, err := wish.NewServer(
 		wish.WithAddress(cfg.ListenAddr()),
@@ -100,9 +114,10 @@ func withVersion(v string) ssh.Option {
 // ../../ssh-arcadelobby/docs/02-bridge-and-identity-protocol.md: identity
 // resolution branches proxied vs direct in exactly one place.
 //
-// In Phase 1 it opens nothing — there is no match to open yet. phase2/02 adds
-// reconnect lookup and match attachment here; this is written so that is an
-// insertion rather than a rewrite.
+// It also opens the player's account: their handle, their stored theme, their
+// record, and the id of a match they left running. All of that is read once,
+// here, so the model starts with everything it needs and never has to ask the
+// database a question mid-keystroke.
 func (srv *Server) attachSession() func(ssh.Handler) ssh.Handler {
 	return func(next ssh.Handler) ssh.Handler {
 		return func(s ssh.Session) {
@@ -121,14 +136,20 @@ func (srv *Server) attachSession() func(ssh.Handler) ssh.Handler {
 				return
 			}
 
-			srv.logger.Debug("session",
-				"fingerprint", resolved.Identity.Fingerprint,
-				"proxied", resolved.Proxied)
-
-			s.Context().SetValue(sessionKey{}, &sessionState{
+			state := &sessionState{
 				id:      resolved.Identity,
 				proxied: resolved.Proxied,
-			})
+				theme:   srv.theme,
+			}
+			srv.openAccount(s.Context(), state, resolved.Identity, resolved.PublicKey)
+
+			srv.logger.Debug("session",
+				"fingerprint", resolved.Identity.Fingerprint,
+				"handle", state.handle,
+				"proxied", resolved.Proxied,
+				"resuming", state.resumeID != "")
+
+			s.Context().SetValue(sessionKey{}, state)
 			next(s)
 		}
 	}
@@ -143,7 +164,38 @@ func (srv *Server) teaHandler(s ssh.Session) (tui.Model, []tui.ProgramOption) {
 	if pty, _, ok := s.Pty(); ok {
 		width, height = pty.Window.Width, pty.Window.Height
 	}
-	return tui.NewGame(state.id, srv.theme, width, height), nil
+	return tui.NewGame(tui.Session{
+		Identity: state.id,
+		Handle:   state.handle,
+		Theme:    state.theme,
+		Width:    width,
+		Height:   height,
+		ResumeID: state.resumeID,
+		Record:   state.record,
+	}, srv.deps), nil
+}
+
+// resolveTheme picks the theme for a session: the player's stored choice if it
+// still names one this build has, otherwise CHESS_THEME.
+//
+// The fallback covers both an account that never chose and one whose choice
+// was retired in a release, which is why the stored value is a plain name and
+// not a foreign key — a theme going away must not orphan a row or break a
+// login (docs/phase2/04-store-durability-and-resume.md).
+func (srv *Server) resolveTheme(ctx context.Context, fingerprint string) theme.Theme {
+	if srv.deps.Store == nil || fingerprint == "" {
+		return srv.theme
+	}
+	name, err := srv.deps.Store.Theme(ctx, fingerprint)
+	if err != nil || name == "" {
+		return srv.theme
+	}
+	if t, ok := theme.ByName(name); ok {
+		return t
+	}
+	srv.logger.Debug("stored theme is no longer a theme; falling back",
+		"stored", name, "fallback", srv.theme.Name)
+	return srv.theme
 }
 
 // ListenAndServe starts serving and blocks.

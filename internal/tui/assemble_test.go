@@ -1,0 +1,575 @@
+package tui
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strings"
+	"testing"
+
+	"github.com/mynameis-nigel/ssh-chess/internal/match"
+	"github.com/mynameis-nigel/ssh-chess/internal/sim"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
+)
+
+// The assembler is a pile of pure functions, and this file tests them as such:
+// no store, no manager, no subscriber, no Bubble Tea. Every snapshot here is a
+// struct literal or a replay, built in the test and passed straight in.
+//
+// That is worth defending rather than merely observing — see
+// TestTheAssemblerImportsNoBubbleTea at the bottom.
+
+// snapOf replays a line and packages it as the actor would have.
+func snapOf(t *testing.T, uciList string, tc sim.TimeControl, nowMs int64) match.Snapshot {
+	t.Helper()
+	g, err := sim.ReplayAt(sim.StartPosition(), uciList, tc, nowMs)
+	if err != nil {
+		t.Fatalf("replay %q: %v", uciList, err)
+	}
+	whiteMs, blackMs := sim.Remaining(g.Clock, g.Position.ToMove, nowMs)
+	return match.Snapshot{
+		ID:       "test-match",
+		Position: g.Position,
+		Moves:    g.Moves,
+		SAN:      sim.SANList(g),
+		Clock:    g.Clock,
+		ToMove:   g.Position.ToMove,
+		WhiteMs:  whiteMs,
+		BlackMs:  blackMs,
+		Presence: [2]bool{true, true},
+		AsOfMs:   nowMs,
+	}
+}
+
+func untimed() sim.TimeControl {
+	return sim.TimeControl{ID: "untimed", Untimed: true}
+}
+
+func blitz() sim.TimeControl {
+	return sim.TimeControl{ID: "blitz-3-2", InitialMs: 180_000, IncrementMs: 2_000}
+}
+
+// ---- flip -------------------------------------------------------------
+
+// TestFlipIsCarriedNotApplied is the important one. Flipping is the renderer's
+// job: view.BoardView.Board is always in absolute square order, a1 at index 0,
+// and the renderer reads it backwards when Flipped is set. An assembler that
+// "helpfully" reversed the array here would be flipped twice on screen for a
+// black player and not at all for a white one.
+func TestFlipIsCarriedNotApplied(t *testing.T) {
+	snap := snapOf(t, "", untimed(), baseMs)
+
+	upright := assembleBoard(snap, boardOpts{Seat: match.SeatWhite, NowMs: baseMs})
+	flipped := assembleBoard(snap, boardOpts{Seat: match.SeatBlack, Flipped: true, NowMs: baseMs})
+
+	if upright.Flipped {
+		t.Error("a white seat produced a flipped view")
+	}
+	if !flipped.Flipped {
+		t.Error("Flipped was not carried through to the view")
+	}
+	if upright.Board != flipped.Board {
+		t.Error("the board array changed with the flip — flipping belongs to the renderer, " +
+			"and doing it here means it happens twice")
+	}
+	// a1 is index 0 in both, and it holds a white rook in the start position.
+	for name, v := range map[string]view.BoardView{"upright": upright, "flipped": flipped} {
+		got := v.Board[0].Piece
+		want := view.NewPiece(view.PieceType(sim.Rook), view.Color(sim.White))
+		if got != want {
+			t.Errorf("%s: Board[0] (a1) = %v, want the white rook", name, got)
+		}
+	}
+}
+
+// TestPlayerCardsFollowTheSeatNotTheFlip: White's card is White's card whichever
+// way up the board is drawn. The panel decides which one sits at the top from
+// BoardView.Flipped; if the labels were swapped here too they would cancel out.
+func TestPlayerCardsFollowTheSeatNotTheFlip(t *testing.T) {
+	snap := snapOf(t, "", untimed(), baseMs)
+
+	asWhite := assembleBoard(snap, boardOpts{
+		Seat: match.SeatWhite, YouLabel: "YOU", ThemLabel: "THEM", NowMs: baseMs,
+	})
+	if asWhite.White.Handle != "YOU" || asWhite.Black.Handle != "THEM" {
+		t.Errorf("white seat: white=%q black=%q, want YOU/THEM", asWhite.White.Handle, asWhite.Black.Handle)
+	}
+
+	asBlack := assembleBoard(snap, boardOpts{
+		Seat: match.SeatBlack, Flipped: true, YouLabel: "YOU", ThemLabel: "THEM", NowMs: baseMs,
+	})
+	if asBlack.White.Handle != "THEM" || asBlack.Black.Handle != "YOU" {
+		t.Errorf("black seat: white=%q black=%q, want THEM/YOU", asBlack.White.Handle, asBlack.Black.Handle)
+	}
+}
+
+// TestOnlyTheSideToMoveIsActive drives the card highlight, and it must go quiet
+// the moment the game ends — an "active" card on a finished game reads as a
+// clock still running.
+func TestOnlyTheSideToMoveIsActive(t *testing.T) {
+	snap := snapOf(t, "e2e4", untimed(), baseMs)
+	v := assembleBoard(snap, boardOpts{Seat: match.SeatWhite, NowMs: baseMs})
+	if v.White.Active {
+		t.Error("white is active with black to move")
+	}
+	if !v.Black.Active {
+		t.Error("black is not active with black to move")
+	}
+
+	snap.Result, snap.Termination = sim.WhiteWins, sim.Resignation
+	over := assembleBoard(snap, boardOpts{Seat: match.SeatWhite, NowMs: baseMs})
+	if over.White.Active || over.Black.Active {
+		t.Error("a card is still active after the game ended")
+	}
+}
+
+// ---- the capture tray -------------------------------------------------
+
+func TestTrayIsEmptyAtTheStart(t *testing.T) {
+	v := assembleBoard(snapOf(t, "", untimed(), baseMs), boardOpts{Seat: match.SeatWhite, NowMs: baseMs})
+	if len(v.White.Captured) != 0 || len(v.Black.Captured) != 0 {
+		t.Errorf("captures before a move was played: white=%v black=%v", v.White.Captured, v.Black.Captured)
+	}
+}
+
+// TestTrayShowsTheVictimsMenOnTheCaptorsCard pins both halves of the
+// convention: the tray hangs on the card of whoever did the taking, and the men
+// in it are drawn in the *loser's* colour.
+func TestTrayShowsTheVictimsMenOnTheCaptorsCard(t *testing.T) {
+	// 1. e4 d5 2. exd5 — White is a black pawn up.
+	snap := snapOf(t, "e2e4 d7d5 e4d5", untimed(), baseMs)
+	v := assembleBoard(snap, boardOpts{Seat: match.SeatWhite, NowMs: baseMs})
+
+	if len(v.Black.Captured) != 0 {
+		t.Errorf("black's tray = %v, want empty — black has taken nothing", v.Black.Captured)
+	}
+	want := []view.Piece{view.NewPiece(view.PieceType(sim.Pawn), view.Color(sim.Black))}
+	if len(v.White.Captured) != 1 || v.White.Captured[0] != want[0] {
+		t.Errorf("white's tray = %v, want one black pawn", v.White.Captured)
+	}
+}
+
+// TestTrayIsOrderedMostValuableFirst — a tray that reordered itself as men
+// arrived would flicker between frames.
+func TestTrayIsOrderedMostValuableFirst(t *testing.T) {
+	// Black is missing a queen, a rook, a bishop, a knight and two pawns;
+	// White's men are all present, so only White's tray fills.
+	p, err := sim.ParseFEN("1n2kb2/5ppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQ - 0 20")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := match.Snapshot{Position: p, ToMove: p.ToMove, Clock: sim.NewClock(untimed(), baseMs), AsOfMs: baseMs}
+
+	got := assembleBoard(snap, boardOpts{Seat: match.SeatWhite, NowMs: baseMs}).White.Captured
+
+	want := []sim.PieceType{sim.Queen, sim.Rook, sim.Rook, sim.Bishop, sim.Knight, sim.Pawn, sim.Pawn, sim.Pawn, sim.Pawn, sim.Pawn}
+	if len(got) != len(want) {
+		t.Fatalf("tray has %d men (%v), want %d", len(got), got, len(want))
+	}
+	for i, w := range want {
+		expect := view.NewPiece(view.PieceType(w), view.Color(sim.Black))
+		if got[i] != expect {
+			t.Errorf("tray[%d] = %v, want %v — the tray is not most-valuable-first", i, got[i], expect)
+		}
+	}
+}
+
+// TestTrayCountsPromotionAsTheAssemblerDocuments locks in the known lie rather
+// than pretending it is not there. capturedBy diffs the board against the
+// starting army, so a promoted pawn reads as a captured pawn and the new queen
+// masks a real one. The comment on capturedBy explains why that trade is taken;
+// this test means nobody can change the behaviour by accident.
+func TestTrayCountsPromotionAsTheAssemblerDocuments(t *testing.T) {
+	// White has promoted a pawn: 8 pawns became 7 pawns + a second queen, with
+	// nothing captured by anybody.
+	p, err := sim.ParseFEN("4k3/8/8/8/8/8/PPPPPPP1/RNBQKBNRQ w - - 0 1")
+	if err == nil {
+		t.Fatalf("that FEN has nine men on the back rank and should not parse: %s", sim.FEN(p))
+	}
+
+	p, err = sim.ParseFEN("Q3k3/8/8/8/8/8/PPPPPPP1/RNBQKBNR b KQ - 0 30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := match.Snapshot{Position: p, ToMove: p.ToMove, Clock: sim.NewClock(untimed(), baseMs), AsOfMs: baseMs}
+
+	tray := assembleBoard(snap, boardOpts{Seat: match.SeatBlack, NowMs: baseMs}).Black.Captured
+	if len(tray) != 1 || tray[0] != view.NewPiece(view.PieceType(sim.Pawn), view.Color(sim.White)) {
+		t.Fatalf("black's tray = %v, want the documented single white pawn from the promotion", tray)
+	}
+	// And the extra queen is *not* reported as an extra: the count is clamped
+	// by the loop, not allowed to go negative.
+	for _, pc := range tray {
+		if pc == view.NewPiece(view.PieceType(sim.Queen), view.Color(sim.White)) {
+			t.Error("a promotion produced a phantom captured queen")
+		}
+	}
+}
+
+// ---- the move list ----------------------------------------------------
+
+func TestMovePairsNumbersAndPairsPlies(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		san  []string
+		want []view.MovePair
+	}{
+		{"empty", nil, []view.MovePair{}},
+		{"one ply", []string{"e4"}, []view.MovePair{{Number: 1, White: "e4"}}},
+		{"one move", []string{"e4", "e5"}, []view.MovePair{{Number: 1, White: "e4", Black: "e5"}}},
+		{
+			"ends on white",
+			[]string{"e4", "e5", "Nf3"},
+			[]view.MovePair{{Number: 1, White: "e4", Black: "e5"}, {Number: 2, White: "Nf3"}},
+		},
+		{
+			"ends on black",
+			[]string{"e4", "e5", "Nf3", "Nc6"},
+			[]view.MovePair{{Number: 1, White: "e4", Black: "e5"}, {Number: 2, White: "Nf3", Black: "Nc6"}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := movePairs(tc.san)
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %d rows %v, want %d", len(got), got, len(tc.want))
+			}
+			for i := range tc.want {
+				if got[i] != tc.want[i] {
+					t.Errorf("row %d = %+v, want %+v", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// TestAGameEndingOnWhitesMoveKeepsItsLastRow is the reason the odd case is not
+// simply dropped: the mating move is White's, and the result screen has to show
+// it.
+func TestAGameEndingOnWhitesMoveKeepsItsLastRow(t *testing.T) {
+	// Scholar's mate: 7 plies, mate delivered by White.
+	snap := snapOf(t, "e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7", untimed(), baseMs)
+	pairs := movePairs(snap.SAN)
+
+	if len(pairs) != 4 {
+		t.Fatalf("%d rows for 7 plies, want 4", len(pairs))
+	}
+	last := pairs[3]
+	if last.Number != 4 || last.White == "" {
+		t.Fatalf("last row = %+v, want move 4 with White's mate", last)
+	}
+	if last.Black != "" {
+		t.Errorf("last row invented a black reply: %q", last.Black)
+	}
+	if !strings.HasSuffix(last.White, "#") {
+		t.Errorf("last row = %q, want the mating move with its # suffix", last.White)
+	}
+}
+
+// TestTheMoveListGrowsByOneRowEveryTwoPlies walks a whole game and checks the
+// pairing never drifts. Pagination itself (which rows are on screen, and the
+// "N earlier" line) is the renderer's, and view's own tests cover it — what
+// must hold here is that row N always carries plies 2N-2 and 2N-1.
+func TestTheMoveListGrowsByOneRowEveryTwoPlies(t *testing.T) {
+	line := strings.Fields("e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 f8e7 d2d3 e8g8 c1g5 d7d6 b1c3 c8g4")
+	for n := 0; n <= len(line); n++ {
+		snap := snapOf(t, strings.Join(line[:n], " "), untimed(), baseMs)
+		pairs := movePairs(snap.SAN)
+
+		if want := (n + 1) / 2; len(pairs) != want {
+			t.Fatalf("%d plies produced %d rows, want %d", n, len(pairs), want)
+		}
+		for i, p := range pairs {
+			if p.Number != i+1 {
+				t.Fatalf("%d plies: row %d is numbered %d", n, i, p.Number)
+			}
+			if p.White != snap.SAN[2*i] {
+				t.Fatalf("%d plies: row %d white = %q, want %q", n, i, p.White, snap.SAN[2*i])
+			}
+			if 2*i+1 < len(snap.SAN) && p.Black != snap.SAN[2*i+1] {
+				t.Fatalf("%d plies: row %d black = %q, want %q", n, i, p.Black, snap.SAN[2*i+1])
+			}
+		}
+	}
+}
+
+// ---- status strings ---------------------------------------------------
+
+// TestEveryStatusLine covers all seven branches of statusLine. They are the
+// player's only prose feedback on a live board, so each one is pinned.
+func TestEveryStatusLine(t *testing.T) {
+	// Black to move, no check: 1. e4.
+	quiet := snapOf(t, "e2e4", untimed(), baseMs)
+	// Black to move and in check: 1. e4 f5 2. Qh5+.
+	check := snapOf(t, "e2e4 f7f5 d1h5", untimed(), baseMs)
+
+	for _, tc := range []struct {
+		name     string
+		snap     match.Snapshot
+		seat     match.Seat
+		thinking bool
+		presence [2]bool
+		want     string
+	}{
+		{"your move", quiet, match.SeatBlack, false, [2]bool{true, true}, "YOUR MOVE"},
+		{"your move in check", check, match.SeatBlack, false, [2]bool{true, true}, "CHECK — YOUR MOVE"},
+		{"their move in check", check, match.SeatWhite, false, [2]bool{true, true}, "CHECK"},
+		{"engine thinking", quiet, match.SeatWhite, true, [2]bool{true, true}, "THINKING…"},
+		{"opponent gone", quiet, match.SeatWhite, false, [2]bool{true, false}, "OPPONENT DISCONNECTED"},
+		{"waiting", quiet, match.SeatWhite, false, [2]bool{true, true}, "WAITING FOR OPPONENT"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snap := tc.snap
+			snap.Presence = tc.presence
+			if got := statusLine(snap, tc.seat, tc.thinking); got != tc.want {
+				t.Errorf("statusLine = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestCheckBeatsThinking: the two can be true at once, and a player in check
+// needs to be told so before they are told the engine is busy.
+func TestCheckBeatsThinking(t *testing.T) {
+	check := snapOf(t, "e2e4 f7f5 d1h5", untimed(), baseMs)
+	if got := statusLine(check, match.SeatWhite, true); got != "CHECK" {
+		t.Errorf("statusLine = %q, want CHECK to win over THINKING…", got)
+	}
+}
+
+// TestAFinishedGameNeverShowsALiveStatus — whatever else is true of the
+// snapshot, "YOUR MOVE" on a finished game is a bug.
+func TestAFinishedGameNeverShowsALiveStatus(t *testing.T) {
+	snap := snapOf(t, "e2e4", untimed(), baseMs)
+	snap.Result, snap.Termination = sim.BlackWins, sim.Resignation
+	snap.Presence = [2]bool{true, false}
+
+	for _, seat := range []match.Seat{match.SeatWhite, match.SeatBlack} {
+		got := statusLine(snap, seat, true)
+		if strings.Contains(got, "MOVE") || got == "THINKING…" || got == "OPPONENT DISCONNECTED" {
+			t.Errorf("seat %v: finished game shows %q", seat, got)
+		}
+	}
+}
+
+// TestResultHeadlineIsFromTheReadersPointOfView: the same finished game reads
+// differently on each player's screen, and getting this backwards is the single
+// most insulting bug the result screen can have.
+func TestResultHeadlineIsFromTheReadersPointOfView(t *testing.T) {
+	for _, tc := range []struct {
+		result       sim.Result
+		white, black string
+	}{
+		{sim.WhiteWins, "YOU WIN — CHECKMATE", "YOU LOSE — CHECKMATE"},
+		{sim.BlackWins, "YOU LOSE — CHECKMATE", "YOU WIN — CHECKMATE"},
+		{sim.Draw, "DRAW — CHECKMATE", "DRAW — CHECKMATE"},
+	} {
+		snap := match.Snapshot{Result: tc.result, Termination: sim.Checkmate}
+		if got := resultHeadline(snap, match.SeatWhite); got != tc.white {
+			t.Errorf("%v white sees %q, want %q", tc.result, got, tc.white)
+		}
+		if got := resultHeadline(snap, match.SeatBlack); got != tc.black {
+			t.Errorf("%v black sees %q, want %q", tc.result, got, tc.black)
+		}
+	}
+
+	// An abandoned match has a termination but no result; it must not claim
+	// anybody won.
+	orphan := match.Snapshot{Result: sim.ResultOngoing, Termination: sim.Abandoned}
+	if got := resultHeadline(orphan, match.SeatWhite); got != "GAME OVER" {
+		t.Errorf("a result-less termination reads %q, want GAME OVER", got)
+	}
+}
+
+// TestEveryTerminationHasPlayerFacingWords: no termination may fall through to
+// the generic fallback, because that is how a real ending ships as "GAME OVER"
+// and nobody notices for a month.
+func TestEveryTerminationHasPlayerFacingWords(t *testing.T) {
+	all := []sim.Termination{
+		sim.Checkmate, sim.Stalemate, sim.Timeout, sim.Resignation, sim.Agreement,
+		sim.ThreefoldRepetition, sim.FiftyMove, sim.InsufficientMaterial,
+		sim.TimeoutVsInsufficientMaterial, sim.Abandoned,
+	}
+	seen := map[string]sim.Termination{}
+	for _, term := range all {
+		got := terminationText(term)
+		if got == "" || got == "GAME OVER" {
+			t.Errorf("termination %q renders as %q — it fell through to the fallback", term, got)
+		}
+		if got != strings.ToUpper(got) {
+			t.Errorf("termination %q renders as %q, which is not in the screen's case", term, got)
+		}
+		if prev, dup := seen[got]; dup {
+			t.Errorf("terminations %q and %q both render as %q", prev, term, got)
+		}
+		seen[got] = term
+	}
+	// The zero value is the one that is allowed to be generic.
+	if got := terminationText(sim.TerminationNone); got != "GAME OVER" {
+		t.Errorf("TerminationNone renders as %q, want the GAME OVER fallback", got)
+	}
+}
+
+func TestResultDetailCountsFullMoves(t *testing.T) {
+	// Scholar's mate: 7 plies is move 4.
+	snap := snapOf(t, "e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7", untimed(), baseMs)
+	snap.Result, snap.Termination = sim.WhiteWins, sim.Checkmate
+	if got, want := resultDetail(snap), "1-0 · CHECKMATE on move 4"; got != want {
+		t.Errorf("resultDetail = %q, want %q", got, want)
+	}
+
+	// A game abandoned before a move was played has no move number to give.
+	empty := match.Snapshot{Result: sim.ResultOngoing, Termination: sim.Abandoned}
+	if got, want := resultDetail(empty), "* · ABANDONED"; got != want {
+		t.Errorf("resultDetail = %q, want %q", got, want)
+	}
+}
+
+// ---- clocks -----------------------------------------------------------
+
+// TestClockOnlyRunsDownForTheSideToMove. The snapshot's figures are the actor's,
+// derived as of AsOfMs; the display's single job is to keep the moving side's
+// digits ticking between frames. Running both would show a player their own
+// clock draining on the opponent's turn.
+func TestClockOnlyRunsDownForTheSideToMove(t *testing.T) {
+	snap := snapOf(t, "e2e4", blitz(), baseMs) // black to move
+	const elapsed = 5_000
+
+	if got, want := clockFor(snap, sim.White, baseMs+elapsed), snap.WhiteMs; got != want {
+		t.Errorf("white's clock moved on black's turn: %d, want %d", got, want)
+	}
+	if got, want := clockFor(snap, sim.Black, baseMs+elapsed), snap.BlackMs-elapsed; got != want {
+		t.Errorf("black's clock = %d, want %d", got, want)
+	}
+}
+
+func TestClockDoesNotRunBackwardsOrBelowZero(t *testing.T) {
+	snap := snapOf(t, "e2e4", blitz(), baseMs)
+
+	// A frame stamped before AsOfMs (a clock that stepped backwards, or a
+	// snapshot that arrived from the future) must not add time.
+	if got, want := clockFor(snap, sim.Black, baseMs-10_000), snap.BlackMs; got != want {
+		t.Errorf("a backwards clock gave black %d, want %d", got, want)
+	}
+	// Past the flag it pins at zero rather than going negative.
+	if got := clockFor(snap, sim.Black, baseMs+snap.BlackMs+1); got != 0 {
+		t.Errorf("an expired clock reads %d, want 0", got)
+	}
+}
+
+func TestUntimedAndFinishedClocksAreFrozen(t *testing.T) {
+	un := snapOf(t, "e2e4", untimed(), baseMs)
+	if got, want := clockFor(un, sim.Black, baseMs+60_000), un.BlackMs; got != want {
+		t.Errorf("an untimed clock ran down to %d, wanted %d", got, want)
+	}
+
+	over := snapOf(t, "e2e4", blitz(), baseMs)
+	over.Result, over.Termination = sim.WhiteWins, sim.Resignation
+	if got, want := clockFor(over, sim.Black, baseMs+60_000), over.BlackMs; got != want {
+		t.Errorf("a finished game's clock ran down to %d, wanted %d", got, want)
+	}
+}
+
+// ---- the resume card --------------------------------------------------
+
+// TestResumeCardShowsThePlayersOwnClock — the lobby card advertises the game
+// back to one specific player, so it is their clock and their turn on it.
+func TestResumeCardShowsThePlayersOwnClock(t *testing.T) {
+	snap := snapOf(t, "e2e4", blitz(), baseMs) // black to move
+
+	asBlack := resumeCard(snap, match.SeatBlack, "GAMBIT BOT", "3+2", baseMs+3_000)
+	if !asBlack.YourMove {
+		t.Error("black is to move but the card says otherwise")
+	}
+	if want := snap.BlackMs - 3_000; asBlack.ClockMs != want {
+		t.Errorf("black's card shows %d, want %d", asBlack.ClockMs, want)
+	}
+
+	asWhite := resumeCard(snap, match.SeatWhite, "GAMBIT BOT", "3+2", baseMs+3_000)
+	if asWhite.YourMove {
+		t.Error("white is not to move but the card says they are")
+	}
+	if asWhite.ClockMs != snap.WhiteMs {
+		t.Errorf("white's card ran their clock down on black's turn: %d, want %d", asWhite.ClockMs, snap.WhiteMs)
+	}
+	if asWhite.Move != snap.Position.FullMove {
+		t.Errorf("card move = %d, want %d", asWhite.Move, snap.Position.FullMove)
+	}
+	if asWhite.Opponent != "GAMBIT BOT" || asWhite.TimeControl != "3+2" {
+		t.Errorf("card = %+v, want the opponent and time control passed in", asWhite)
+	}
+}
+
+// ---- board wiring -----------------------------------------------------
+
+// TestCheckAndLastMoveAreMarked: both are highlights the renderer draws from
+// sentinels, and NewBoardView's -1 defaults are what "nothing here" means.
+func TestCheckAndLastMoveAreMarked(t *testing.T) {
+	fresh := assembleBoard(snapOf(t, "", untimed(), baseMs), boardOpts{Seat: match.SeatWhite, NowMs: baseMs})
+	if fresh.LastFrom != -1 || fresh.LastTo != -1 {
+		t.Errorf("a game with no moves marks a last move: %d→%d", fresh.LastFrom, fresh.LastTo)
+	}
+	if fresh.CheckAt != -1 {
+		t.Errorf("a quiet position marks a check at %d", fresh.CheckAt)
+	}
+
+	// 1. e4 f5 2. Qh5+ — black's king is in check and the queen just moved.
+	snap := snapOf(t, "e2e4 f7f5 d1h5", untimed(), baseMs)
+	v := assembleBoard(snap, boardOpts{Seat: match.SeatBlack, NowMs: baseMs})
+	if want := square(t, "d1"); v.LastFrom != want {
+		t.Errorf("LastFrom = %s, want d1", sim.SquareName(v.LastFrom))
+	}
+	if want := square(t, "h5"); v.LastTo != want {
+		t.Errorf("LastTo = %s, want h5", sim.SquareName(v.LastTo))
+	}
+	if want := square(t, "e8"); v.CheckAt != want {
+		t.Errorf("CheckAt = %s, want the black king on e8", sim.SquareName(v.CheckAt))
+	}
+}
+
+func square(t *testing.T, name string) int {
+	t.Helper()
+	sq, ok := sim.ParseSquareName(name)
+	if !ok {
+		t.Fatalf("%q is not a square", name)
+	}
+	return sq
+}
+
+// ---- the purity guard -------------------------------------------------
+
+// TestTheAssemblerImportsNoBubbleTea enforces the seam by reading the file.
+//
+// assemble.go is the boundary between "a match happened" and "here is what it
+// looks like": everything it does is a pure function of a snapshot, which is
+// what lets this whole file test the fiddliest parts of the UI without a
+// program, a terminal or a goroutine. A single tea import would end that, and
+// it would end it quietly — the tests here would keep passing while becoming
+// much harder to write. Cheaper to fail on the import.
+func TestTheAssemblerImportsNoBubbleTea(t *testing.T) {
+	// Parsed whole, not ImportsOnly: the second half of this test walks the
+	// declarations, and ImportsOnly stops reading at the import block.
+	file, err := parser.ParseFile(token.NewFileSet(), "assemble.go", nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, imp := range file.Imports {
+		path := strings.Trim(imp.Path.Value, `"`)
+		if strings.Contains(path, "bubbletea") || strings.Contains(path, "lipgloss") {
+			t.Errorf("assemble.go imports %q — the assembler must stay a pure snapshot→view-model function", path)
+		}
+	}
+	// And it should not have grown a package-level variable to remember things
+	// between frames either.
+	for _, decl := range file.Decls {
+		if gd, ok := decl.(*ast.GenDecl); ok && gd.Tok == token.VAR {
+			for _, spec := range gd.Specs {
+				vs := spec.(*ast.ValueSpec)
+				for _, name := range vs.Names {
+					if name.Name != "startingCount" && name.Name != "trayOrder" {
+						t.Errorf("assemble.go declares package-level var %q — the assembler is stateless", name.Name)
+					}
+				}
+			}
+		}
+	}
+}
