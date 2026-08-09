@@ -19,6 +19,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	applog "github.com/mynameis-nigel/ssh-chess/internal/log"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui"
 	"github.com/mynameis-nigel/ssh-chess/internal/version"
 )
 
@@ -43,7 +44,7 @@ func testConfig(t *testing.T) config.Config {
 
 func testServer(t *testing.T, cfg config.Config, proxyKeys []ssh.PublicKey) (*Server, string) {
 	t.Helper()
-	srv, err := New(cfg, applog.New("error", "text"), identity.NewResolver(cfg.DefaultSlot, proxyKeys))
+	srv, err := New(cfg, applog.New("error", "text"), identity.NewResolver(cfg.DefaultSlot, proxyKeys), tui.Deps{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +210,7 @@ func (s sessionStub) Environ() []string        { return nil }
 func TestNewRejectsAnUnknownTheme(t *testing.T) {
 	cfg := testConfig(t)
 	cfg.Theme = "solarized"
-	if _, err := New(cfg, applog.New("error", "text"), identity.NewResolver("default", nil)); err == nil {
+	if _, err := New(cfg, applog.New("error", "text"), identity.NewResolver("default", nil), tui.Deps{}); err == nil {
 		t.Fatal("a server was built with an unregistered theme")
 	}
 }
