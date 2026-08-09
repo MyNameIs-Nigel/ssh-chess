@@ -1,0 +1,21 @@
+{
+  "name": "castling-queenside-both-sides",
+  "start": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "time_control": "blitz-5-0",
+  "moves": "d2d4 d7d5 c1f4 c8f5 b1c3 b8c6 d1d2 d8d7 e1c1 e8c8",
+  "end_fen": "2kr1bnr/pppqpppp/2n5/3p1b2/3P1B2/2N5/PPPQPPPP/2KR1BNR w - - 8 6",
+  "result": "*",
+  "termination": "",
+  "san": [
+    "d4",
+    "d5",
+    "Bf4",
+    "Bf5",
+    "Nc3",
+    "Nc6",
+    "Qd2",
+    "Qd7",
+    "O-O-O",
+    "O-O-O"
+  ]
+}

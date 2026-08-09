@@ -1,0 +1,12 @@
+{
+  "name": "promotion-bishop",
+  "start": "4k3/1P6/8/8/8/8/8/6K1 w - - 0 1",
+  "time_control": "untimed",
+  "moves": "b7b8b",
+  "end_fen": "1B2k3/8/8/8/8/8/8/6K1 b - - 0 1",
+  "result": "1/2-1/2",
+  "termination": "insufficient",
+  "san": [
+    "b8=B"
+  ]
+}

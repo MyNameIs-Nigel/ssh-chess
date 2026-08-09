@@ -7,6 +7,14 @@ contract that keeps parallel work compatible: read it first, then
 [`01-multiplayer-first-architecture.md`](01-multiplayer-first-architecture.md), then your task
 file, then the referenced source in the sibling projects.
 
+**Where the build is:** Phases 1 and 2 are complete — the game is playable against bots, with
+clocks, persistence and a container image. Phase 3 is next, starting with `phase3/02` (two human
+seats), *not* `phase3/01`. Two corrections to the specs, both found by building them:
+`phase2/06`'s ~120 MB image budget is unreachable (Stockfish embeds a ~64 MB evaluation network,
+and it must — an external net file cannot be read from the read-only rootfs the same doc
+requires), and `phase2/05`'s acceptance list says a reconnect "lands on the board" while its own
+spec puts the resume card on the lobby. The spec won.
+
 ## The reference projects
 
 | Repo | What to mirror |

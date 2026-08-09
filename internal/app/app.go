@@ -15,11 +15,15 @@ import (
 
 	"github.com/charmbracelet/ssh"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/bot/uci"
 	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	applog "github.com/mynameis-nigel/ssh-chess/internal/log"
+	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/server"
+	"github.com/mynameis-nigel/ssh-chess/internal/store"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui"
 )
 
 // Run loads config from the environment and serves until an interrupt or
@@ -50,8 +54,30 @@ func Run() {
 	}
 	logger.Debug("content loaded", "time_controls", len(c.TimeControls))
 
-	// 4. phase2/04: store.Open(ctx, cfg.DBPath) + defer st.Close(), then the
-	//    boot reconcile that credits back downtime to in-progress matches.
+	// 4. The store, then the boot reconcile.
+	//
+	//    Reconcile runs before the listener comes up, and that ordering is the
+	//    point: it credits every in-progress match the wall time the process
+	//    was not running, and a player who reconnected first would have been
+	//    charged for the redeploy before the credit landed.
+	bootCtx, cancelBoot := context.WithTimeout(context.Background(), 60*time.Second)
+	st, err := store.Open(bootCtx, cfg.DBPath)
+	if err != nil {
+		cancelBoot()
+		logger.Error("store open failed", "path", cfg.DBPath, "error", err)
+		os.Exit(1)
+	}
+	defer func() { _ = st.Close() }()
+
+	if _, err := match.Reconcile(bootCtx, st, time.Now().UnixMilli(), cfg.MatchStaleAfter, logger); err != nil {
+		// A reconcile that cannot even read the table is worth failing on: it
+		// means the database is not usable, and serving from it would only
+		// discover that one player at a time.
+		cancelBoot()
+		logger.Error("boot reconcile failed", "error", err)
+		os.Exit(1)
+	}
+	cancelBoot()
 
 	// 5. Identity. An empty CHESS_PROXY_KEYS_PATH yields no proxy keys, which
 	//    means direct-only — the dev default.
@@ -63,11 +89,30 @@ func Run() {
 	resolver := identity.NewResolver(cfg.DefaultSlot, proxyKeys)
 	logger.Debug("identity ready", "proxy_keys", len(proxyKeys))
 
-	// 6. phase2/02: match.NewManager(...) + server.RegisterShutdownHook(mgr.Shutdown).
-	// 7. phase2/03: bot.NewPool(...) + its shutdown hook.
+	// 6. The match registry.
+	matches := match.NewManager(st, c, logger, cfg.AutosaveInterval, cfg.MatchStaleAfter, cfg.MaxSpectators)
+	server.RegisterShutdownHook(matches.Shutdown)
+
+	// 7. The Stockfish pool. NewPool probes once, here, and a failed probe is
+	//    a warn rather than a fatal: a missing engine means every bot falls
+	//    back to the native search, which is a degraded deployment and not a
+	//    broken one. The game must still boot and still be playable.
+	//
+	//    Registered after the match manager so the hooks run matches-first:
+	//    flushing a game may need one last engine move, and killing the
+	//    engines before the games are safe would be the wrong order.
+	pool := uci.NewPool(cfg, logger)
+	server.RegisterShutdownHook(pool.Shutdown)
 
 	// 8. The SSH server.
-	srv, err := server.New(cfg, logger, resolver)
+	srv, err := server.New(cfg, logger, resolver, tui.Deps{
+		Matches:     matches,
+		Store:       st,
+		Content:     c,
+		Engine:      pool,
+		Log:         logger,
+		IdleTimeout: cfg.IdleTimeout,
+	})
 	if err != nil {
 		logger.Error("server init failed", "error", err)
 		os.Exit(1)

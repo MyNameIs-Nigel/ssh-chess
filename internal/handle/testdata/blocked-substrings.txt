@@ -1,0 +1,71 @@
+# Substrings that must never appear in a generated handle.
+#
+# Handles are generated rather than chosen, so there is no moderation surface
+# downstream: this file plus TestGenerateAllPairsAreClean is the entire filter,
+# and it runs against every adjective x noun pair rather than against whatever
+# a player typed. Matching is case-insensitive and is done twice — once on
+# "ADJECTIVE NOUN" and once with the space removed, because the join is where
+# an accidental word appears (an adjective ending in S before a noun starting
+# with HIT, say).
+#
+# One entry per line. '#' starts a comment. Keep the list short and blunt: it
+# guards a fixed word list, not free text, so it does not need to be a general
+# profanity filter. Add an entry the moment a near-miss is noticed.
+
+anal
+arse
+ass
+bastard
+bitch
+bollock
+boob
+cock
+coon
+crap
+cum
+cunt
+damn
+dick
+dyke
+fag
+fart
+fuck
+gash
+gimp
+goy
+hell
+hitler
+homo
+jap
+jizz
+kike
+knob
+kkk
+nazi
+negro
+nigg
+paki
+penis
+piss
+poof
+prick
+pube
+queer
+rape
+retard
+scat
+semen
+sex
+shag
+shit
+slag
+slut
+spic
+tard
+tit
+turd
+twat
+vagina
+wank
+whore
+wog

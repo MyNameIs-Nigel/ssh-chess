@@ -1,0 +1,24 @@
+# Keep the build context to what the build actually compiles.
+#
+# The important entry is var/. It is gitignored runtime state — SSH host keys
+# and the SQLite database — and `COPY . .` in the build stage would otherwise
+# pull it into a build layer. It never reaches the published image (only
+# /out/ssh-chess is copied forward), but a host key has no business being in a
+# build context at all.
+var/
+*.db
+*.db-shm
+*.db-wal
+
+.git/
+.github/
+.claude/
+
+docs/
+README.md
+NOTICE
+LICENSES/
+
+Dockerfile
+.dockerignore
+docker-compose.yml
