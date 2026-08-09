@@ -114,8 +114,11 @@ func TestWideTerminalRespectsContentCap(t *testing.T) {
 					t.Fatal(err)
 				}
 				for i, line := range strings.Split(out, "\n") {
-					// Strip the centring pad; what is measured is the content.
-					content := strings.TrimLeft(line, " ")
+					// Strip the centring pad on both sides; what is measured is the
+					// content. The margin is now canvas-coloured rather than blank
+					// (centreBlock), so the ANSI has to come off before trimming can
+					// find the plain spaces to strip.
+					content := strings.TrimSpace(ansi.Strip(line))
 					if got := lipgloss.Width(content); got > MaxContentWidth {
 						t.Fatalf("line %d is %d columns of content, cap is %d:\n%s",
 							i+1, got, MaxContentWidth, ansi.Strip(content))

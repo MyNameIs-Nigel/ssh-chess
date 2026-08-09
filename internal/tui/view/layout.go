@@ -60,7 +60,7 @@ func ResizePrompt(t theme.Theme, w, h int) string {
 	if w > 0 && lipgloss.Width(msg) > w {
 		return t.Fold(ansi.Truncate(styled, w, t.Ellipsis()))
 	}
-	return t.Fold(centreBlock(styled, w))
+	return t.Fold(centreBlock(t, styled, w))
 }
 
 // contentWidth clamps the frame to the 120-column cap.
@@ -71,31 +71,34 @@ func contentWidth(w int) int {
 	return w
 }
 
-// centreBlock left-pads every line so the block sits centred in w columns.
+// centreBlock centres every line in w columns, painting both margins with
+// the theme's canvas ground colour rather than leaving them blank.
 //
-// It deliberately does not pad on the right. Lines keep their natural length,
-// which keeps trailing whitespace out of golden files and makes "is this
-// render within the width cap?" answerable by measuring the output directly.
-func centreBlock(s string, w int) string {
+// The left pad is (w-bw)/2 — the same division boardOrigin in board.go uses
+// to place the board's hitboxes — so a click still resolves to the square it
+// visually sits on. Only the fill added on each side may change; that split
+// itself must not, or the two would drift apart silently.
+func centreBlock(t theme.Theme, s string, w int) string {
 	bw := lipgloss.Width(s)
 	if bw >= w {
 		return s
 	}
-	pad := strings.Repeat(" ", (w-bw)/2)
+	left := (w - bw) / 2
+	right := w - bw - left
 	lines := strings.Split(s, "\n")
 	for i := range lines {
-		lines[i] = pad + lines[i]
+		lines[i] = t.CanvasFill(left) + lines[i] + t.CanvasFill(right)
 	}
 	return strings.Join(lines, "\n")
 }
 
-// centreText centres one line within w columns without padding the right.
-func centreText(s string, w int) string {
+// centreText centres one line within w columns, panel-filling both margins.
+func centreText(t theme.Theme, s string, w int) string {
 	sw := lipgloss.Width(s)
 	if sw >= w {
 		return s
 	}
-	return strings.Repeat(" ", (w-sw)/2) + s
+	return t.Fill((w - sw) / 2) + s
 }
 
 // centreRowsH centres a group of lines as one block, using a single left pad
@@ -104,18 +107,27 @@ func centreText(s string, w int) string {
 // Centring each line on its own instead is the bug this exists to prevent: a
 // menu whose rows are individually centred has its labels and hints stepping
 // left and right down the screen, and reads as broken rather than centred.
-func centreRowsH(rows []string, w int) []string {
+//
+// Every row here already arrives PadRow-filled to its caller's full width
+// (menuRows pads every row it returns), so "widest" has to mean the visible
+// content width, not the padded one, or every row would measure as the same
+// width and nothing would centre. Measuring through ansi.Strip is what makes
+// that work now that the fill is itself an SGR span rather than plain
+// spaces: strings.TrimRight can no longer see past it to the spaces
+// underneath. ansi.Truncate cuts each row back to that content width the
+// same ANSI-safe way, before the shared pad goes on the front.
+func centreRowsH(t theme.Theme, rows []string, w int) []string {
 	widest := 0
 	for _, r := range rows {
-		widest = max(widest, lipgloss.Width(strings.TrimRight(r, " ")))
+		widest = max(widest, lipgloss.Width(strings.TrimRight(ansi.Strip(r), " ")))
 	}
 	if widest >= w {
 		return rows
 	}
-	pad := strings.Repeat(" ", (w-widest)/2)
+	pad := t.Fill((w - widest) / 2)
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, pad+strings.TrimRight(r, " "))
+		out = append(out, pad+ansi.Truncate(r, widest, ""))
 	}
 	return out
 }
@@ -158,7 +170,7 @@ func centreRows(rows []string, n int) []string {
 // including rows where the left column has run out.
 func joinColumns(t theme.Theme, left, right []string, leftW, gap int) []string {
 	n := max(len(left), len(right))
-	spacer := strings.Repeat(" ", gap)
+	spacer := t.Fill(gap)
 	out := make([]string, 0, n)
 	for i := 0; i < n; i++ {
 		l, r := "", ""
@@ -184,7 +196,7 @@ func frame(t theme.Theme, title string, w, h int, build func(inner, rows int) []
 	cw := contentWidth(w)
 	inner, rows := cw-2, h-2
 	body := padTo(build(inner, rows), rows)
-	frame := centreBlock(theme.Panel(t, title, cw, h, strings.Join(body, "\n"), ""), w)
+	frame := centreBlock(t, theme.Panel(t, title, cw, h, strings.Join(body, "\n"), ""), w)
 	// Fold last, on the composed frame, so nothing that entered from outside
 	// this package can smuggle a non-ASCII rune into an ASCII-only theme.
 	return t.Fold(frame)
@@ -209,9 +221,9 @@ func menuRows(t theme.Theme, items []MenuItem, selected, w int) []string {
 
 	out := make([]string, 0, len(items))
 	for i, it := range items {
-		marker := "  "
+		marker := t.Fill(2)
 		if i == selected {
-			marker = t.Fg(t.Accent).Render(t.Glyph("arrow")) + " "
+			marker = t.AccentStyle().Render(t.Glyph("arrow")) + t.Fill(1)
 		}
 
 		label := it.Label
@@ -235,7 +247,7 @@ func menuRows(t theme.Theme, items []MenuItem, selected, w int) []string {
 
 		row := marker + styled
 		if hint != "" {
-			row += strings.Repeat(" ", max(1, hintCol-lipgloss.Width(row))) + t.DimStyle().Render(hint)
+			row += t.Fill(max(1, hintCol-lipgloss.Width(row))) + t.DimStyle().Render(hint)
 		}
 		out = append(out, t.PadRow(row, w))
 	}

@@ -52,7 +52,7 @@ func clockStyle(t theme.Theme, ms int64, untimed, active bool) string {
 	case !untimed && ms < 10000:
 		return t.DangerStyle().Render(text)
 	case active:
-		return t.Fg(t.Ink).Bold(true).Render(text)
+		return t.InkStyle().Bold(true).Render(text)
 	default:
 		return t.DimStyle().Render(text)
 	}
@@ -92,7 +92,7 @@ func capturedTray(t theme.Theme, pieces []Piece) string {
 				continue
 			}
 			white := p.Color() == White
-			b.WriteString(t.Fg(t.PieceColor(white)).Render(t.Piece(int(p.Type()), white)))
+			b.WriteString(t.FgBg(t.PieceColor(white), t.Panel).Render(t.Piece(int(p.Type()), white)))
 		}
 	}
 	return b.String()
@@ -103,7 +103,7 @@ func capturedTray(t theme.Theme, pieces []Piece) string {
 // a spectator and an opponent both need to see.
 func presence(t theme.Theme, connected bool) string {
 	if connected {
-		return t.Fg(t.Good).Render(t.Glyph("on"))
+		return t.GoodStyle().Render(t.Glyph("on"))
 	}
 	return t.DimStyle().Render(t.Glyph("off"))
 }

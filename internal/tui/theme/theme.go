@@ -157,34 +157,78 @@ func (t Theme) FgBg(fg, bg Color) lipgloss.Style {
 	return s.Background(lipgloss.Color(string(bg)))
 }
 
+// chrome is Fg plus the panel ground as background. Every "page chrome"
+// style below goes through here rather than through Fg alone: each Render
+// call is its own independently-reset ANSI span, so without an explicit
+// background every styled fragment would still sit on whatever colour the
+// player's own terminal happens to default to, rather than the theme's.
+// Fill (below) paints the gaps between fragments the same way.
+//
+// Board squares must NOT go through here: they paint their own background
+// per square (FgBg, driven by renderCell's state precedence), and
+// parchment's SquareDotted board deliberately paints no square background at
+// all. That is why this lives beside Fg/FgBg as a distinct method instead of
+// folding into either of them — renderCell calls Fg and FgBg directly and
+// must keep doing so.
+func (t Theme) chrome(fg Color) lipgloss.Style {
+	s := t.Fg(fg)
+	if !t.ASCIIOnly && t.Panel != "" {
+		s = s.Background(lipgloss.Color(string(t.Panel)))
+	}
+	return s
+}
+
 // InkStyle is body text.
-func (t Theme) InkStyle() lipgloss.Style { return t.Fg(t.Ink) }
+func (t Theme) InkStyle() lipgloss.Style { return t.chrome(t.Ink) }
 
 // DimStyle is de-emphasised text. It stays legible with colour off because
 // it also sets the faint attribute.
-func (t Theme) DimStyle() lipgloss.Style { return t.Fg(t.Dim).Faint(true) }
+func (t Theme) DimStyle() lipgloss.Style { return t.chrome(t.Dim).Faint(true) }
 
 // AccentStyle is the theme's signature colour, bolded.
-func (t Theme) AccentStyle() lipgloss.Style { return t.Fg(t.Accent).Bold(true) }
+func (t Theme) AccentStyle() lipgloss.Style { return t.chrome(t.Accent).Bold(true) }
 
 // WarnStyle marks something the player should notice.
-func (t Theme) WarnStyle() lipgloss.Style { return t.Fg(t.Warn) }
+func (t Theme) WarnStyle() lipgloss.Style { return t.chrome(t.Warn) }
 
 // DangerStyle marks a low clock, a check, or a loss.
-func (t Theme) DangerStyle() lipgloss.Style { return t.Fg(t.Danger).Bold(true) }
+func (t Theme) DangerStyle() lipgloss.Style { return t.chrome(t.Danger).Bold(true) }
 
 // GoodStyle marks a win or an available move.
-func (t Theme) GoodStyle() lipgloss.Style { return t.Fg(t.Good) }
+func (t Theme) GoodStyle() lipgloss.Style { return t.chrome(t.Good) }
 
 // HeadingStyle is a section or screen heading.
-func (t Theme) HeadingStyle() lipgloss.Style { return t.Fg(t.Accent).Bold(true) }
+func (t Theme) HeadingStyle() lipgloss.Style { return t.chrome(t.Accent).Bold(true) }
 
 // SelectedStyle is the current menu row.
 func (t Theme) SelectedStyle() lipgloss.Style {
 	if t.ASCIIOnly {
 		return lipgloss.NewStyle().Reverse(true)
 	}
-	return t.Fg(t.Selected).Bold(true)
+	return t.chrome(t.Selected).Bold(true)
+}
+
+// Fill returns n columns painted with the theme's panel ground colour — the
+// shared primitive every layout gap in internal/tui/view routes through (via
+// PadRow, or directly for a gap between two already-rendered fragments) so a
+// player's own terminal background never shows through the space between
+// styled text. ASCII-only themes and any theme with no Panel token fall back
+// to plain spaces, the same "leave the terminal alone" contract Fg keeps.
+func (t Theme) Fill(n int) string { return t.fill(n, t.Panel) }
+
+// CanvasFill is Fill for the screen ground colour rather than the panel
+// colour. It exists for exactly one place: the margin outside the outermost
+// panel on a terminal wider than MaxContentWidth.
+func (t Theme) CanvasFill(n int) string { return t.fill(n, t.Bg) }
+
+func (t Theme) fill(n int, c Color) string {
+	if n <= 0 {
+		return ""
+	}
+	if t.ASCIIOnly || c == "" {
+		return strings.Repeat(" ", n)
+	}
+	return lipgloss.NewStyle().Background(lipgloss.Color(string(c))).Render(strings.Repeat(" ", n))
 }
 
 // Glyph returns a named symbol, falling back to ASCII for ASCII-only themes.
@@ -310,10 +354,12 @@ func ByName(name string) (Theme, bool) {
 	return Theme{}, false
 }
 
-// Default is the theme a player gets without asking: the fleet house style,
-// so arriving from the arcade lobby feels seamless.
+// Default is the theme a player gets without asking: ivory, a light,
+// high-contrast tournament look, chosen over the fleet house style
+// (phosphor) because it is the one every player can read regardless of the
+// colour scheme their own terminal already brings with it.
 func Default() Theme {
-	t, ok := ByName("phosphor")
+	t, ok := ByName("ivory")
 	if !ok {
 		return Theme{}
 	}

@@ -17,7 +17,7 @@ func (t Theme) Ellipsis() string {
 }
 
 // PadRow fits one row to exactly w display columns: truncated with the
-// theme's ellipsis when too long, space-padded when too short.
+// theme's ellipsis when too long, panel-ground-filled when too short.
 //
 // Truncation goes through ansi.Truncate rather than lipgloss's own
 // Style.Width(), which word-wraps instead of cutting and would spill a long
@@ -31,7 +31,7 @@ func (t Theme) PadRow(row string, w int) string {
 		row = ansi.Truncate(row, w, t.Ellipsis())
 	}
 	if pad := w - lipgloss.Width(row); pad > 0 {
-		return row + strings.Repeat(" ", pad)
+		return row + t.Fill(pad)
 	}
 	return row
 }
@@ -44,7 +44,7 @@ func (t Theme) Rule(w int, accent Color) string {
 	if accent == "" {
 		accent = t.Dim
 	}
-	return t.Fg(accent).Render(strings.Repeat(t.Border.H, w))
+	return t.FgBg(accent, t.Panel).Render(strings.Repeat(t.Border.H, w))
 }
 
 // Panel draws a titled box exactly w columns by h rows, with body laid inside
@@ -60,7 +60,7 @@ func Panel(t Theme, title string, w, h int, body string, accent Color) string {
 	if accent == "" {
 		accent = t.Accent
 	}
-	border := t.Fg(accent)
+	border := t.FgBg(accent, t.Panel)
 	b := t.Border
 
 	var out []string
@@ -81,7 +81,7 @@ func Panel(t Theme, title string, w, h int, body string, accent Color) string {
 
 func panelTop(t Theme, title string, w int, accent Color) string {
 	b := t.Border
-	border := t.Fg(accent)
+	border := t.FgBg(accent, t.Panel)
 	if title == "" {
 		return border.Render(b.TL + strings.Repeat(b.H, w-2) + b.TR)
 	}
@@ -90,7 +90,7 @@ func panelTop(t Theme, title string, w int, accent Color) string {
 	if lipgloss.Width(label) > w-2 {
 		label = ansi.Truncate(label, w-2, t.Ellipsis())
 	}
-	styled := t.Fg(accent).Bold(true).Render(label)
+	styled := t.FgBg(accent, t.Panel).Bold(true).Render(label)
 	dashes := max(0, w-2-lipgloss.Width(label))
 	return border.Render(b.TL) + styled + border.Render(strings.Repeat(b.H, dashes)) + border.Render(b.TR)
 }
