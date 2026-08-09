@@ -1,0 +1,81 @@
+# Player handle word lists.
+#
+# A handle is derived from the SSH key fingerprint and never chosen, so there
+# is no moderation surface downstream and no rename flow — see
+# docs/00-concept-and-scope.md. That only works if *every* adjective x noun
+# pair is inoffensive, including when the space between them is ignored, so
+# internal/handle/handle_test.go generates all of them and checks every one
+# against a blocked-substring corpus. Adding a word means re-running that test,
+# not eyeballing the list.
+#
+# Chess flavour is welcome but not required. Keep both lists in ASCII
+# uppercase-safe words: handles are rendered uppercase.
+
+adjective = [
+  "AMBER",
+  "BOLD",
+  # BRASS was here and is not, because it contains "ass". The filter is
+  # deliberately blunt — it guards a fixed list rather than free text — so the
+  # list bends around it instead of the other way round.
+  "BRONZE",
+  "CALM",
+  "CLEVER",
+  "CRIMSON",
+  "DARING",
+  "EAGER",
+  "GENTLE",
+  "GOLDEN",
+  "GRANITE",
+  "HIDDEN",
+  "IRON",
+  "IVORY",
+  "JADE",
+  "KEEN",
+  "LOYAL",
+  "MARBLE",
+  "NIMBLE",
+  "NOBLE",
+  "OAKEN",
+  "PATIENT",
+  "POLISHED",
+  "QUIET",
+  "RAPID",
+  "SILENT",
+  "SOLEMN",
+  "STEADY",
+  "SWIFT",
+  "VELVET",
+  "WANDERING",
+  "WINTER",
+]
+
+noun = [
+  "BISHOP",
+  "BOARD",
+  "CASTLE",
+  "CLOCK",
+  "CROWN",
+  "ENDGAME",
+  "FILE",
+  "FLAG",
+  "FORK",
+  "GAMBIT",
+  "HARBOUR",
+  "KNIGHT",
+  "LANCE",
+  "LANTERN",
+  "MERIDIAN",
+  "MITRE",
+  "OPENING",
+  "PAWN",
+  "PILGRIM",
+  "RAMPART",
+  "RANK",
+  "ROOK",
+  "SENTINEL",
+  "SKEWER",
+  "SQUARE",
+  "TEMPO",
+  "TOWER",
+  "WARDEN",
+]

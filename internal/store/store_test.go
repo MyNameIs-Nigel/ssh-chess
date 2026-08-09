@@ -1,0 +1,478 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+)
+
+func openTemp(t *testing.T) (*Store, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "chess.db")
+	st, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return st, path
+}
+
+func reopen(t *testing.T, st *Store, path string) *Store {
+	t.Helper()
+	if err := st.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	next, err := Open(context.Background(), path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	t.Cleanup(func() { _ = next.Close() })
+	return next
+}
+
+func seedAccount(t *testing.T, st *Store, fp string) {
+	t.Helper()
+	if err := st.TouchAccount(context.Background(), fp, "ssh-ed25519 AAAA"+fp, "TEST HANDLE #"+fp, 1000); err != nil {
+		t.Fatalf("touch account %s: %v", fp, err)
+	}
+}
+
+func sampleMatch(id, whiteFP, blackFP string) MatchRow {
+	return MatchRow{
+		ID:              id,
+		WhiteFP:         whiteFP,
+		BlackFP:         blackFP,
+		BlackBot:        4,
+		TimeControl:     "blitz-3-2",
+		Moves:           "e2e4 e7e5",
+		WhiteMs:         178_500,
+		BlackMs:         179_250,
+		TurnStartedAtMs: 1_700_000_000_000,
+		LastSeenAtMs:    1_700_000_005_000,
+		Private:         true,
+		StartedAt:       1_700_000_000,
+	}
+}
+
+func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
+	ctx := context.Background()
+	st, path := openTemp(t)
+
+	v, err := st.SchemaVersion(ctx)
+	if err != nil {
+		t.Fatalf("schema version: %v", err)
+	}
+	if v != len(migrations) {
+		t.Errorf("schema version = %d, want %d", v, len(migrations))
+	}
+	if v != 1 {
+		t.Errorf("schema version = %d, want 1 for phase 2", v)
+	}
+
+	st = reopen(t, st, path)
+	again, err := st.SchemaVersion(ctx)
+	if err != nil {
+		t.Fatalf("schema version after reopen: %v", err)
+	}
+	if again != v {
+		t.Errorf("reopening changed the schema version: %d then %d", v, again)
+	}
+	if err := st.IntegrityCheck(ctx); err != nil {
+		t.Errorf("integrity check: %v", err)
+	}
+}
+
+func TestMatchRowSurvivesAReopen(t *testing.T) {
+	ctx := context.Background()
+	st, path := openTemp(t)
+	seedAccount(t, st, "fp-white")
+
+	want := sampleMatch("m1", "fp-white", "")
+	if err := st.CreateMatch(ctx, want); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	st = reopen(t, st, path)
+	got, err := st.LoadMatch(ctx, "m1")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got != want {
+		t.Errorf("round trip\n got %+v\nwant %+v", got, want)
+	}
+	if got.Ended() {
+		t.Error("a match with no ended_at must not read as ended")
+	}
+}
+
+func TestSaveMatch(t *testing.T) {
+	ctx := context.Background()
+	st, path := openTemp(t)
+	seedAccount(t, st, "fp-white")
+	if err := st.CreateMatch(ctx, sampleMatch("m1", "fp-white", "")); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	err := st.SaveMatch(ctx, "m1", "e2e4 e7e5 g1f3", 177_000, 179_000, 1_700_000_010_000, 1_700_000_012_000)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	st = reopen(t, st, path)
+	got, err := st.LoadMatch(ctx, "m1")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got.Moves != "e2e4 e7e5 g1f3" {
+		t.Errorf("moves = %q", got.Moves)
+	}
+	if got.WhiteMs != 177_000 || got.BlackMs != 179_000 {
+		t.Errorf("clock = %d/%d", got.WhiteMs, got.BlackMs)
+	}
+	if got.TurnStartedAtMs != 1_700_000_010_000 || got.LastSeenAtMs != 1_700_000_012_000 {
+		t.Errorf("timestamps = %d/%d", got.TurnStartedAtMs, got.LastSeenAtMs)
+	}
+}
+
+func TestSaveMatchAgainstAMissingIDIsAnError(t *testing.T) {
+	st, _ := openTemp(t)
+	err := st.SaveMatch(context.Background(), "nope", "e2e4", 1, 2, 3, 4)
+	if !errors.Is(err, ErrNotFound) {
+		t.Errorf("SaveMatch on a missing id = %v, want ErrNotFound", err)
+	}
+}
+
+func TestEndMatch(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTemp(t)
+	seedAccount(t, st, "fp-white")
+	if err := st.CreateMatch(ctx, sampleMatch("m1", "fp-white", "")); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	if err := st.EndMatch(ctx, "m1", "1-0", "checkmate", 1_700_000_900); err != nil {
+		t.Fatalf("end: %v", err)
+	}
+	got, err := st.LoadMatch(ctx, "m1")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if !got.Ended() || got.Result != "1-0" || got.Termination != "checkmate" {
+		t.Errorf("after EndMatch: %+v", got)
+	}
+
+	// A second ending is a bug upstream, not something to absorb quietly.
+	err = st.EndMatch(ctx, "m1", "0-1", "resignation", 1_700_001_000)
+	if !errors.Is(err, ErrAlreadyEnded) {
+		t.Errorf("second EndMatch = %v, want ErrAlreadyEnded", err)
+	}
+	after, err := st.LoadMatch(ctx, "m1")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if after != got {
+		t.Error("a refused EndMatch must not have changed the row")
+	}
+
+	if err := st.EndMatch(ctx, "missing", "1-0", "checkmate", 1); !errors.Is(err, ErrNotFound) {
+		t.Errorf("EndMatch on a missing id = %v, want ErrNotFound", err)
+	}
+}
+
+func TestActiveFor(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTemp(t)
+	seedAccount(t, st, "fp-white")
+	seedAccount(t, st, "fp-black")
+
+	if _, ok, err := st.ActiveFor(ctx, "fp-white"); err != nil || ok {
+		t.Fatalf("ActiveFor with no matches = %v, %v", ok, err)
+	}
+
+	// The player holds the white seat in one game.
+	if err := st.CreateMatch(ctx, sampleMatch("m1", "fp-white", "")); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	got, ok, err := st.ActiveFor(ctx, "fp-white")
+	if err != nil || !ok || got.ID != "m1" {
+		t.Fatalf("ActiveFor(white seat) = %q, %v, %v", got.ID, ok, err)
+	}
+
+	// And the black seat in another, which must be found just the same.
+	m2 := sampleMatch("m2", "", "fp-black")
+	m2.StartedAt = 1_700_000_100
+	if err := st.CreateMatch(ctx, m2); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	got, ok, err = st.ActiveFor(ctx, "fp-black")
+	if err != nil || !ok || got.ID != "m2" {
+		t.Fatalf("ActiveFor(black seat) = %q, %v, %v", got.ID, ok, err)
+	}
+
+	if err := st.EndMatch(ctx, "m1", "1-0", "checkmate", 1_700_000_900); err != nil {
+		t.Fatalf("end: %v", err)
+	}
+	if _, ok, err := st.ActiveFor(ctx, "fp-white"); err != nil || ok {
+		t.Errorf("ActiveFor after the game ended = %v, %v", ok, err)
+	}
+}
+
+func TestLiveMatchesHidesPrivateAndFinishedGames(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTemp(t)
+	seedAccount(t, st, "fp-white")
+
+	public := sampleMatch("public", "fp-white", "")
+	public.Private = false
+	private := sampleMatch("private", "fp-white", "")
+	finished := sampleMatch("finished", "fp-white", "")
+	finished.Private = false
+	for _, m := range []MatchRow{public, private, finished} {
+		if err := st.CreateMatch(ctx, m); err != nil {
+			t.Fatalf("create %s: %v", m.ID, err)
+		}
+	}
+	if err := st.EndMatch(ctx, "finished", "1-0", "checkmate", 1_700_000_900); err != nil {
+		t.Fatalf("end: %v", err)
+	}
+
+	live, err := st.LiveMatches(ctx)
+	if err != nil {
+		t.Fatalf("live: %v", err)
+	}
+	if len(live) != 1 || live[0].ID != "public" {
+		t.Errorf("LiveMatches = %v, want just the public unfinished one", ids(live))
+	}
+
+	// InProgress deliberately does not filter on privacy: a private game's
+	// clock needs crediting at boot just as much as a public one's.
+	inProgress, err := st.InProgress(ctx)
+	if err != nil {
+		t.Fatalf("in progress: %v", err)
+	}
+	if len(inProgress) != 2 {
+		t.Errorf("InProgress = %v, want both unfinished matches", ids(inProgress))
+	}
+}
+
+func TestArchiveAndRecord(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTemp(t)
+	seedAccount(t, st, "fp-white")
+	seedAccount(t, st, "fp-black")
+
+	// White wins one, loses one, draws one; one game is still going.
+	games := []struct {
+		id, white, black, result string
+		endedAt                  int64
+	}{
+		{"win", "fp-white", "fp-black", "1-0", 1_700_000_100},
+		{"loss", "fp-white", "fp-black", "0-1", 1_700_000_200},
+		{"draw", "fp-black", "fp-white", "1/2-1/2", 1_700_000_300},
+		{"lossAsBlack", "fp-black", "fp-white", "1-0", 1_700_000_400},
+		{"abandoned", "fp-white", "fp-black", "*", 1_700_000_500},
+	}
+	for _, g := range games {
+		if err := st.CreateMatch(ctx, sampleMatch(g.id, g.white, g.black)); err != nil {
+			t.Fatalf("create %s: %v", g.id, err)
+		}
+		if err := st.EndMatch(ctx, g.id, g.result, "checkmate", g.endedAt); err != nil {
+			t.Fatalf("end %s: %v", g.id, err)
+		}
+	}
+	if err := st.CreateMatch(ctx, sampleMatch("ongoing", "fp-white", "fp-black")); err != nil {
+		t.Fatalf("create ongoing: %v", err)
+	}
+
+	rec, err := st.Record(ctx, "fp-white")
+	if err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	want := Record{Wins: 1, Losses: 2, Draws: 1}
+	if rec != want {
+		t.Errorf("Record = %+v, want %+v (an abandoned game counts for nothing)", rec, want)
+	}
+
+	n, err := st.CountArchive(ctx, "fp-white")
+	if err != nil {
+		t.Fatalf("count: %v", err)
+	}
+	if n != 5 {
+		t.Errorf("CountArchive = %d, want 5 finished games", n)
+	}
+
+	page, err := st.ArchiveFor(ctx, "fp-white", 2, 0)
+	if err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if len(page) != 2 || page[0].ID != "abandoned" || page[1].ID != "lossAsBlack" {
+		t.Errorf("first archive page = %v, want the two newest", ids(page))
+	}
+	next, err := st.ArchiveFor(ctx, "fp-white", 2, 2)
+	if err != nil {
+		t.Fatalf("archive page 2: %v", err)
+	}
+	if len(next) != 2 || next[0].ID != "draw" {
+		t.Errorf("second archive page = %v", ids(next))
+	}
+}
+
+func TestAccountsAndThemes(t *testing.T) {
+	ctx := context.Background()
+	st, path := openTemp(t)
+
+	if err := st.TouchAccount(ctx, "fp", "ssh-ed25519 AAAA", "IRON BISHOP #7fq3", 1000); err != nil {
+		t.Fatalf("touch: %v", err)
+	}
+	got, err := st.Handle(ctx, "fp")
+	if err != nil || got != "IRON BISHOP #7fq3" {
+		t.Fatalf("Handle = %q, %v", got, err)
+	}
+
+	// An account that never chose a theme reads as "", not as an error.
+	theme, err := st.Theme(ctx, "fp")
+	if err != nil {
+		t.Fatalf("Theme on a fresh account: %v", err)
+	}
+	if theme != "" {
+		t.Errorf("Theme = %q, want the empty string", theme)
+	}
+
+	if err := st.SetTheme(ctx, "fp", "phosphor"); err != nil {
+		t.Fatalf("set theme: %v", err)
+	}
+	st = reopen(t, st, path)
+	if theme, err = st.Theme(ctx, "fp"); err != nil || theme != "phosphor" {
+		t.Errorf("Theme after reopen = %q, %v", theme, err)
+	}
+
+	// A name theme.ByName no longer recognises still writes: rows are not
+	// validated, resolution is (phase2/05 falls back to CHESS_THEME).
+	if err := st.SetTheme(ctx, "fp", "theme-retired-in-2029"); err != nil {
+		t.Errorf("SetTheme with an unknown name must still write: %v", err)
+	}
+	if theme, _ = st.Theme(ctx, "fp"); theme != "theme-retired-in-2029" {
+		t.Errorf("Theme = %q, want the literal stored name", theme)
+	}
+
+	// Touching again updates last_seen but must not rewrite the handle: a
+	// player's name is permanent.
+	if err := st.TouchAccount(ctx, "fp", "ssh-ed25519 BBBB", "SOMETHING ELSE #0000", 2000); err != nil {
+		t.Fatalf("touch again: %v", err)
+	}
+	if got, _ = st.Handle(ctx, "fp"); got != "IRON BISHOP #7fq3" {
+		t.Errorf("handle changed to %q; handles are permanent", got)
+	}
+}
+
+func TestAccountErrors(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTemp(t)
+
+	if err := st.TouchAccount(ctx, "", "key", "handle", 1); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("empty fingerprint = %v, want ErrInvalidKey", err)
+	}
+	if _, err := st.Handle(ctx, "ghost"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Handle for an unknown account = %v, want ErrNotFound", err)
+	}
+	if _, err := st.Theme(ctx, "ghost"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Theme for an unknown account = %v, want ErrNotFound", err)
+	}
+	if err := st.SetTheme(ctx, "ghost", "ivory"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetTheme for an unknown account = %v, want ErrNotFound", err)
+	}
+	if _, err := st.LoadMatch(ctx, "ghost"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("LoadMatch for an unknown id = %v, want ErrNotFound", err)
+	}
+	if err := st.CreateMatch(ctx, MatchRow{}); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("CreateMatch with no id = %v, want ErrInvalidKey", err)
+	}
+}
+
+func TestBotSeatsHaveNoAccount(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTemp(t)
+	seedAccount(t, st, "fp-white")
+
+	m := sampleMatch("bot-game", "fp-white", "")
+	m.BlackBot = 6
+	if err := st.CreateMatch(ctx, m); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	got, err := st.LoadMatch(ctx, "bot-game")
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got.BlackFP != "" || got.BlackBot != 6 {
+		t.Errorf("bot seat = %q/%d, want empty fingerprint and level 6", got.BlackFP, got.BlackBot)
+	}
+}
+
+// TestForeignKeyIsEnforced proves the foreign_keys pragma actually took, which
+// is easy to lose in a DSN edit and silently allows orphan matches.
+func TestForeignKeyIsEnforced(t *testing.T) {
+	st, _ := openTemp(t)
+	err := st.CreateMatch(context.Background(), sampleMatch("m1", "nobody-has-this-fingerprint", ""))
+	if err == nil {
+		t.Error("a match referencing a missing account must be rejected")
+	}
+}
+
+// TestConcurrentReadersAndOneWriter is the -race test. The single connection
+// serialises everything at the driver, and this asserts the Go side adds no
+// data race of its own.
+func TestConcurrentReadersAndOneWriter(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTemp(t)
+	seedAccount(t, st, "fp-white")
+	if err := st.CreateMatch(ctx, sampleMatch("m1", "fp-white", "")); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 64)
+
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 50; i++ {
+			err := st.SaveMatch(ctx, "m1", "e2e4 e7e5", int64(180_000-i), 180_000,
+				1_700_000_000_000+int64(i), 1_700_000_000_000+int64(i))
+			if err != nil {
+				errs <- err
+				return
+			}
+		}
+	}()
+	for r := 0; r < 4; r++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 50; i++ {
+				if _, err := st.LoadMatch(ctx, "m1"); err != nil {
+					errs <- err
+					return
+				}
+				if _, _, err := st.ActiveFor(ctx, "fp-white"); err != nil {
+					errs <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent access: %v", err)
+	}
+}
+
+func ids(rows []MatchRow) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r.ID
+	}
+	return out
+}
