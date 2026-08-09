@@ -196,7 +196,7 @@ func zeroFor(s Screen) any {
 // highlight precedence at once.
 func selectionBoard() BoardView {
 	v := midgameBoard()
-	v.Selected = 21           // Nb3
+	v.Selected = 21                  // Nb3
 	v.LegalTo = []int{38, 27, 11, 4} // quiet moves, a capture and an occupied square
 	v.Cursor = 38
 	v.Status = "HOLDING — enter to drop, esc to cancel"

@@ -24,7 +24,16 @@ files turn "I tweaked a colour" into a reviewable diff.
 ## Deliverables
 
 - `cmd/chess-gallery/` — `main.go`, `fixtures.go`, `main_test.go`
-- `internal/tui/view/testdata/golden/<screen>.<theme>.txt` — 30 golden files
+- `cmd/chess-gallery/testdata/golden/<screen>.<theme>.txt` — 30 golden files
+
+The goldens live beside the gallery, not in `internal/tui/view/testdata/`, because that directory
+is already occupied by `phase1/02` and `phase1/04`'s golden files — same screen/theme naming, but
+rendered **with** colour from the view package's own fixtures. Two sets of files with identical
+names and different content in one directory is a trap.
+
+The split is also the useful one. The view package's coloured goldens catch palette and highlight
+regressions; the gallery's `-no-color` goldens catch layout regressions and stay readable in a
+diff. Neither can do the other's job: stripping ANSI erases a tinted theme's highlights entirely.
 
 ## Spec
 
@@ -65,7 +74,7 @@ themes:
 
 fixtures:
   default    A quiet middlegame, both clocks healthy
-  check      White king in check, Black to move, low clock
+  check      The king in check, low clock, tenths showing
   promotion  Pawn on the seventh, capture available
   endgame    K+R vs K, 50-move counter climbing
   mate       Final position of a game that ended in mate
@@ -143,7 +152,13 @@ not just a convenience.
 - [ ] Golden files exist for all 30 combinations at 100×30, `-no-color`, and a test regenerated
       with `-update` matches them byte for byte.
 - [ ] The `check` fixture visibly highlights the checked king in all five themes; the `mate`
-      fixture shows the result banner.
+      fixture shows the result banner. Assert this on the **coloured** render, not on the goldens:
+      a tinted theme expresses the highlight purely as a background colour, so `-no-color` output
+      cannot see it. Compare against the same position with `CheckAt = -1` and require them to
+      differ.
+- [ ] The `mate` banner assertion goes through the theme's own `Headline` and `Fold`. `neon`
+      letter-spaces headings and `brutalist` folds the em dash, so asserting on the literal string
+      would either fail on those two or force them to stop being distinct.
 - [ ] Clock formatting: `≥ 1 h` → `1:04:58`; `≥ 10 s` → `04:58`; `< 10 s` → `0:09.4`; flagged →
       `0:00`; untimed → `—:—` (ASCII themes: `--:--`).
 

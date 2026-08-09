@@ -19,14 +19,14 @@ var letterPieces = [6]string{"K", "Q", "R", "B", "N", "P"}
 // The fleet house style. Continuous with MOON MINER and IDLE FARMER, so a
 // player arriving through the arcade bridge feels no seam. The default.
 const (
-	phosphorBgC     = "#04101f"
-	phosphorPanelC  = "#0a2033"
-	phosphorInkC    = "#bfe2ff"
-	phosphorDimC    = "#5e87aa"
-	phosphorAccentC = "#3fe0ff"
-	phosphorWarnC   = "#ffae3f"
-	phosphorDangerC = "#ff5a6a"
-	phosphorGoodC   = "#5eff8a"
+	phosphorBgC      = "#04101f"
+	phosphorPanelC   = "#0a2033"
+	phosphorInkC     = "#bfe2ff"
+	phosphorDimC     = "#5e87aa"
+	phosphorAccentC  = "#3fe0ff"
+	phosphorWarnC    = "#ffae3f"
+	phosphorDangerC  = "#ff5a6a"
+	phosphorGoodC    = "#5eff8a"
 	phosphorLightSqC = "#2d6a92"
 	phosphorDarkSqC  = "#15405e"
 	phosphorLightPC  = "#f2fbff"

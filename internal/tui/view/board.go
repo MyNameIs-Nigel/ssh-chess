@@ -276,10 +276,10 @@ func registerSquares(reg *hitbox.Registry, v BoardView, x0, y0 int) {
 			}
 			sq := SquareIndex(file, rank)
 			reg.Add(hitbox.Box{
-				X: x0 + RankGutter + dc*CellWidth,
-				Y: y0 + dr,
-				W: CellWidth,
-				H: 1,
+				X:  x0 + RankGutter + dc*CellWidth,
+				Y:  y0 + dr,
+				W:  CellWidth,
+				H:  1,
 				ID: "square:" + SquareName(sq),
 				// Data is the square index, so a click resolves without the
 				// caller having to parse the ID back.

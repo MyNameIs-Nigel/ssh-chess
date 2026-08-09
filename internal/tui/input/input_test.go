@@ -98,10 +98,10 @@ func TestTransitionTable(t *testing.T) {
 			},
 		},
 		{
-			name:     "holding: enter on a legal destination submits",
-			start:    holding(sq("b1"), sq("d2")),
-			key:      enter(),
-			wantMode: ModeCursor,
+			name:       "holding: enter on a legal destination submits",
+			start:      holding(sq("b1"), sq("d2")),
+			key:        enter(),
+			wantMode:   ModeCursor,
 			wantSubmit: "b1d2",
 		},
 		{
