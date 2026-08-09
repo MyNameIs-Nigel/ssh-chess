@@ -283,17 +283,78 @@ func (h *harness) pumpFor(d time.Duration) {
 	}
 }
 
+// awaitPly pumps until the model has seen at least n plies, or the game ends.
+//
+// This is the only reliable "my move landed" signal a test has, and it exists
+// because the obvious alternative is wrong. pumpFor guesses: no events for
+// ~40 ms, so we must be up to date. Under -race the actor and the engine are
+// several times slower than that guess, pumpFor returns while the player's own
+// move is still in flight, and the model is left holding a snapshot that still
+// says it is the player's turn. The test then plays again on top of its own
+// unacknowledged move, the actor rejects it, and the game sits at the same ply
+// until the loop gives up — which is exactly how this suite failed in CI and
+// nowhere else.
+//
+// Always pair a submission with awaitPly before looking at the snapshot again.
+func (h *harness) awaitPly(n int) {
+	h.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.game.haveSnap && (h.game.snap.Over() || h.game.snap.Ply() >= n) {
+			return
+		}
+		if !h.pump() {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	h.t.Fatalf("the model never saw ply %d (stuck at %d)", n, h.game.snap.Ply())
+}
+
+// awaitOver pumps until the match has a result.
+func (h *harness) awaitOver() {
+	h.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.game.haveSnap && h.game.snap.Over() {
+			return
+		}
+		if !h.pump() {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	h.t.Fatalf("the match never finished (ply %d)", h.game.snap.Ply())
+}
+
+// awaitOverlay pumps until the given overlay is showing.
+func (h *harness) awaitOverlay(want overlay) {
+	h.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if h.game.overlay == want {
+			return
+		}
+		if !h.pump() {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	h.t.Fatalf("overlay = %v, want %v", h.game.overlay, want)
+}
+
 // waitForTurn pumps until it is the player's move, the game is over, or the
 // wait is hopeless.
+//
+// Note it cannot tell "the opponent has not replied yet" from "my own move has
+// not been acknowledged yet" — both look like the player's turn. Call awaitPly
+// first if a move was just submitted.
 func (h *harness) waitForTurn() {
 	h.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		if h.game.haveSnap && (h.game.snap.Over() || h.game.snap.ToMove == h.game.seat.Color()) {
 			return
 		}
 		if !h.pump() {
-			time.Sleep(2 * time.Millisecond)
+			time.Sleep(time.Millisecond)
 		}
 	}
 	h.t.Fatalf("timed out waiting for the player's turn (ply %d)", h.game.snap.Ply())

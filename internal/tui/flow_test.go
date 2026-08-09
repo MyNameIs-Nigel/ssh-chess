@@ -49,7 +49,7 @@ func TestTheReArm(t *testing.T) {
 			// The opponent's move, submitted through its own seat.
 			h.opponentPlays(uci)
 		}
-		h.pumpFor(500 * time.Millisecond)
+		h.awaitPly(i + 1)
 	}
 
 	if got := h.game.snap.Ply(); got != len(line) {
@@ -162,10 +162,17 @@ func TestAWholeGameWithTheTickSuppressed(t *testing.T) {
 		}
 		moves := sim.LegalMoves(h.game.snap.Position)
 		if len(moves) == 0 {
+			// Mate or stalemate. waitForTurn returned on the move that caused
+			// it, which is not the same frame as the actor's verdict — so wait
+			// for the verdict rather than declaring the game unfinished.
+			h.awaitOver()
 			break
 		}
+		// awaitPly, not pumpFor: the player's own move has to be acknowledged
+		// before the next iteration is allowed to believe the snapshot.
+		before := h.game.snap.Ply()
 		h.playUCI(sim.UCI(moves[0]))
-		h.pumpFor(2 * time.Second)
+		h.awaitPly(before + 1)
 	}
 
 	if !h.game.snap.Over() {
@@ -344,7 +351,7 @@ func TestResignRequiresConfirmation(t *testing.T) {
 
 	h.key("r")
 	h.key("y")
-	h.pumpFor(500 * time.Millisecond)
+	h.awaitOver()
 	if !h.game.snap.Over() {
 		t.Fatal("confirming did not resign")
 	}
@@ -363,10 +370,7 @@ func TestDrawOfferOverlayAppearsAndIsClearedByAMove(t *testing.T) {
 
 	// The opponent offers.
 	h.opponentOffersDraw()
-	h.pumpFor(300 * time.Millisecond)
-	if h.game.overlay != ovDrawOffer {
-		t.Fatalf("overlay = %v, want the draw offer", h.game.overlay)
-	}
+	h.awaitOverlay(ovDrawOffer)
 
 	// Declining takes it down and does not draw the game.
 	h.key("n")
@@ -391,15 +395,13 @@ func TestADrawOfferIsClearedByTheNextMove(t *testing.T) {
 	h.waitForTurn()
 
 	h.opponentOffersDraw()
-	h.pumpFor(300 * time.Millisecond)
-	if h.game.overlay != ovDrawOffer {
-		t.Fatalf("overlay = %v, want the draw offer", h.game.overlay)
-	}
+	h.awaitOverlay(ovDrawOffer)
 
 	// The player ignores it and moves instead.
 	h.game.overlay = ovNone
+	before := h.game.snap.Ply()
 	h.playUCI("e2e4")
-	h.pumpFor(300 * time.Millisecond)
+	h.awaitPly(before + 1)
 
 	if h.game.snap.Offer != nil {
 		t.Errorf("the offer survived a move: %+v", h.game.snap.Offer)
@@ -449,7 +451,7 @@ func TestIdleKicksOnMenusButNotInAGame(t *testing.T) {
 	// Once the game is over the ordinary rule applies again.
 	h.key("r")
 	h.key("y")
-	h.pumpFor(500 * time.Millisecond)
+	h.awaitOver()
 	h.clock.advance(31 * time.Minute)
 	if !h.game.idleExpired() {
 		t.Error("after the game ends, an idle player is idle again")
@@ -470,7 +472,7 @@ func TestTheModelNeverAppliesAMoveItself(t *testing.T) {
 	if h.game.snap.Position != before {
 		t.Error("the model applied the move to its own board before the actor answered")
 	}
-	h.pumpFor(300 * time.Millisecond)
+	h.awaitPly(1)
 	if h.game.snap.Position == before {
 		t.Error("the model never took the actor's answer")
 	}
@@ -715,13 +717,13 @@ func TestReconnectingLandsOnTheRightPositionAndClock(t *testing.T) {
 
 	// No waitForTurn: this test plays both sides, so the player's turn is
 	// never something to wait *for*.
-	for _, uci := range []string{"e2e4", "e7e5", "g1f3", "b8c6"} {
+	for i, uci := range []string{"e2e4", "e7e5", "g1f3", "b8c6"} {
 		if h.game.snap.ToMove == h.game.seat.Color() {
 			h.playUCI(uci)
 		} else {
 			h.opponentPlays(uci)
 		}
-		h.pumpFor(500 * time.Millisecond)
+		h.awaitPly(i + 1)
 	}
 	// Four plies later it is White's — the player's — move, so their clock is
 	// the one running while they are away.
@@ -804,10 +806,7 @@ func TestReconnectingToAFinishedMatchOffersNoResume(t *testing.T) {
 	h.waitForTurn()
 
 	h.game.submit(match.IntentResign{})
-	h.pumpFor(2 * time.Second)
-	if !h.game.snap.Over() {
-		t.Fatal("the match did not finish after resigning")
-	}
+	h.awaitOver()
 
 	if id, ok := h.mgr.ActiveFor(h.t.Context(), testFP); ok {
 		t.Errorf("a finished match (%s) is still offered for resume", id)
