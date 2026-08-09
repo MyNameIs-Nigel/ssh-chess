@@ -1,0 +1,69 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go build ./...
+      - run: go test -race ./...
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        run: echo "sha_short=sha-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+      # Stockfish's profile-build stage is slow; GHA cache keeps it warm across
+      # releases so the stage rebuilds only when SF_VERSION (or its inputs) change.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/mynameis-nigel/ssh-chess:latest
+            ghcr.io/mynameis-nigel/ssh-chess:${{ steps.meta.outputs.sha_short }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: publish
+    # Runs directly on the play.ssharcade.dev EC2 host (self-hosted runner
+    # installed there, see ssh-arcadelobby/deploy/README.md) instead of
+    # dialing out over SSH: the host's real sshd (port 9922) is locked to
+    # one dev IP, and GitHub-hosted runners use ephemeral IPs from a huge,
+    # ever-changing range that will never match that allowlist. Running the
+    # job on the box itself means no inbound port has to be opened for CI,
+    # and no GHCR login is needed either — the host is already logged in
+    # from the earlier game rollouts.
+    #
+    # Ownership boundary: this repo publishes the image and restarts the
+    # `chess` compose service. The service block + chess-data volume live in
+    # ssh-arcadelobby/deploy/docker-compose.yml (synced to /srv/ssharcade by
+    # the router's own release.yml) — see docs/phase2/06-deployment-and-fleet-onboarding.md.
+    runs-on: [self-hosted, production]
+    environment: production
+    steps:
+      - name: Deploy chess
+        run: |
+          cd /srv/ssharcade
+          docker compose pull chess
+          docker compose up -d chess
