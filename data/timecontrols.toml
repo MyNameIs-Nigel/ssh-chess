@@ -1,0 +1,38 @@
+# Presets offered on the lobby screen. `id` is stable and persisted in
+# matches.time_control; `label` is display-only and may change freely.
+
+[[timecontrol]]
+id           = "bullet-1-0"
+label        = "1+0 BULLET"
+initial_ms   = 60000
+increment_ms = 0
+order        = 10
+
+[[timecontrol]]
+id           = "blitz-3-2"
+label        = "3+2 BLITZ"
+initial_ms   = 180000
+increment_ms = 2000
+order        = 20
+
+[[timecontrol]]
+id           = "blitz-5-3"
+label        = "5+3 BLITZ"
+initial_ms   = 300000
+increment_ms = 3000
+order        = 30
+
+[[timecontrol]]
+id           = "rapid-10-0"
+label        = "10+0 RAPID"
+initial_ms   = 600000
+increment_ms = 0
+order        = 40
+
+[[timecontrol]]
+id           = "untimed"
+label        = "UNTIMED"
+initial_ms   = 0
+increment_ms = 0
+untimed      = true
+order        = 50

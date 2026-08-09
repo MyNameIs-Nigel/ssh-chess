@@ -1,0 +1,30 @@
+╭❧ GAMBIT ─────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                  │
+│                                              GAMBIT                                              │
+│                                     ────────────────────────                                     │
+│                                           v1.0.0 alpha                                           │
+│                                                                                                  │
+│                                   Bots or humans. Real clocks.                                   │
+│                                                                                                  │
+│                                   playing as IRON BISHOP #7fq3                                   │
+│                                                                                                  │
+│                                  ▸ PLAY     pick an opponent                                     │
+│                                    ARCHIVE  your finished games                                  │
+│                                    PROFILE  handle and record                                    │
+│                                    QUIT     disconnect                                           │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                 ↑↓ move · enter select · q quit                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

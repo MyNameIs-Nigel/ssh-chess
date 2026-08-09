@@ -80,7 +80,7 @@ validate in a flat block, exactly as moonminer does.
 | `CHESS_AUTOSAVE_INTERVAL` | `AutosaveInterval` | `10s` | ≥ 1s |
 | `CHESS_DATA_DIR` | `DataDir` | `""` | raw `os.Getenv` |
 | `CHESS_PROXY_KEYS_PATH` | `ProxyKeysPath` | `""` | raw `os.Getenv` |
-| `CHESS_THEME` | `Theme` | `phosphor` | must name a registered theme |
+| `CHESS_THEME` | `Theme` | `ivory` | must name a registered theme |
 | `CHESS_DEV_MODE` | `DevMode` | unset = false | `os.Getenv(...) != ""` |
 | `CHESS_MATCH_STALE_AFTER` | `MatchStaleAfter` | `24h` | ≥ 1m |
 | `CHESS_STOCKFISH_PATH` | `StockfishPath` | `/usr/local/bin/stockfish` | — (missing binary is not fatal) |
@@ -234,8 +234,12 @@ bin/
       zero `initial_ms` on a timed entry each fail `Load` with a message naming the problem.
 - [ ] `internal/config`'s `DefaultSlot` field carries a doc comment stating that chess parses the
       slot for protocol conformance but never keys state on it.
-- [ ] `grep -r 'CHESS_' internal/ cmd/ | grep -v internal/config` returns nothing — config is the
-      only package that reads the environment.
+- [ ] Config is the only package that reads the process environment, enforced by a test that walks
+      `internal/` and `cmd/` for `os.Getenv` / `os.Environ` calls. Assert on the *calls*, not on a
+      `grep` for `CHESS_`: step 11's dev-mode warning names `CHESS_DEV_MODE` in its message text
+      and `cmd/dev-chess` names every variable it seeds, so the prefix has legitimate uses outside
+      `internal/config` while the reads do not. `ssh.Session.Environ` is unrelated — that is the
+      client's environment arriving over the wire.
 - [ ] `internal/version.Version` is `"1.0.0"` and `Channel` is `"alpha"`.
 
 ## Out of scope / handoffs

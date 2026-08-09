@@ -1,0 +1,266 @@
+// Package view is the seam between game state and pixels.
+//
+// Every screen is described by a plain struct of already-decided values, and
+// every renderer is a pure function from one of those structs to a string.
+// The package imports theme, hitbox and lipgloss — never bubbletea, never
+// match, store, sim or server. That boundary is what lets cmd/chess-gallery
+// render all thirty screen/theme combinations with no game running, and it is
+// enforced by a test rather than by good intentions (see view_test.go).
+//
+// The structs are not scaffolding for the gallery: the live game fills the
+// same ones from a real match (phase2/05). There is one renderer, used twice.
+package view
+
+// Color is a side. It mirrors sim.Color (phase2/01) so no translation layer
+// ever exists between the engine and the renderer.
+type Color uint8
+
+const (
+	// White moves first.
+	White Color = iota
+	// Black moves second.
+	Black
+)
+
+// String names the side for status lines and PGN tags.
+func (c Color) String() string {
+	if c == Black {
+		return "BLACK"
+	}
+	return "WHITE"
+}
+
+// Opposite is the other side.
+func (c Color) Opposite() Color {
+	if c == Black {
+		return White
+	}
+	return Black
+}
+
+// PieceType indexes theme.PieceSet: K Q R B N P.
+type PieceType uint8
+
+// Piece types, in theme.PieceSet order.
+const (
+	King PieceType = iota
+	Queen
+	Rook
+	Bishop
+	Knight
+	Pawn
+)
+
+// Piece is one man on the board. The zero value is Empty, which is why this
+// is an enum rather than a struct of type+colour — a zero-valued [64]Square
+// is an empty board, not sixty-four white kings.
+type Piece uint8
+
+// The twelve men plus the empty square.
+const (
+	Empty Piece = iota
+	WhiteKing
+	WhiteQueen
+	WhiteRook
+	WhiteBishop
+	WhiteKnight
+	WhitePawn
+	BlackKing
+	BlackQueen
+	BlackRook
+	BlackBishop
+	BlackKnight
+	BlackPawn
+)
+
+// NewPiece builds a piece from a type and a colour.
+func NewPiece(t PieceType, c Color) Piece {
+	p := Piece(uint8(t) + 1)
+	if c == Black {
+		p += 6
+	}
+	return p
+}
+
+// IsEmpty reports whether the square holds nothing.
+func (p Piece) IsEmpty() bool { return p == Empty }
+
+// Color is the side owning the piece. Meaningless for Empty.
+func (p Piece) Color() Color {
+	if p >= BlackKing {
+		return Black
+	}
+	return White
+}
+
+// Type indexes theme.PieceSet. Meaningless for Empty.
+func (p Piece) Type() PieceType {
+	if p == Empty {
+		return King
+	}
+	return PieceType((uint8(p) - 1) % 6)
+}
+
+// Square is one cell of the board as the renderer sees it: what stands on it,
+// and nothing else. Highlighting is derived from BoardView's index fields, so
+// a square can never disagree with the state that caused it to light up.
+type Square struct {
+	Piece Piece
+}
+
+// MovePair is one numbered row of the move list. Black is empty when the
+// game ended on White's move.
+type MovePair struct {
+	Number int
+	White  string // SAN
+	Black  string // SAN, "" when the game ended on White's move
+}
+
+// PlayerCard is one side's identity, clock and capture tray.
+type PlayerCard struct {
+	Handle    string // "IRON BISHOP #7fq3", or "ROOK  ·  LEVEL 4"
+	ClockMs   int64
+	Untimed   bool
+	Active    bool // their clock is the one running
+	Connected bool
+	Captured  []Piece
+}
+
+// MenuItem is one selectable row.
+//
+// Locked exists from Phase 1 because phase2/05 renders MULTIPLAYER as locked
+// until the beta cutover, and the gallery should show that state from day
+// one rather than having it appear as a surprise later.
+type MenuItem struct {
+	Label    string
+	Hint     string
+	Locked   bool
+	LockNote string
+}
+
+// BoardView is the flagship screen: the board itself plus everything around
+// it. Square indices are a1 = 0 … h8 = 63 throughout; Flipped is presentation
+// only and never changes what an index means.
+type BoardView struct {
+	Board       [64]Square
+	Flipped     bool // Black at the bottom
+	ToMove      Color
+	Cursor      int   // -1 when the cursor is hidden
+	Selected    int   // -1 when nothing is picked up
+	LegalTo     []int // destinations for the selected piece
+	LastFrom    int   // -1 when there is no previous move
+	LastTo      int   // -1 when there is no previous move
+	CheckAt     int   // king square in check, else -1
+	Moves       []MovePair
+	White       PlayerCard
+	Black       PlayerCard
+	TimeControl string
+	Status      string // "YOUR MOVE", "THINKING…", "OPPONENT DISCONNECTED"
+	Offer       string // "" or "DRAW OFFERED — [Y]ES / [N]O"
+	Spectators  int
+	Keybar      string
+}
+
+// NewBoardView returns a BoardView with the "nothing here" sentinels already
+// set to -1. Constructing one by hand with a bare literal leaves every index
+// at 0, which means a cursor, a selection, a last move and a check all
+// pointing at a1.
+func NewBoardView() BoardView {
+	return BoardView{
+		Cursor:   -1,
+		Selected: -1,
+		LastFrom: -1,
+		LastTo:   -1,
+		CheckAt:  -1,
+	}
+}
+
+// RecordLine is a win/loss/draw tally.
+type RecordLine struct {
+	Wins, Losses, Draws int
+}
+
+// ResumeCard advertises an unfinished game on the lobby screen.
+type ResumeCard struct {
+	Opponent    string
+	TimeControl string
+	Move        int
+	ClockMs     int64
+	Untimed     bool
+	YourMove    bool
+}
+
+// WatchRow is one live game a player could spectate.
+type WatchRow struct {
+	White, Black string
+	TimeControl  string
+	Move         int
+	Spectators   int
+}
+
+// ArchiveRow is one finished game.
+type ArchiveRow struct {
+	ID          string
+	Opponent    string
+	TimeControl string
+	Result      string // "1-0", "0-1", "1/2-1/2", "*"
+	Termination string // "checkmate", "resignation", "time", "abandoned"
+	Moves       int
+	Age         string // "2d ago"
+}
+
+// StatLine is one label/value pair on the profile screen.
+type StatLine struct {
+	Label, Value string
+}
+
+// TitleView is the splash a player lands on straight off the arcade bridge.
+type TitleView struct {
+	Version string
+	Channel string
+	Tagline string
+	// Handle is who the arcade says you are. It is rendered from Phase 1
+	// because seeing your own identity on the first screen is how a player
+	// (and phase1/05's acceptance test) knows the bridge resolved it.
+	Handle   string
+	Menu     []MenuItem
+	Selected int
+}
+
+// LobbyView is mode select, plus the resume card and what is watchable.
+type LobbyView struct {
+	Handle    string
+	Modes     []MenuItem
+	Selected  int
+	Resume    *ResumeCard
+	Watchable []WatchRow
+}
+
+// ResultView is the game-over screen.
+type ResultView struct {
+	Board    BoardView
+	Headline string // "CHECKMATE — YOU WIN"
+	Detail   string // "by checkmate on move 31"
+	Record   RecordLine
+	Actions  []MenuItem
+	Selected int
+}
+
+// ArchiveView is the list of finished games with the selected row's PGN.
+type ArchiveView struct {
+	Rows        []ArchiveRow
+	Selected    int
+	Page, Pages int
+	PGN         string
+}
+
+// ProfileView is the player's handle, record and lifetime stats.
+//
+// Deliberately thin: GAMBIT is unrated (00-concept-and-scope.md), so there is
+// no rating to show and inventing one would be filler.
+type ProfileView struct {
+	Handle string
+	Record RecordLine
+	Stats  []StatLine
+	Since  string
+}

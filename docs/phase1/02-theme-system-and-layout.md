@@ -54,6 +54,16 @@ one — it is what would make the gallery need a running program. Enforce it wit
 
 ### `theme.Theme`
 
+Colour tokens are a package-local `type Color string` (a hex string, an ANSI index, or `""`), not
+`lipgloss.Color` — in lipgloss v2 `Color` is a *function* returning `color.Color`, so it cannot
+name a field type. The indirection earns its keep anyway: `""` means "emit no colour at all",
+which is how `brutalist` stays genuinely colourless rather than merely low-contrast, and it keeps
+palettes as plain comparable data.
+
+Every style is built through `Theme.Fg` / `Theme.FgBg`, which short-circuit on `ASCIIOnly`. That
+makes "no colour" a structural property of the theme rather than a convention each renderer has to
+remember.
+
 ```go
 type Theme struct {
 	Name        string
@@ -61,17 +71,19 @@ type Theme struct {
 	ASCIIOnly   bool   // no box drawing, no figurines, no colour beyond bold/dim/reverse
 
 	// Ground
-	Bg, Panel, Ink, Dim, Accent, Warn, Danger, Good lipgloss.Color
+	Bg, Panel, Ink, Dim, Accent, Warn, Danger, Good Color
 
 	// Board
-	LightSquare, DarkSquare lipgloss.Color
-	LightPiece, DarkPiece   lipgloss.Color
-	Selected, LegalMove     lipgloss.Color
-	LastMove, CheckSquare   lipgloss.Color
+	LightSquare, DarkSquare Color
+	LightPiece, DarkPiece   Color
+	Selected, LegalMove     Color
+	LastMove, CheckSquare   Color
 
 	Border  BorderSet
 	Pieces  PieceSet
 	Squares SquareStyle
+
+	SpacedHeadings bool // "G A M B I T" — the neon cabinet look
 }
 
 type BorderSet struct {
@@ -107,7 +119,7 @@ themes fall back to the FEN convention: uppercase for White, lowercase for Black
 func All() []Theme            // registration order, which is display order
 func Names() []string
 func ByName(name string) (Theme, bool)
-func Default() Theme          // phosphor
+func Default() Theme          // ivory
 ```
 
 `config.Theme` is validated against `ByName` at boot (`phase1/01`), so an unknown
@@ -120,8 +132,8 @@ like they picked a different program.
 
 | Theme | Ground | Direction |
 | --- | --- | --- |
-| **`phosphor`** | `#04101f` navy, `#3fe0ff` cyan accent, `#bfe2ff` ink | The fleet house style. Heavy box drawing, glowing rules, `SquareTinted`. Continuous with MOON MINER and IDLE FARMER — a player arriving from the lobby should feel no seam. **The default.** |
-| **`ivory`** | `#f4efe6` bone, `#3b2f26` walnut ink, `#8a6a3f` accent | Light ground. Thin single-line rules, generous whitespace, notation-forward: the move list is a first-class column rather than a sidebar. Reads like a tournament bulletin. |
+| **`phosphor`** | `#04101f` navy, `#3fe0ff` cyan accent, `#bfe2ff` ink | The fleet house style. Heavy box drawing, glowing rules, `SquareTinted`. Continuous with MOON MINER and IDLE FARMER — a player arriving from the lobby should feel no seam if they pick it. |
+| **`ivory`** | `#f4efe6` bone, `#3b2f26` walnut ink, `#7a5a30` accent | Light ground. Thin single-line rules, generous whitespace, notation-forward: the move list is a first-class column rather than a sidebar. Reads like a tournament bulletin. **The default** — chosen over phosphor because it is the theme every player can read regardless of what colour scheme their own terminal already brings with it (see "Canvas background" below). Dim, Accent, Warn, Good and Selected are tuned to ≥ 4.5:1 against the ground (WCAG AA); the original palette measured as low as 2.3:1. |
 | **`brutalist`** | terminal default fg/bg only | `ASCIIOnly: true`. No colour beyond bold/dim/reverse, no box drawing (`+ - |`), `SquareBracketed`, `Letter` pieces. The 100 %-compatible fallback that works over a serial console, and the accessibility option. Must be legible with colour entirely disabled. |
 | **`neon`** | `#08050f` near-black, `#ff2fd0` magenta + `#2ff0ff` cyan | Arcade cabinet. Letter-spaced headers (`G A M B I T`), double-struck borders, high-saturation accents, `SquareTinted` with a strong light/dark delta. Loud on purpose. |
 | **`parchment`** | `#1c1409` brown, `#e8d5a8` sepia ink, `#c8992e` amber | Aged manuscript. Ornamental corners, muted square contrast, warm low-saturation palette, `SquareDotted`. The quiet one. |
@@ -138,6 +150,40 @@ func Panel(t Theme, title string, w, h int, body string, accent lipgloss.Color) 
 Hand-draws `┌◇ TITLE ────────┐` using `t.Border`, pads or truncates every body row with
 `ansi.Truncate(row, w-2, "…")`. Port moonminer's implementation and keep its comment about why
 lipgloss's own `Width()` is unusable here.
+
+### Canvas background
+
+Every screen paints its own background rather than leaving gaps for whatever colour the player's
+terminal happens to default to — the point being that GAMBIT looks the same whether someone
+connects from a stock black terminal or a red one, not just "readable on either."
+
+`Theme.Fill(n)` returns `n` columns painted with `Panel` (or, for `ASCIIOnly` themes and any theme
+with no `Panel` token, `n` plain spaces — the same "leave the terminal alone" contract `Fg` already
+keeps). `Theme.CanvasFill(n)` is the same thing for `Bg` instead, used for exactly one place: the
+margin outside the outermost panel on a terminal wider than `MaxContentWidth`. Two tokens, two
+jobs — `Bg` is the screen's ground outside any box, `Panel` is what every box (the outer screen
+panel and any nested one, like the lobby's resume card) is filled with.
+
+Two things route through `Fill` beyond the obvious "blank space between two rendered fragments":
+
+- `PadRow`'s own trailing pad, so a short row's remainder is `Panel`-coloured rather than plain
+  spaces — this alone covers most of a screen, since PadRow is the one place nearly every renderer
+  pads a line to width.
+- `Panel` and `Rule`'s border/rule strokes. It is tempting to think a background-only fix stops at
+  "text gets a background" — it does not: `Panel`'s top and bottom border rows, and every `Rule()`
+  divider, draw with a bare foreground style, and a bare foreground paints no background behind the
+  glyph or the space beside it. A stress-test render (composite the output over a loud, non-theme
+  background instead of a plausible one) catches this immediately where a normal review does not,
+  because the gap is the *same* colour as a plausible terminal default and reads as "fine" until
+  you render over something that is not.
+
+Every semantic text style (`InkStyle`, `DimStyle`, `AccentStyle`, `WarnStyle`, `DangerStyle`,
+`GoodStyle`, `HeadingStyle`, `SelectedStyle`) goes through a `chrome` helper that adds `Panel` as
+background the same way. **Board squares must not go through `chrome`**: `renderCell` paints its
+own background per square (`FgBg`, driven by the six-level highlight precedence), and `parchment`'s
+`SquareDotted` board deliberately paints no square background at all — `chrome` exists beside `Fg`
+and `FgBg` as its own method for exactly this reason, and `renderCell` keeps calling `Fg`/`FgBg`
+directly rather than through it.
 
 ### The view seam
 
@@ -175,7 +221,7 @@ type PlayerCard struct {
 	Captured  []Piece
 }
 
-type TitleView   struct{ Version, Channel, Tagline string; Menu []MenuItem }
+type TitleView   struct{ Version, Channel, Tagline string; Menu []MenuItem; Selected int }
 type LobbyView   struct{ Handle string; Modes []MenuItem; Selected int; Resume *ResumeCard; Watchable []WatchRow }
 type ResultView  struct{ Board BoardView; Headline, Detail string; Record RecordLine; Actions []MenuItem }
 type ArchiveView struct{ Rows []ArchiveRow; Selected int; Page, Pages int; PGN string }
@@ -185,7 +231,19 @@ type MenuItem struct{ Label, Hint string; Locked bool; LockNote string }
 ```
 
 `MenuItem.Locked` exists from Phase 1 because `phase2/05` needs to render
-`🔒 MULTIPLAYER — arrives in beta` and the gallery should show that state immediately.
+`MULTIPLAYER ⚿ — arrives in beta` and the gallery should show that state immediately.
+
+**Every glyph the theme emits must be one display column.** The board's cell arithmetic and every
+padded panel row assume it, so a double-width rune shears the whole frame. That is why the lock is
+`⚿` (U+26BF) and not the padlock emoji this doc originally specified: 🔒 measures two columns, and
+terminals disagree about it besides. `theme_test.go` asserts the width of every glyph, piece and
+border part.
+
+`Theme.Fold` rewrites a finished frame to pure ASCII for ASCII-only themes, applied once in
+`frame()` on the composed output. `brutalist`'s promise is that it works on a terminal with no
+Unicode and no colour, and a promise that depends on every caller remembering to pass ASCII
+strings is not a promise — handles, status text and SAN all arrive from outside this package.
+Every replacement is one column wide, so padding computed before the fold survives it.
 
 Render functions are pure and total — every one must produce sane output for a zero-valued struct:
 
@@ -209,12 +267,14 @@ func Render(screen Screen, v any, t theme.Theme, w, h int) (string, error) // ga
 - The board is 8 rows of 8 cells, cell width 3 (`" ♞ "`). That is 24 columns plus a 2-column rank
   gutter and a file legend row — 26×9 — which leaves ≥ 50 columns for the side panel at the 80
   floor. Every layout decision follows from that budget; write it down in a comment.
-- Hitboxes are rebuilt from scratch on every render pass, so stale boxes are impossible. Render
-  functions take an optional `*hitbox.Registry`; the gallery passes `nil`.
+- Hitboxes are rebuilt from scratch on every render pass, so stale boxes are impossible. This task
+  builds `internal/tui/hitbox` and tests it standalone; the renderers do not take a registry yet.
+  `phase1/04` adds it as a trailing optional parameter at the same time as it wires the mouse, so
+  the documented four-argument `Render*` calls — the gallery's, among them — keep working.
 
 ## Acceptance criteria
 
-- [ ] `theme.All()` returns exactly five themes and `theme.Default().Name == "phosphor"`.
+- [ ] `theme.All()` returns exactly five themes and `theme.Default().Name == "ivory"`.
 - [ ] A test asserts `internal/tui/view` and `internal/tui/theme` do **not** import
       `charm.land/bubbletea/v2`, by parsing their imports with `go/parser` (or shelling to
       `go list -deps`). This is the seam's only real enforcement.
@@ -226,6 +286,9 @@ func Render(screen Screen, v any, t theme.Theme, w, h int) (string, error) // ga
 - [ ] `brutalist` output contains no byte above U+007F and no ANSI colour SGR beyond bold, dim and
       reverse — assert on `ansi.Strip` output and on the raw string.
 - [ ] `theme.Panel` truncates an over-long body row with `…` and never emits a row wider than `w`.
+- [ ] Every colour theme's rendered frame, composited over a background that is not the theme's own
+      ground colour, shows none of that foreign colour through — including `Panel`'s border rows and
+      every `Rule()` divider, not only the body text.
 - [ ] Golden-file tests for `RenderBoard` in all five themes against a fixed mid-game position, so
       a palette edit shows up as a reviewable diff.
 - [ ] Hitbox registry tests: overlapping boxes resolve to the last one added; `Clear` then `At`

@@ -40,12 +40,17 @@ what lets input be finished and tested before a single chess rule exists.
 Squares are `int` 0–63 with **a1 = 0, h1 = 7, a8 = 56, h8 = 63** — the standard little-endian
 rank-file mapping, identical to what `phase2/01` will use, so no translation layer ever exists.
 
+These live in `internal/tui/view` (not `internal/tui/input`), because the renderer needs them too
+and the view layer is the one package both sides already import. They are named for their package
+rather than against it — `view.SquareIndex`, not `view.Square`, which would collide with the
+`Square` board-cell type.
+
 ```go
-func Square(file, rank int) int { return rank*8 + file }
-func FileOf(sq int) int         { return sq % 8 }
-func RankOf(sq int) int         { return sq / 8 }
-func Name(sq int) string        // 12 → "e2"
-func Parse(s string) (int, bool)
+func SquareIndex(file, rank int) int { return rank*8 + file }
+func FileOf(sq int) int              { return sq % 8 }
+func RankOf(sq int) int              { return sq / 8 }
+func SquareName(sq int) string       // 12 → "e2"
+func ParseSquare(s string) (int, bool)
 ```
 
 `BoardView.Flipped` controls presentation only. Rendering iterates display rows and maps to
@@ -83,9 +88,27 @@ Highlight precedence, highest first — a square gets exactly one treatment:
    replacing it, so you never lose the highlight you were aiming at.
 6. Base square colour from `LightSquare` / `DarkSquare`.
 
-Under `SquareBracketed` (the `brutalist` theme) the same precedence maps onto `[ ]`, `( )`, `< >`
-and `*` markers instead of colour. Every state must remain distinguishable with colour off — that
-is the acceptance criterion, and it is worth designing for rather than retrofitting.
+Under `SquareBracketed` (the `brutalist` theme) and `SquareDotted` (`parchment`) the same
+precedence maps onto frame characters instead of colour. Every state must remain distinguishable
+with colour off — that is the acceptance criterion, and it is worth designing for rather than
+retrofitting.
+
+| State | Frame | Note |
+| --- | --- | --- |
+| Check | `*K*` | |
+| Selected | `(N)` | |
+| Legal destination | `+N+` | empty destinations show the dot glyph between the markers |
+| Last move | `-N-` | |
+| Cursor, nothing under it | `[N]` | |
+| Base, light square | ` N ` | |
+| Base, dark square | `:N:` | |
+
+The dark square is `:` rather than `[` so it cannot collide with the cursor. That matters because
+the cursor is an **overlay**: with only two marker columns available it cannot draw its own frame
+*and* preserve the one underneath, so it is rendered as **reverse video in every theme** — the one
+emphasis that survives with colour switched off — and takes a frame of its own only when there is
+nothing beneath it. `ansi.Strip` therefore still yields seven distinct cells, which is what the
+acceptance criterion checks.
 
 ### The side panel
 
@@ -138,11 +161,16 @@ type State struct {
 
 Transitions:
 
+Key presses arrive as this package's own `input.Key` values, translated from bubbletea by
+`internal/tui`. Keeping the framework out of here is what makes the whole state machine and the
+parser testable as pure functions.
+
 | From | Input | To |
 | --- | --- | --- |
 | Cursor | `↑↓←→` / `hjkl` | Cursor (clamped, no wrap — wrapping on a chessboard is disorienting) |
 | Cursor | `enter`/`space` on own piece with ≥ 1 legal move | Holding |
-| Cursor | printable `[a-h1-8KQRBNOo]` | Typing (seeds the buffer) |
+| Cursor | `/` | Typing (empty buffer) |
+| Cursor | printable `[a-h1-8KQRBNOo]` except `hjkl` | Typing (seeds the buffer) |
 | Holding | `enter`/`space` on a legal destination | submit, or Promoting |
 | Holding | `enter`/`space` on another own piece | Holding (reselect — never a rejection) |
 | Holding | `esc` | Cursor |
@@ -151,6 +179,11 @@ Transitions:
 | Typing | `backspace` on an empty buffer | Cursor |
 | Promoting | `q`/`r`/`b`/`n` | submit |
 | Promoting | `esc` | Holding |
+
+**The one collision, and how it is resolved.** `h` is both a file and vim's "left". In browsing
+mode movement wins, so `h` cannot seed the buffer — which is why `/` exists as an explicit "open
+the notation buffer" key, and why the board keybar advertises it. `h4` is still typable: press `/`,
+then type it. `j`, `k` and `l` are not file letters, so they cost nothing.
 
 Mouse, via `hitbox`: a click on a square is exactly `move cursor there` + `enter`. Reusing the
 keyboard path — the trick `../ssh-farm/internal/tui/mouse.go` uses — means mouse behaviour cannot

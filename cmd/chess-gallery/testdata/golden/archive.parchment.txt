@@ -1,0 +1,30 @@
+╭❧ ARCHIVE ────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                  │
+│   ID     OPPONENT           TC     RESULT   TERMINATION  MOVES     WHEN                          │
+│ ▸ #0142  BISHOP             3+2    1-0      checkmate    31        2d ago                        │
+│   #0141  ROOK               1+0    0-1      time         44        2d ago                        │
+│   #0140  KNIGHT             10+0   1/2-1/2  stalemate    88        5d ago                        │
+│   #0139  PALE QUEEN #0c3d   5+3    *        abandoned    12        1w ago                        │
+│   #0138  PAWN               3+2    1-0      resignation  19        1w ago                        │
+│                                                                                                  │
+│ page 1 of 4                                                                                      │
+│                                                                                                  │
+│ ╭❧ PGN ────────────────────────────────────────────────────────────────────────────────────────╮ │
+│ │[Event "GAMBIT"]                                                                              │ │
+│ │[Site "play.ssharcade.dev"]                                                                   │ │
+│ │[Date "2026.08.06"]                                                                           │ │
+│ │[White "IRON BISHOP #7fq3"]                                                                   │ │
+│ │[Black "BISHOP"]                                                                              │ │
+│ │[Result "1-0"]                                                                                │ │
+│ │[TimeControl "180+2"]                                                                         │ │
+│ │                                                                                              │ │
+│ │1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6                       │ │
+│ │8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 11. c4 c6 12. cxb5 axb5 13. Nc3 Bb7 1-0                       │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ │                                                                                              │ │
+│ ╰──────────────────────────────────────────────────────────────────────────────────────────────╯ │
+│                                                                                                  │
+│ ↑↓ select · select the text to copy it · q back                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────╯

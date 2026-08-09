@@ -68,6 +68,7 @@ CREATE TABLE accounts (
 	fingerprint TEXT PRIMARY KEY,
 	public_key  TEXT NOT NULL,
 	handle      TEXT NOT NULL,
+	theme       TEXT,                                       -- player's chosen theme name; NULL = CHESS_THEME
 	first_seen  INTEGER NOT NULL,
 	last_seen   INTEGER NOT NULL
 );
@@ -110,6 +111,10 @@ Notes that will otherwise be rediscovered painfully:
   because the move list *is* the state. Resist adding one "just for the clock" — the clock is
   three integer columns and belongs in the open.
 - Partial indexes make the two hot queries (`ActiveFor` and the watchable list) index-only.
+- **`accounts.theme` is nullable and validated at read time, not write time.** A player's chosen
+  theme is stored as its literal name string, not an enum or a foreign key, so a theme retired in a
+  future release does not orphan a row — `phase2/05`'s theme resolution falls back to `CHESS_THEME`
+  for any name `theme.ByName` no longer recognises, the same way an unset row does.
 
 ### API
 
@@ -119,6 +124,8 @@ func (st *Store) Close() error
 
 func (st *Store) TouchAccount(ctx context.Context, fingerprint, publicKey, handle string, now int64) error
 func (st *Store) Handle(ctx context.Context, fingerprint string) (string, error)
+func (st *Store) SetTheme(ctx context.Context, fingerprint, themeName string) error
+func (st *Store) Theme(ctx context.Context, fingerprint string) (string, error)  // "" if unset
 
 func (st *Store) CreateMatch(ctx context.Context, m MatchRow) error
 func (st *Store) LoadMatch(ctx context.Context, id string) (MatchRow, error)
@@ -236,6 +243,10 @@ restore.
 - [ ] Reconcile credits downtime to the millisecond against a synthetic clock; running it twice
       credits once; a match older than `staleAfter` is retired with `result = '*'`.
 - [ ] `handle.For` is stable across processes and identical for the same fingerprint.
+- [ ] `SetTheme` then reopen then `Theme` returns the same name; an account that never called
+      `SetTheme` returns `""`, not an error.
+- [ ] `SetTheme` with a name `theme.ByName` does not recognise still writes (the row is not itself
+      validated — `phase2/05`'s resolution is where an unknown name falls back).
 - [ ] **Every** adjective × noun pair in `data/handles.toml` is generated and asserted to be
       inoffensive against a small blocked-substring corpus in `testdata/`, matching how
       `../ssh-farm` tests `TestGenerateAllPairsPassFilter`.
