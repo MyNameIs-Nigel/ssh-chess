@@ -32,14 +32,23 @@ reason not to play the sharp line.
 
 ## Status
 
-Alpha, in build. See [`docs/README.md`](docs/README.md) — the `docs/` folder is the complete
-specification, split into three phases:
+**Alpha.** Bot play works end to end: six strengths, five time controls, server-authoritative
+clocks, and a game you can walk away from and come back to. Human-vs-human is built for but not
+switched on — the lobby shows `MULTIPLAYER` locked until Phase 3.
 
-| Phase | What it delivers |
-| --- | --- |
-| **1 — Proof of Concept** | Repo skeleton, theme system, the standalone screen gallery, SSH server |
-| **2 — Single Player (Alpha)** | Rules engine, match actor, clocks, bot opponents, persistence |
-| **3 — Multiplayer (Beta)** | Matchmaking queue, friend challenges, spectating, archive + PGN |
+See [`docs/README.md`](docs/README.md) — the `docs/` folder is the complete specification, split
+into three phases:
+
+| Phase | What it delivers | |
+| --- | --- | --- |
+| **1 — Proof of Concept** | Repo skeleton, theme system, the standalone screen gallery, SSH server | done |
+| **2 — Single Player (Alpha)** | Rules engine, match actor, clocks, bot opponents, persistence | done |
+| **3 — Multiplayer (Beta)** | Matchmaking queue, friend challenges, spectating, archive + PGN | next |
+
+Phase 3 adds no new actor concepts, and that is a design constraint rather than an observation.
+Seats take drivers, so a bot is an ordinary subscriber and swapping one for a second human is not
+a special case — see [`docs/01-multiplayer-first-architecture.md`](docs/01-multiplayer-first-architecture.md),
+which every Phase 2 and 3 doc is written against.
 
 ## Commands
 
@@ -67,11 +76,28 @@ go run ./cmd/dev-chess
 ssh -p 2222 -o StrictHostKeyChecking=accept-new localhost
 ```
 
+Bots fall back to a built-in native engine when Stockfish is absent, so `dev-chess` is playable
+with nothing installed. To play against the real thing locally, point `CHESS_STOCKFISH_PATH` at a
+Stockfish binary, or run the container, which ships one:
+
+```bash
+docker compose up --build          # host 22 -> container 2222
+```
+
 ## Deploying
 
 `main` deploys for real. Every push to `main` builds the `ghcr.io` image and redeploys the live
-`play.ssharcade.dev` host. **Work on a task branch named after the doc you are implementing**, e.g.
-`phase2/01-rules-engine-and-perft`.
+`play.ssharcade.dev` host.
+
+**Work on a task branch named after the doc you are implementing** — but note the separator is a
+dash, not a slash: `phase2-01-rules-engine-and-perft`. Long-lived integration branches named
+`phase1`/`phase2` occupy those ref paths, so git cannot also create `phase2/01-…` beneath them.
+This is the one place ssh-chess's branch convention differs from its fleet siblings.
+
+The image ships **Stockfish**, which is GPL-3.0. GAMBIT talks to it over UCI as a separate
+process and is not itself GPL-derived, but the published image distributes it — see
+[`NOTICE`](NOTICE) and [`LICENSES/`](LICENSES). Bumping the engine means updating the `NOTICE`
+too; [`docs/runbooks/stockfish.md`](docs/runbooks/stockfish.md) has the checklist.
 
 ## Fleet siblings
 

@@ -28,7 +28,7 @@ docker compose logs chess | grep -i stockfish
 
 | Log line | Meaning |
 | --- | --- |
-| `stockfish ready name=... version=...` | Pool is live |
+| `stockfish ready engine="Stockfish 17.1" path=... max_engines=4` | Pool is live |
 | `stockfish unavailable, all bots fall back to the native engine` | Degraded. Bots still work, weaker |
 | `engine returned illegal move` | Serious — see below |
 | `engine timeout, falling back to native` | Occasional is fine; frequent means overload |
@@ -43,6 +43,12 @@ above. Common causes:
 3. **Binary built for the wrong architecture.** If `bench` dies with an illegal-instruction error,
    the image was built with `ARCH=x86-64-avx2` or similar on a CPU that lacks it. Rebuild with
    `ARCH=x86-64` — see `phase2/06`, which explains why the baseline target is deliberate.
+4. **Missing C++ runtime.** If `bench` dies with a wall of
+   `Error relocating /usr/local/bin/stockfish: _ZSt4cout: symbol not found`, the runtime stage
+   lost its `libstdc++`. The engine is dynamically linked against it (Stockfish's `profile-build`
+   silently ignores `EXTRALDFLAGS`, so `-static` cannot be made to stick), and the Dockerfile
+   installs it for exactly this reason. This is a build regression, not a runtime fault — the
+   game itself is static and will have started fine, so only the bots are affected.
 
 ## Symptom: moves are slow, `engine timeout` in the logs
 
@@ -126,6 +132,15 @@ are rare by design.
 
 Expect a slower first build: the stockfish stage is cached by buildx and only rebuilds when
 `SF_VERSION` changes.
+
+**Do not "tidy" the stockfish stage's `apk add` line into `build-base`.** It looks like the
+obvious simplification and it breaks the build in a way that reads as a Stockfish bug.
+`build-base` pulls in `fortify-headers`, whose `stdio.h` declares `vsnprintf`
+`__always_inline__`, and the `-flto` link then fails with *"inlining failed in call to
+'always_inline' 'vsnprintf'"* pointing several frames deep into libstdc++'s `std::to_string`.
+Neither `-U_FORTIFY_SOURCE` nor `-fno-lto` via `EXTRACXXFLAGS` gets round it. The Dockerfile
+installs `g++ make musl-dev binutils` — build-base minus that one package — and says so at
+length at the point it matters.
 
 ## What is deliberately not here
 
