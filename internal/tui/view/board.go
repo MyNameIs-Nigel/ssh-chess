@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -30,6 +31,20 @@ func SquareName(sq int) string {
 		return "??"
 	}
 	return fmt.Sprintf("%c%d", files[FileOf(sq)], RankOf(sq)+1)
+}
+
+// ParseSquare reads an algebraic square name. The bool is false for anything
+// that is not one, including the right letters in the wrong order.
+func ParseSquare(s string) (int, bool) {
+	if len(s) != 2 {
+		return 0, false
+	}
+	file := int(s[0] - 'a')
+	rank := int(s[1] - '1')
+	if file < 0 || file > 7 || rank < 0 || rank > 7 {
+		return 0, false
+	}
+	return SquareIndex(file, rank), true
 }
 
 // squareIsLight reports whether a square is a light one. a1 is dark.
@@ -78,51 +93,230 @@ func boardBlock(v BoardView, t theme.Theme) []string {
 	return rows
 }
 
+// squareState is a square's highlight treatment. Higher wins: a square gets
+// exactly one of these, whatever else is also true of it.
+type squareState uint8
+
+const (
+	stateBase       squareState = iota // the square's own colour
+	stateCursorOnly                    // the cursor, with nothing underneath it
+	stateLastMove                      // either end of the previous move
+	stateLegal                         // a destination for the selected piece
+	stateSelected                      // the piece currently picked up
+	stateCheck                         // the king in check. Nothing may hide it
+)
+
+// stateOf resolves the highlight precedence for one square, and separately
+// reports whether the cursor is on it.
+//
+// The cursor is returned separately because it is drawn *over* whatever else
+// applies rather than replacing it — you must never lose sight of the
+// highlight you were aiming at. stateCursorOnly is the case where there is
+// nothing underneath, which is the only time the cursor needs a treatment of
+// its own.
+func stateOf(v BoardView, sq int) (st squareState, cursor bool) {
+	cursor = sq == v.Cursor
+	switch {
+	case sq == v.CheckAt:
+		return stateCheck, cursor
+	case sq == v.Selected:
+		return stateSelected, cursor
+	case containsSquare(v.LegalTo, sq):
+		return stateLegal, cursor
+	case sq == v.LastFrom || sq == v.LastTo:
+		return stateLastMove, cursor
+	case cursor:
+		return stateCursorOnly, cursor
+	}
+	return stateBase, cursor
+}
+
+func containsSquare(list []int, sq int) bool {
+	for _, s := range list {
+		if s == sq {
+			return true
+		}
+	}
+	return false
+}
+
+// markers are the two frame characters for a state, used by the themes that
+// cannot rely on colour. Each pair is distinct, so all six states survive
+// ansi.Strip — that is the accessibility contract for the brutalist theme,
+// and it is the reason the base dark square is ":" rather than "[", which
+// would collide with the cursor.
+func markers(st squareState, light bool) (string, string) {
+	switch st {
+	case stateCheck:
+		return "*", "*"
+	case stateSelected:
+		return "(", ")"
+	case stateLegal:
+		return "+", "+"
+	case stateLastMove:
+		return "-", "-"
+	case stateCursorOnly:
+		return "[", "]"
+	}
+	if light {
+		return " ", " "
+	}
+	return ":", ":"
+}
+
+// stateColor is the background a tinted theme paints for a state.
+func stateColor(t theme.Theme, st squareState, light bool) theme.Color {
+	switch st {
+	case stateCheck:
+		return t.CheckSquare
+	case stateSelected:
+		return t.Selected
+	case stateLegal:
+		return t.LegalMove
+	case stateLastMove:
+		return t.LastMove
+	}
+	if light {
+		return t.LightSquare
+	}
+	return t.DarkSquare
+}
+
 // renderCell draws one square: three display columns, always.
 //
-// phase1/04 layers the six-level highlight precedence (check, selection,
-// legal destination, last move, cursor, base) on top of this. Here a square
-// shows its base treatment and whatever stands on it, which is what the
-// theme's SquareStyle is choosing between.
+// The six-level precedence is check > selected > legal destination > last move
+// > cursor > base square, resolved by stateOf. How that precedence is
+// *expressed* is the theme's SquareStyle: a background colour for tinted
+// themes, frame characters for the others. The cursor is a reverse-video
+// overlay in every theme, which is the one emphasis available with colour
+// switched off, so it never costs you the highlight underneath.
 func renderCell(v BoardView, t theme.Theme, sq int) string {
 	p := v.Board[sq].Piece
 	light := squareIsLight(sq)
+	st, cursor := stateOf(v, sq)
 
 	glyph := t.Pieces.Empty
 	fg := t.Dim
-	if !p.IsEmpty() {
+	empty := p.IsEmpty()
+	if !empty {
 		white := p.Color() == White
 		glyph = t.Piece(int(p.Type()), white)
 		fg = t.PieceColor(white)
+	} else if st == stateLegal {
+		// An empty legal destination shows a dot, so where you may go reads at
+		// a glance rather than only as a tint.
+		glyph = t.Glyph("dot")
+		fg = t.LegalMove
 	}
 
+	// The reverse attribute is threaded into each style rather than wrapped
+	// around the finished cell: lipgloss ends every styled run with a full SGR
+	// reset, so an outer reverse would be cancelled by the first inner one.
 	switch t.Squares {
 	case theme.SquareBracketed:
-		// Brackets, not colour, carry light-vs-dark — so the board survives a
-		// terminal with no colour at all.
-		if light {
-			return " " + glyph + " "
-		}
-		return "[" + glyph + "]"
+		// Frame characters, not colour, carry every state — so the board
+		// survives a terminal with no colour at all.
+		l, r := markers(st, light)
+		return lipgloss.NewStyle().Reverse(cursor).Render(l + glyph + r)
 
 	case theme.SquareDotted:
-		// No backgrounds. Empty dark squares get a dot so the grid stays
-		// readable without them.
-		if p.IsEmpty() {
-			if light {
-				return "   "
-			}
-			return " " + t.DimStyle().Render(t.Pieces.Empty) + " "
+		// No backgrounds. Frame characters mark the states; empty dark squares
+		// keep a dot so the grid stays readable without them.
+		if empty && st == stateBase && light {
+			glyph = " "
 		}
-		return " " + t.Fg(fg).Render(glyph) + " "
+		body := t.Fg(fg).Reverse(cursor).Render(glyph)
+		if st == stateBase {
+			pad := lipgloss.NewStyle().Reverse(cursor).Render(" ")
+			return pad + body + pad
+		}
+		l, r := markers(st, light)
+		frame := t.Fg(stateAccent(t, st)).Reverse(cursor)
+		return frame.Render(l) + body + frame.Render(r)
 
 	default:
-		bg := t.DarkSquare
-		if light {
-			bg = t.LightSquare
-		}
-		return t.FgBg(fg, bg).Render(" " + glyph + " ")
+		return t.FgBg(fg, stateColor(t, st, light)).Reverse(cursor).Render(" " + glyph + " ")
 	}
+}
+
+// stateAccent is the ink a background-free theme uses for a state's frame.
+func stateAccent(t theme.Theme, st squareState) theme.Color {
+	switch st {
+	case stateCheck:
+		return t.CheckSquare
+	case stateSelected:
+		return t.Selected
+	case stateLegal:
+		return t.LegalMove
+	case stateLastMove:
+		return t.LastMove
+	}
+	return t.Dim
+}
+
+// registerSquares records a click region for every square of the board.
+//
+// x0,y0 is the top-left cell of the grid in terminal coordinates. Regions are
+// registered in display order, so the mapping from a click to a square index
+// goes through exactly the same flip logic that drew it — which is what stops
+// a flipped board from resolving clicks to the wrong squares.
+func registerSquares(reg *hitbox.Registry, v BoardView, x0, y0 int) {
+	if reg == nil {
+		return
+	}
+	for dr := 0; dr < 8; dr++ {
+		rank := 7 - dr
+		if v.Flipped {
+			rank = dr
+		}
+		for dc := 0; dc < 8; dc++ {
+			file := dc
+			if v.Flipped {
+				file = 7 - dc
+			}
+			sq := SquareIndex(file, rank)
+			reg.Add(hitbox.Box{
+				X: x0 + RankGutter + dc*CellWidth,
+				Y: y0 + dr,
+				W: CellWidth,
+				H: 1,
+				ID: "square:" + SquareName(sq),
+				// Data is the square index, so a click resolves without the
+				// caller having to parse the ID back.
+				Data: sq,
+			})
+		}
+	}
+}
+
+// optionalRegistry unwraps the trailing variadic registry the Render*
+// functions accept, and clears it.
+//
+// Clearing here rather than trusting the caller is what makes a stale hitbox
+// impossible: a region that was not drawn this frame cannot be clicked this
+// frame, whatever the caller forgot to do.
+func optionalRegistry(reg []*hitbox.Registry) *hitbox.Registry {
+	if len(reg) == 0 || reg[0] == nil {
+		return nil
+	}
+	reg[0].Clear()
+	return reg[0]
+}
+
+// boardOrigin is where the board grid's top-left cell lands on screen, given
+// the terminal width and the number of rows the board column was given.
+//
+// It retraces the frame's own arithmetic: the centring pad, the panel's left
+// border, the panel's top border, the one blank row above the columns, and
+// centreRows' vertical offset. Keeping it beside boardBlock means the two
+// cannot drift apart without a test noticing.
+func boardOrigin(w, colRows int) (x, y int) {
+	cw := contentWidth(w)
+	pad := 0
+	if cw < w {
+		pad = (w - cw) / 2
+	}
+	return pad + 1, 2 + max(0, colRows-BoardHeight)/2
 }
 
 // playerCard renders one side's two-row identity block.

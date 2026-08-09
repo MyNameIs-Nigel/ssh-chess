@@ -190,3 +190,47 @@ func zeroFor(s Screen) any {
 	}
 	return nil
 }
+
+// selectionBoard is the midgame with a piece picked up: a selection, its legal
+// destinations, a last move and the cursor, so one render exercises the whole
+// highlight precedence at once.
+func selectionBoard() BoardView {
+	v := midgameBoard()
+	v.Selected = 21           // Nb3
+	v.LegalTo = []int{38, 27, 11, 4} // quiet moves, a capture and an occupied square
+	v.Cursor = 38
+	v.Status = "HOLDING — enter to drop, esc to cancel"
+	return v
+}
+
+// checkBoard puts the black king in check with the cursor sitting on it, so
+// the golden proves check outranks the cursor rather than the reverse.
+func checkBoard() BoardView {
+	v := midgameBoard()
+	v.CheckAt = 60
+	v.Cursor = 60
+	v.ToMove = Black
+	v.Status = "CHECK"
+	v.White.Active = false
+	v.Black.Active = true
+	return v
+}
+
+// trayBoard has heavy material off on both sides, for the capture trays.
+func trayBoard() BoardView {
+	v := midgameBoard()
+	v.White.Captured = []Piece{BlackPawn, BlackPawn, BlackPawn, BlackKnight, BlackBishop, BlackRook, BlackQueen}
+	v.Black.Captured = []Piece{WhitePawn, WhitePawn, WhitePawn, WhitePawn, WhiteKnight, WhiteRook}
+	return v
+}
+
+// boardVariants are the four board states the golden files pin, per
+// docs/phase1/04.
+func boardVariants() map[string]BoardView {
+	return map[string]BoardView{
+		"start":     startingBoard(),
+		"selection": selectionBoard(),
+		"check":     checkBoard(),
+		"tray":      trayBoard(),
+	}
+}

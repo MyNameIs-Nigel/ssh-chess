@@ -2,6 +2,7 @@ package view
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -352,5 +353,74 @@ func compareGolden(t *testing.T, name, got string) {
 		t.Fatalf("%s differs from its golden file.\n--- got ---\n%s\n--- want ---\n%s\n"+
 			"if the change is intended: go test ./internal/tui/view -run TestGolden -update",
 			name, ansi.Strip(got), ansi.Strip(string(want)))
+	}
+}
+
+// TestGoldenBoardVariants pins the four board states docs/phase1/04 calls for,
+// in every theme: the start position, a selection showing its legal
+// destinations, a position in check, and full capture trays.
+func TestGoldenBoardVariants(t *testing.T) {
+	for name, v := range boardVariants() {
+		for _, th := range theme.All() {
+			t.Run(name+"/"+th.Name, func(t *testing.T) {
+				got := RenderBoard(v, th, 100, 30)
+				compareGolden(t, "board-"+name+"."+th.Name+".txt", got)
+			})
+		}
+	}
+}
+
+// TestGoldenPanelDegradation pins the documented drop order at each threshold:
+// trays disappear below 92 columns, the spectator count below 88, and player
+// cards, the move list and the status line never do.
+func TestGoldenPanelDegradation(t *testing.T) {
+	v := trayBoard()
+	for _, w := range []int{80, 88, 92, 120} {
+		t.Run(fmt.Sprintf("w%d", w), func(t *testing.T) {
+			got := RenderBoard(v, theme.Default(), w, 30)
+			compareGolden(t, fmt.Sprintf("board-degrade-%d.phosphor.txt", w), got)
+		})
+	}
+}
+
+// TestPanelDropOrder asserts the degradation rules directly, so a golden
+// refresh cannot quietly bless a regression.
+func TestPanelDropOrder(t *testing.T) {
+	v := trayBoard()
+	th := theme.Default()
+
+	tray := ansi.Strip(capturedTray(th, v.White.Captured))
+	if tray == "" {
+		t.Fatal("the fixture has no capture tray to test with")
+	}
+
+	for _, c := range []struct {
+		w         int
+		wantTray  bool
+		wantWatch bool
+	}{
+		{80, false, false},
+		{87, false, false},
+		{88, false, true},
+		{91, false, true},
+		{92, true, true},
+		{120, true, true},
+	} {
+		out := ansi.Strip(RenderBoard(v, th, c.w, 30))
+		if got := strings.Contains(out, tray); got != c.wantTray {
+			t.Errorf("at %d columns, capture tray present = %v, want %v", c.w, got, c.wantTray)
+		}
+		if got := strings.Contains(out, "watching"); got != c.wantWatch {
+			t.Errorf("at %d columns, spectator count present = %v, want %v", c.w, got, c.wantWatch)
+		}
+
+		// Never dropped, at any width.
+		for _, must := range []string{"IRON BISHOP #7fq3", "THUNDEROUS KNIGHT #9dm1", "YOUR MOVE", "cxb5"} {
+			if !strings.Contains(out, must) {
+				t.Errorf("at %d columns, %q was dropped — player cards, the move list and the "+
+					"status line are never dropped", c.w, must)
+			}
+		}
+		assertMaxWidth(t, RenderBoard(v, th, c.w, 30), c.w)
 	}
 }

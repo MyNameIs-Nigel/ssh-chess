@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -52,44 +53,44 @@ func (s Screen) Description() string {
 //
 // A mismatched view struct is an error rather than a panic: the gallery is a
 // developer tool and a clear message beats a stack trace.
-func Render(screen Screen, v any, t theme.Theme, w, h int) (string, error) {
+func Render(screen Screen, v any, t theme.Theme, w, h int, reg ...*hitbox.Registry) (string, error) {
 	switch screen {
 	case ScreenTitle:
 		tv, ok := v.(TitleView)
 		if !ok {
 			return "", fmt.Errorf("screen %q needs a TitleView, got %T", screen, v)
 		}
-		return RenderTitle(tv, t, w, h), nil
+		return RenderTitle(tv, t, w, h, reg...), nil
 	case ScreenLobby:
 		lv, ok := v.(LobbyView)
 		if !ok {
 			return "", fmt.Errorf("screen %q needs a LobbyView, got %T", screen, v)
 		}
-		return RenderLobby(lv, t, w, h), nil
+		return RenderLobby(lv, t, w, h, reg...), nil
 	case ScreenBoard:
 		bv, ok := v.(BoardView)
 		if !ok {
 			return "", fmt.Errorf("screen %q needs a BoardView, got %T", screen, v)
 		}
-		return RenderBoard(bv, t, w, h), nil
+		return RenderBoard(bv, t, w, h, reg...), nil
 	case ScreenResult:
 		rv, ok := v.(ResultView)
 		if !ok {
 			return "", fmt.Errorf("screen %q needs a ResultView, got %T", screen, v)
 		}
-		return RenderResult(rv, t, w, h), nil
+		return RenderResult(rv, t, w, h, reg...), nil
 	case ScreenArchive:
 		av, ok := v.(ArchiveView)
 		if !ok {
 			return "", fmt.Errorf("screen %q needs an ArchiveView, got %T", screen, v)
 		}
-		return RenderArchive(av, t, w, h), nil
+		return RenderArchive(av, t, w, h, reg...), nil
 	case ScreenProfile:
 		pv, ok := v.(ProfileView)
 		if !ok {
 			return "", fmt.Errorf("screen %q needs a ProfileView, got %T", screen, v)
 		}
-		return RenderProfile(pv, t, w, h), nil
+		return RenderProfile(pv, t, w, h, reg...), nil
 	}
 	return "", fmt.Errorf("unknown screen %q", screen)
 }
@@ -97,7 +98,7 @@ func Render(screen Screen, v any, t theme.Theme, w, h int) (string, error) {
 // RenderTitle draws the splash. It is the first thing a player sees after the
 // arcade bridge hands them over, so it stays well inside one screen and never
 // scrolls.
-func RenderTitle(v TitleView, t theme.Theme, w, h int) string {
+func RenderTitle(v TitleView, t theme.Theme, w, h int, reg ...*hitbox.Registry) string {
 	return frame(t, "GAMBIT", w, h, func(inner, rows int) []string {
 		out := []string{""}
 
@@ -129,7 +130,7 @@ func RenderTitle(v TitleView, t theme.Theme, w, h int) string {
 // RenderLobby draws mode select. The resume card is deliberately the loudest
 // thing on it: walking away from an unfinished game with a running clock is
 // the one thing a player must not miss.
-func RenderLobby(v LobbyView, t theme.Theme, w, h int) string {
+func RenderLobby(v LobbyView, t theme.Theme, w, h int, reg ...*hitbox.Registry) string {
 	return frame(t, "LOBBY", w, h, func(inner, rows int) []string {
 		out := []string{""}
 
@@ -192,7 +193,8 @@ func resumeCardRows(t theme.Theme, r ResumeCard, w int) []string {
 
 // RenderBoard draws the flagship screen: the board on the left, player cards,
 // move list and clocks on the right, status and keys along the bottom.
-func RenderBoard(v BoardView, t theme.Theme, w, h int) string {
+func RenderBoard(v BoardView, t theme.Theme, w, h int, reg ...*hitbox.Registry) string {
+	r := optionalRegistry(reg)
 	return frame(t, "GAMBIT", w, h, func(inner, rows int) []string {
 		side := inner - BoardWidth - BoardGap
 		if side < 1 {
@@ -204,6 +206,9 @@ func RenderBoard(v BoardView, t theme.Theme, w, h int) string {
 		if colRows < BoardHeight {
 			colRows = BoardHeight
 		}
+
+		bx, by := boardOrigin(w, colRows)
+		registerSquares(r, v, bx, by)
 
 		board := centreRows(boardBlock(v, t), colRows)
 		panel := sidePanel(v, t, side, colRows, w >= TrayMinWidth, w >= SpectatorMinWidth)
@@ -230,7 +235,7 @@ func RenderBoard(v BoardView, t theme.Theme, w, h int) string {
 
 // RenderResult draws the game-over screen: what happened, the final position,
 // and what to do next.
-func RenderResult(v ResultView, t theme.Theme, w, h int) string {
+func RenderResult(v ResultView, t theme.Theme, w, h int, reg ...*hitbox.Registry) string {
 	return frame(t, "GAME OVER", w, h, func(inner, rows int) []string {
 		side := inner - BoardWidth - BoardGap
 		if side < 1 {
@@ -266,7 +271,7 @@ func RenderResult(v ResultView, t theme.Theme, w, h int) string {
 }
 
 // RenderArchive draws finished games with the selected row's PGN beneath.
-func RenderArchive(v ArchiveView, t theme.Theme, w, h int) string {
+func RenderArchive(v ArchiveView, t theme.Theme, w, h int, reg ...*hitbox.Registry) string {
 	return frame(t, "ARCHIVE", w, h, func(inner, rows int) []string {
 		out := []string{""}
 
@@ -343,7 +348,7 @@ func wrapPGN(t theme.Theme, pgn string, w int) []string {
 }
 
 // RenderProfile draws the player's handle, record and lifetime stats.
-func RenderProfile(v ProfileView, t theme.Theme, w, h int) string {
+func RenderProfile(v ProfileView, t theme.Theme, w, h int, reg ...*hitbox.Registry) string {
 	return frame(t, "PROFILE", w, h, func(inner, rows int) []string {
 		out := []string{""}
 
