@@ -1,0 +1,76 @@
+# Standalone GAMBIT, for running the game on its own.
+#
+# This is NOT how it runs in production. On play.ssharcade.dev, chess is one
+# service in ../ssh-arcadelobby/deploy/docker-compose.yml, has no published
+# ports at all, and is reachable only through the router over the private
+# arcade network. This file exists so the image can be exercised by itself.
+services:
+  chess:
+    build: .
+    image: ssh-chess:latest
+    container_name: ssh-chess
+
+    # Host port 22 -> container 2222: players just `ssh chess.example.com`,
+    # while the process inside stays unprivileged. Change the left side to
+    # expose the game on a different host port.
+    ports:
+      - "22:2222"
+
+    # The volume is a fast local cache, not the durability story: with
+    # LITESTREAM_REPLICA_URL set, every write also streams to S3 (or MinIO
+    # locally), so losing this volume loses at most one autosave interval.
+    # Without LITESTREAM_REPLICA_URL, the entrypoint skips replication
+    # entirely (dev mode) and this volume is the only copy — fine for a
+    # laptop, not for the fleet.
+    volumes:
+      - chess-data:/var/lib/chess
+
+    environment:
+      CHESS_LOG_FORMAT: json
+      # Engine pool. Four Stockfish processes at 16 MB hash each is what
+      # mem_limit below is sized for; raise them together or not at all.
+      CHESS_MAX_ENGINES: "4"
+      CHESS_ENGINE_HASH_MB: "16"
+      # Durability (leave unset for dev mode; see entrypoint.sh):
+      # LITESTREAM_REPLICA_URL: s3://<bucket>/chess/db
+      # LITESTREAM_S3_REGION: us-east-1
+      # CHESS_HOST_KEY_MC_PATH: s3/<bucket>/keys/chess/ssh_host_key
+      # MC_HOST_s3: https://<access-key>:<secret-key>@s3.amazonaws.com
+      # AWS credentials for litestream come from the EC2 instance role —
+      # never set LITESTREAM_ACCESS_KEY_ID/SECRET in production compose.
+      # mc has no instance-role support, so MC_HOST_s3 needs an explicit
+      # key pair scoped to the same bucket-only IAM policy (see the
+      # canonical doc); it is only used for the one small host-key object.
+      #
+      # Tune limits here if needed; see README for the full variable table.
+      # CHESS_MAX_CONNECTIONS: "100"
+      # CHESS_MAX_SESSIONS_PER_KEY: "2"
+
+    restart: unless-stopped
+
+    # Docker sends SIGTERM on stop; the server flushes every live match before
+    # exiting (within its internal 30s budget), and there are engine processes
+    # to reap as well. The grace period sits comfortably above that so a flush
+    # is never cut off mid-write.
+    stop_grace_period: 45s
+
+    # Hardening: immutable root filesystem (only the volume and /tmp are
+    # writable), no capabilities, no privilege escalation, bounded resources.
+    # Dropping every capability does not stop the process forking and execing
+    # Stockfish from a read-only path — capabilities bound what a process may
+    # gain, not what it may run.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # 512m, not the fleet's usual 256m: four Stockfish processes at 16 MB hash
+    # each, plus their own overhead, plus the Go runtime, does not fit in 256m.
+    # If the limit has to stay at 256m, drop CHESS_MAX_ENGINES to 2.
+    mem_limit: 512m
+    cpus: 1.0
+
+volumes:
+  chess-data:
