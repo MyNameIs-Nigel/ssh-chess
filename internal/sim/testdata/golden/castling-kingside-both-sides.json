@@ -1,0 +1,19 @@
+{
+  "name": "castling-kingside-both-sides",
+  "start": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "time_control": "blitz-5-0",
+  "moves": "e2e4 e7e5 g1f3 g8f6 f1c4 f8c5 e1g1 e8g8",
+  "end_fen": "rnbq1rk1/pppp1ppp/5n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQ1RK1 w - - 6 5",
+  "result": "*",
+  "termination": "",
+  "san": [
+    "e4",
+    "e5",
+    "Nf3",
+    "Nf6",
+    "Bc4",
+    "Bc5",
+    "O-O",
+    "O-O"
+  ]
+}

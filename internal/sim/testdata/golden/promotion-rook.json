@@ -1,0 +1,12 @@
+{
+  "name": "promotion-rook",
+  "start": "4k3/1P6/8/8/8/8/8/6K1 w - - 0 1",
+  "time_control": "untimed",
+  "moves": "b7b8r",
+  "end_fen": "1R2k3/8/8/8/8/8/8/6K1 b - - 0 1",
+  "result": "*",
+  "termination": "",
+  "san": [
+    "b8=R+"
+  ]
+}
