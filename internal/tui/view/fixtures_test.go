@@ -63,6 +63,7 @@ func titleFixture() TitleView {
 		Version: "1.0.0",
 		Channel: "alpha",
 		Tagline: "Bots or humans. Real clocks.",
+		Handle:  "IRON BISHOP #7fq3",
 		Menu: []MenuItem{
 			{Label: "PLAY", Hint: "pick an opponent"},
 			{Label: "ARCHIVE", Hint: "your finished games"},

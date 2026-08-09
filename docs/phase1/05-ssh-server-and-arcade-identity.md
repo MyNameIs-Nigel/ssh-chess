@@ -129,6 +129,11 @@ A single Bubble Tea model that renders `view.RenderTitle` in the theme from `cfg
 `q` / `ctrl+c` to quit, and shows the resolved handle placeholder. That is all. It exists to prove
 the transport, the PTY, the theme and the identity all line up.
 
+`view.TitleView` therefore gains a `Handle` field. Rendering it is not decoration: it is how a
+player — and this task's acceptance test — can see that the bridge resolved their identity at all.
+The placeholder is the first eight characters of the fingerprint until `phase2/04` builds
+`internal/handle` and turns it into a real name.
+
 Keep `Model = tea.Model` and `ProgramOption = tea.ProgramOption` aliases in `internal/tui` so
 `internal/server` never imports bubbletea directly — the same trick both sibling games use.
 
@@ -196,6 +201,10 @@ handles the farm.
       `CHESS_MAX_SESSIONS_PER_KEY=1` — the regression test for obligation 2.
 - [ ] `./scripts/dev-local-fleet.sh` shows `● GAMBIT` in the lobby, and selecting it bridges to
       the title screen; stopping the chess process flips it to `○ OFFLINE` within one probe cycle.
+- [ ] The `../ssh-arcadelobby` registry change is opened as a PR and **left unmerged** until it is
+      wanted. Merging it pushes `main`, and `release.yml` redeploys the live router, dropping every
+      bridged session on the fleet. The change is inert in production either way — the live router
+      reads `deploy/games.toml`, which `phase2/06` owns — so there is no urgency.
 - [ ] `rtk grep -rn 'packetderby' ../ssh-arcadelobby --include=*.toml` returns only
       `deploy/games.toml` (retired in `phase2/06`).
 - [ ] `../ssh-arcadelobby` still passes `go build ./... && go vet ./... && go test ./...` after

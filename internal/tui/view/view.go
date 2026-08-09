@@ -216,9 +216,13 @@ type StatLine struct {
 
 // TitleView is the splash a player lands on straight off the arcade bridge.
 type TitleView struct {
-	Version  string
-	Channel  string
-	Tagline  string
+	Version string
+	Channel string
+	Tagline string
+	// Handle is who the arcade says you are. It is rendered from Phase 1
+	// because seeing your own identity on the first screen is how a player
+	// (and phase1/05's acceptance test) knows the bridge resolved it.
+	Handle   string
 	Menu     []MenuItem
 	Selected int
 }

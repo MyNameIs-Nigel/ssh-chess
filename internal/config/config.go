@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -160,12 +161,11 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("CHESS_THEME must be one of %s, got %q",
 			strings.Join(theme.SortedNames(), ", "), cfg.Theme)
 	}
-	if cfg.DefaultSlot == "" {
-		// phase1/05 tightens this to identity.SanitizeSlot once that package
-		// exists, so the default slot is checked against the same rules the
-		// proxied-username parser applies to the wire value.
-		return Config{}, fmt.Errorf("CHESS_DEFAULT_SLOT must not be empty")
+	slot := identity.SanitizeSlot(cfg.DefaultSlot)
+	if slot == "" {
+		return Config{}, fmt.Errorf("CHESS_DEFAULT_SLOT must sanitize to 1-32 characters")
 	}
+	cfg.DefaultSlot = slot
 	if cfg.MaxEngines < 0 {
 		return Config{}, fmt.Errorf("CHESS_MAX_ENGINES must not be negative")
 	}

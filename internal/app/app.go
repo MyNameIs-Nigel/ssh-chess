@@ -5,14 +5,21 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
+
+	"github.com/charmbracelet/ssh"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
+	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	applog "github.com/mynameis-nigel/ssh-chess/internal/log"
+	"github.com/mynameis-nigel/ssh-chess/internal/server"
 )
 
 // Run loads config from the environment and serves until an interrupt or
@@ -45,27 +52,57 @@ func Run() {
 
 	// 4. phase2/04: store.Open(ctx, cfg.DBPath) + defer st.Close(), then the
 	//    boot reconcile that credits back downtime to in-progress matches.
-	// 5. phase1/05: identity.LoadProxyKeys(cfg.ProxyKeysPath) → identity.NewResolver.
+
+	// 5. Identity. An empty CHESS_PROXY_KEYS_PATH yields no proxy keys, which
+	//    means direct-only — the dev default.
+	proxyKeys, err := identity.LoadProxyKeys(cfg.ProxyKeysPath)
+	if err != nil {
+		logger.Error("proxy keys load failed", "error", err)
+		os.Exit(1)
+	}
+	resolver := identity.NewResolver(cfg.DefaultSlot, proxyKeys)
+	logger.Debug("identity ready", "proxy_keys", len(proxyKeys))
+
 	// 6. phase2/02: match.NewManager(...) + server.RegisterShutdownHook(mgr.Shutdown).
 	// 7. phase2/03: bot.NewPool(...) + its shutdown hook.
-	// 8. phase1/05: server.New(cfg, logger, ...).
+
+	// 8. The SSH server.
+	srv, err := server.New(cfg, logger, resolver)
+	if err != nil {
+		logger.Error("server init failed", "error", err)
+		os.Exit(1)
+	}
 
 	// 9. Signal handling.
 	done := make(chan os.Signal, 1)
 	signal.Notify(done, os.Interrupt, syscall.SIGINT, syscall.SIGTERM)
 
-	// 10. phase1/05: serve in a goroutine; a non-ssh.ErrServerClosed error logs
-	//     and pushes SIGTERM to done.
+	// 10. Serve.
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, ssh.ErrServerClosed) {
+			logger.Error("listen failed", "error", err)
+			done <- syscall.SIGTERM
+		}
+	}()
 
 	// 11. Dev mode is loud on purpose.
 	if cfg.DevMode {
 		logger.Warn("dev mode enabled — never set CHESS_DEV_MODE in production")
 	}
 
-	// 12. Block, then drain. phase1/05 adds the 30s shutdown context and runs
-	//     the shutdown hooks BEFORE srv.Shutdown, so matches flush while the
-	//     listener is still up.
+	// 12. Block, then drain. Shutdown hooks run BEFORE srv.Shutdown so that
+	//     from phase2/02 every match flushes while the listener is still up.
 	sig := <-done
 	logger.Info("shutdown signal", "signal", sig.String())
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := server.RunShutdownHooks(shutdownCtx); err != nil {
+		logger.Error("shutdown hook failed", "error", err)
+	}
+	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, ssh.ErrServerClosed) {
+		logger.Error("shutdown failed", "error", err)
+		os.Exit(1)
+	}
 	logger.Info("shutdown complete")
 }

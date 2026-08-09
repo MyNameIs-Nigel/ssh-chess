@@ -117,7 +117,12 @@ func RenderTitle(v TitleView, t theme.Theme, w, h int, reg ...*hitbox.Registry) 
 		if v.Tagline != "" {
 			out = append(out, centreText(t.InkStyle().Render(v.Tagline), inner))
 		}
-		out = append(out, "", "")
+		out = append(out, "")
+		if v.Handle != "" {
+			out = append(out, centreText(
+				t.DimStyle().Render("playing as ")+t.Fg(t.Accent).Bold(true).Render(v.Handle), inner))
+		}
+		out = append(out, "")
 
 		out = append(out, centreRowsH(menuRows(t, v.Menu, v.Selected, inner-2), inner)...)
 
