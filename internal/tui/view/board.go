@@ -68,7 +68,7 @@ func boardBlock(v BoardView, t theme.Theme) []string {
 		}
 		var b strings.Builder
 		b.WriteString(t.DimStyle().Render(fmt.Sprintf("%d", rank+1)))
-		b.WriteString(" ")
+		b.WriteString(t.Fill(1))
 		for dc := 0; dc < 8; dc++ {
 			file := dc
 			if v.Flipped {
@@ -80,7 +80,7 @@ func boardBlock(v BoardView, t theme.Theme) []string {
 	}
 
 	var legend strings.Builder
-	legend.WriteString(strings.Repeat(" ", RankGutter))
+	legend.WriteString(t.Fill(RankGutter))
 	for dc := 0; dc < 8; dc++ {
 		file := dc
 		if v.Flipped {
@@ -321,12 +321,12 @@ func boardOrigin(w, colRows int) (x, y int) {
 
 // playerCard renders one side's two-row identity block.
 func playerCard(t theme.Theme, side Color, c PlayerCard, w int, showTray bool) []string {
-	head := presence(t, c.Connected) + " " + t.Fg(t.Accent).Render(side.String())
+	head := presence(t, c.Connected) + t.Fill(1) + t.AccentStyle().Render(side.String())
 	clock := clockStyle(t, c.ClockMs, c.Untimed, c.Active)
 	if c.Active {
-		clock = t.Fg(t.Accent).Render(t.Glyph("arrow")) + " " + clock
+		clock = t.AccentStyle().Render(t.Glyph("arrow")) + t.Fill(1) + clock
 	} else {
-		clock = "  " + clock
+		clock = t.Fill(2) + clock
 	}
 
 	handle := c.Handle
@@ -343,7 +343,7 @@ func playerCard(t theme.Theme, side Color, c PlayerCard, w int, showTray bool) [
 
 	return []string{
 		spread(t, head, clock, w),
-		spread(t, "  "+t.InkStyle().Render(handle), tray, w),
+		spread(t, t.Fill(2)+t.InkStyle().Render(handle), tray, w),
 	}
 }
 
@@ -354,9 +354,9 @@ func spread(t theme.Theme, left, right string, w int) string {
 		return t.PadRow(left, w)
 	}
 	if lw+1+rw > w {
-		return t.PadRow(left+" "+right, w)
+		return t.PadRow(left+t.Fill(1)+right, w)
 	}
-	return left + strings.Repeat(" ", w-lw-rw) + right
+	return left + t.Fill(w-lw-rw) + right
 }
 
 // moveListRows renders the move list, two plies per numbered row, pinned to

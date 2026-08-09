@@ -102,8 +102,8 @@ func RenderTitle(v TitleView, t theme.Theme, w, h int, reg ...*hitbox.Registry) 
 	return frame(t, "GAMBIT", w, h, func(inner, rows int) []string {
 		out := []string{""}
 
-		out = append(out, centreText(t.HeadingStyle().Render(t.Headline("GAMBIT")), inner))
-		out = append(out, centreText(t.Fg(t.Accent).Render(strings.Repeat(t.Border.H, 24)), inner))
+		out = append(out, centreText(t, t.HeadingStyle().Render(t.Headline("GAMBIT")), inner))
+		out = append(out, centreText(t, t.AccentStyle().Render(strings.Repeat(t.Border.H, 24)), inner))
 
 		version := v.Version
 		if version != "" {
@@ -112,22 +112,22 @@ func RenderTitle(v TitleView, t theme.Theme, w, h int, reg ...*hitbox.Registry) 
 		if v.Channel != "" {
 			version = strings.TrimSpace(version + " " + v.Channel)
 		}
-		out = append(out, centreText(t.DimStyle().Render(version), inner))
+		out = append(out, centreText(t, t.DimStyle().Render(version), inner))
 		out = append(out, "")
 		if v.Tagline != "" {
-			out = append(out, centreText(t.InkStyle().Render(v.Tagline), inner))
+			out = append(out, centreText(t, t.InkStyle().Render(v.Tagline), inner))
 		}
 		out = append(out, "")
 		if v.Handle != "" {
-			out = append(out, centreText(
-				t.DimStyle().Render("playing as ")+t.Fg(t.Accent).Bold(true).Render(v.Handle), inner))
+			out = append(out, centreText(t,
+				t.DimStyle().Render("playing as ")+t.AccentStyle().Render(v.Handle), inner))
 		}
 		out = append(out, "")
 
-		out = append(out, centreRowsH(menuRows(t, v.Menu, v.Selected, inner-2), inner)...)
+		out = append(out, centreRowsH(t, menuRows(t, v.Menu, v.Selected, inner-2), inner)...)
 
 		out = padTo(out, rows-1)
-		out = append(out, centreText(t.DimStyle().Render(hint(t, "↑↓ move", "enter select", "q quit")), inner))
+		out = append(out, centreText(t, t.DimStyle().Render(hint(t, "↑↓ move", "enter select", "q quit")), inner))
 		return out
 	})
 }
@@ -143,24 +143,24 @@ func RenderLobby(v LobbyView, t theme.Theme, w, h int, reg ...*hitbox.Registry) 
 		if handle == "" {
 			handle = "UNKNOWN"
 		}
-		out = append(out, " "+t.DimStyle().Render("PLAYING AS")+"  "+t.Fg(t.Accent).Bold(true).Render(handle))
+		out = append(out, t.Fill(1)+t.DimStyle().Render("PLAYING AS")+t.Fill(2)+t.AccentStyle().Render(handle))
 		out = append(out, "")
 
 		if v.Resume != nil {
 			card := resumeCardRows(t, *v.Resume, min(inner-2, 56))
 			for _, row := range card {
-				out = append(out, " "+row)
+				out = append(out, t.Fill(1)+row)
 			}
 			out = append(out, "")
 		}
 
 		for _, row := range menuRows(t, v.Modes, v.Selected, inner-2) {
-			out = append(out, " "+row)
+			out = append(out, t.Fill(1)+row)
 		}
 		out = append(out, "")
 
 		if len(v.Watchable) > 0 {
-			out = append(out, " "+t.DimStyle().Render("WATCHING NOW"))
+			out = append(out, t.Fill(1)+t.DimStyle().Render("WATCHING NOW"))
 			for _, row := range v.Watchable {
 				line := fmt.Sprintf("%s vs %s", row.White, row.Black)
 				meta := strings.Join([]string{
@@ -168,12 +168,12 @@ func RenderLobby(v LobbyView, t theme.Theme, w, h int, reg ...*hitbox.Registry) 
 					fmt.Sprintf("move %d", row.Move),
 					fmt.Sprintf("%d watching", row.Spectators),
 				}, sep(t))
-				out = append(out, " "+spread(t, "  "+t.InkStyle().Render(line), t.DimStyle().Render(meta), inner-2))
+				out = append(out, t.Fill(1)+spread(t, t.Fill(2)+t.InkStyle().Render(line), t.DimStyle().Render(meta), inner-2))
 			}
 		}
 
 		out = padTo(out, rows-1)
-		out = append(out, " "+t.DimStyle().Render(hint(t, "↑↓ move", "enter select", "q quit")))
+		out = append(out, t.Fill(1)+t.DimStyle().Render(hint(t, "↑↓ move", "enter select", "q quit")))
 		return out
 	})
 }
@@ -192,7 +192,7 @@ func resumeCardRows(t theme.Theme, r ResumeCard, w int) []string {
 		FormatClock(r.ClockMs, r.Untimed, t.ASCIIOnly),
 		turn,
 	}, sep(t))
-	panel := theme.Panel(t, "RESUME", w, 3, " "+t.Fg(t.Warn).Render(body), t.Warn)
+	panel := theme.Panel(t, "RESUME", w, 3, t.Fill(1)+t.WarnStyle().Render(body), t.Warn)
 	return strings.Split(panel, "\n")
 }
 
@@ -232,8 +232,8 @@ func RenderBoard(v BoardView, t theme.Theme, w, h int, reg ...*hitbox.Registry) 
 			styled = t.DangerStyle().Render(status)
 		}
 		out = padTo(out, rows-2)
-		out = append(out, " "+styled)
-		out = append(out, " "+t.DimStyle().Render(v.Keybar))
+		out = append(out, t.Fill(1)+styled)
+		out = append(out, t.Fill(1)+t.DimStyle().Render(v.Keybar))
 		return out
 	})
 }
@@ -250,8 +250,8 @@ func RenderResult(v ResultView, t theme.Theme, w, h int, reg ...*hitbox.Registry
 		// the right-hand column instead leaves it floating beside blank board
 		// rows, which reads as a rendering fault rather than a layout.
 		out := []string{""}
-		out = append(out, centreText(t.HeadingStyle().Render(t.Headline(v.Headline)), inner))
-		out = append(out, centreText(t.DimStyle().Render(v.Detail), inner))
+		out = append(out, centreText(t, t.HeadingStyle().Render(t.Headline(v.Headline)), inner))
+		out = append(out, centreText(t, t.DimStyle().Render(v.Detail), inner))
 		out = append(out, "")
 
 		colRows := rows - len(out) - 1
@@ -270,7 +270,7 @@ func RenderResult(v ResultView, t theme.Theme, w, h int, reg ...*hitbox.Registry
 		out = append(out, joinColumns(t, board, padTo(right, colRows), BoardWidth, BoardGap)...)
 
 		out = padTo(out, rows-1)
-		out = append(out, " "+t.DimStyle().Render(hint(t, "↑↓ move", "enter select")))
+		out = append(out, t.Fill(1)+t.DimStyle().Render(hint(t, "↑↓ move", "enter select")))
 		return out
 	})
 }
@@ -282,7 +282,7 @@ func RenderArchive(v ArchiveView, t theme.Theme, w, h int, reg ...*hitbox.Regist
 
 		header := fmt.Sprintf("  %-6s %-18s %-6s %-8s %-12s %-9s %s",
 			"ID", "OPPONENT", "TC", "RESULT", "TERMINATION", "MOVES", "WHEN")
-		out = append(out, " "+t.DimStyle().Render(t.PadRow(header, inner-2)))
+		out = append(out, t.Fill(1)+t.DimStyle().Render(t.PadRow(header, inner-2)))
 
 		listRows := max(1, (rows-10)/1)
 		if listRows > len(v.Rows) {
@@ -292,18 +292,18 @@ func RenderArchive(v ArchiveView, t theme.Theme, w, h int, reg ...*hitbox.Regist
 			r := v.Rows[i]
 			line := fmt.Sprintf("%-6s %-18s %-6s %-8s %-12s %-9d %s",
 				r.ID, r.Opponent, r.TimeControl, r.Result, r.Termination, r.Moves, r.Age)
-			marker := "  "
+			marker := t.Fill(2)
 			styled := t.InkStyle().Render(line)
 			if i == v.Selected {
-				marker = t.Fg(t.Accent).Render(t.Glyph("arrow")) + " "
+				marker = t.AccentStyle().Render(t.Glyph("arrow")) + t.Fill(1)
 				styled = t.SelectedStyle().Render(line)
 			}
-			out = append(out, " "+t.PadRow(marker+styled, inner-2))
+			out = append(out, t.Fill(1)+t.PadRow(marker+styled, inner-2))
 		}
 
 		if v.Pages > 0 {
 			out = append(out, "")
-			out = append(out, " "+t.DimStyle().Render(fmt.Sprintf("page %d of %d", v.Page, v.Pages)))
+			out = append(out, t.Fill(1)+t.DimStyle().Render(fmt.Sprintf("page %d of %d", v.Page, v.Pages)))
 		}
 
 		out = append(out, "")
@@ -312,12 +312,12 @@ func RenderArchive(v ArchiveView, t theme.Theme, w, h int, reg ...*hitbox.Regist
 			body := padTo(wrapPGN(t, v.PGN, inner-4), pgnRows-2)
 			panel := theme.Panel(t, "PGN", inner-2, pgnRows, strings.Join(body, "\n"), t.Dim)
 			for _, row := range strings.Split(panel, "\n") {
-				out = append(out, " "+row)
+				out = append(out, t.Fill(1)+row)
 			}
 		}
 
 		out = padTo(out, rows-1)
-		out = append(out, " "+t.DimStyle().Render(hint(t, "↑↓ select", "select the text to copy it", "q back")))
+		out = append(out, t.Fill(1)+t.DimStyle().Render(hint(t, "↑↓ select", "select the text to copy it", "q back")))
 		return out
 	})
 }
@@ -361,22 +361,22 @@ func RenderProfile(v ProfileView, t theme.Theme, w, h int, reg ...*hitbox.Regist
 		if handle == "" {
 			handle = "UNKNOWN"
 		}
-		out = append(out, " "+t.HeadingStyle().Render(t.Headline(handle)))
+		out = append(out, t.Fill(1)+t.HeadingStyle().Render(t.Headline(handle)))
 		if v.Since != "" {
-			out = append(out, " "+t.DimStyle().Render("playing since "+v.Since))
+			out = append(out, t.Fill(1)+t.DimStyle().Render("playing since "+v.Since))
 		}
 		out = append(out, "")
-		out = append(out, " "+t.InkStyle().Render(formatRecord(t, v.Record)))
+		out = append(out, t.Fill(1)+t.InkStyle().Render(formatRecord(t, v.Record)))
 		out = append(out, "")
 
 		for _, s := range v.Stats {
-			out = append(out, " "+spread(t,
-				"  "+t.DimStyle().Render(s.Label),
+			out = append(out, t.Fill(1)+spread(t,
+				t.Fill(2)+t.DimStyle().Render(s.Label),
 				t.InkStyle().Render(s.Value), inner-2))
 		}
 
 		out = padTo(out, rows-1)
-		out = append(out, " "+t.DimStyle().Render(hint(t, "q back")))
+		out = append(out, t.Fill(1)+t.DimStyle().Render(hint(t, "q back")))
 		return out
 	})
 }

@@ -24,13 +24,15 @@ The one thing that must be visible and must not work: `MULTIPLAYER`, locked.
 | `../ssh-moonminer/internal/tui/overlay.go` | `compositeView` — faint the base, splice the overlay with `ansi.Cut` |
 | `internal/tui/view/` (phase1/02) | The structs this task fills |
 | `internal/tui/input/` (phase1/04) | The state machine and notation parser this task drives |
+| `internal/tui/theme/` (phase1/02) | `theme.All()`, `theme.ByName`, `theme.Default()` — what the picker cycles and how an unresolvable stored name falls back |
+| `internal/store/` (phase2/04) | `Store.SetTheme` / `Store.Theme` — the persistence side of the picker |
 
 ## Deliverables
 
 - `internal/tui/` — `game.go` (root model), `screens.go`, `overlay.go`, `events.go`,
   `assemble.go` (snapshot → view structs), `mouse.go`
-- `internal/server/server.go` — extend `attachSession` to resolve the handle and look up a
-  resumable match
+- `internal/server/server.go` — extend `attachSession` to resolve the handle, the player's stored
+  theme preference, and look up a resumable match
 - `internal/app/app.go` — construct the manager, the pool and the store; register shutdown hooks
 - Tests — `game_test.go`, `flow_test.go`, `assemble_test.go`
 
@@ -164,6 +166,28 @@ running digit. Never recompute from `sim.Clock` against a local `time.Now()`.
 Port `../ssh-moonminer/internal/tui/overlay.go`: faint the base, centre the panel, splice with
 `ansi.Cut`. `ovPromotion` is driven by `phase1/04`'s `ModePromoting`.
 
+### Theme selection
+
+Resolve the session's theme once, in `attachSession`, in this order: the account's stored
+`store.Theme` (`phase2/04`) if it names a theme `theme.ByName` still recognises, else
+`cfg.Theme` (`CHESS_THEME`, `ivory` by default). This is the same "unset or unknown falls back to
+config" rule `phase1/01` already uses for boot-time validation, applied per-player instead of
+per-process.
+
+The picker itself lives on the **profile** screen — a `THEME` row, cycling `theme.All()` in
+display order on `←`/`→` or `enter`. Two things happen on a change, both from the same keypress:
+
+```go
+g.theme = newTheme                 // re-render everything from here on, this session
+g.store.SetTheme(ctx, g.fingerprint, newTheme.Name)  // persist for next session
+```
+
+The re-render must be immediate — every screen after the profile page uses `g.theme`, so changing
+it and then leaving the profile screen is the confirmation, not a separate "apply" step. The store
+write is fire-and-forget from the model's perspective (log on error, do not block input on it);
+losing a just-picked theme to a write failure is a poor experience, but blocking keystrokes on a
+database round trip for a cosmetic preference is worse.
+
 ## Acceptance criteria
 
 - [ ] A full game is playable end to end against every level at every time control, reaching a
@@ -191,6 +215,13 @@ Port `../ssh-moonminer/internal/tui/overlay.go`: faint the base, centre the pane
       in a **live match** is not (their clock handles it).
 - [ ] `assemble_test.go` covers flip, capture tray, move-list pagination and every status string
       with no Bubble Tea involved.
+- [ ] Changing the theme on the profile screen re-renders every screen visited afterward in the new
+      theme within the same session, with no reconnect required.
+- [ ] Changing the theme calls `store.SetTheme`; a second `attachSession` for the same fingerprint
+      (a fresh test session, not a reconnect of the live one) resolves the stored theme, not
+      `cfg.Theme`.
+- [ ] A fingerprint with no stored theme, and one whose stored name `theme.ByName` no longer
+      recognises, both resolve to `cfg.Theme`.
 - [ ] `go test -race ./internal/tui/...` passes.
 
 ## Out of scope / handoffs
@@ -198,5 +229,3 @@ Port `../ssh-moonminer/internal/tui/overlay.go`: faint the base, centre the pane
 - Matchmaking, challenge codes and unlocking the menu item — `phase3/01`, `phase3/02`.
 - Spectator UI — `phase3/03`.
 - The archive list and PGN pane — `phase3/04`. Phase 2 renders `ARCHIVE` as a stub that says so.
-- A theme picker. `CHESS_THEME` selects the theme; an in-game picker is optional polish and
-  belongs on the profile screen if wanted.

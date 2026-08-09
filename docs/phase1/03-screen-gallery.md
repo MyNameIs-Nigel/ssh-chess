@@ -44,7 +44,7 @@ Usage: chess-gallery [flags]
 
   -list                 list screens and themes, then exit
   -screen  <name>       title | lobby | board | result | archive | profile   (default board)
-  -theme   <name>       phosphor | ivory | brutalist | neon | parchment      (default phosphor)
+  -theme   <name>       phosphor | ivory | brutalist | neon | parchment      (default ivory)
   -all                  render every screen in every theme, separated by labelled rules
   -width   <n>          terminal width  (default 100)
   -height  <n>          terminal height (default 30)

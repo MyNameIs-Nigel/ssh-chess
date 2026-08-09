@@ -69,7 +69,7 @@ func Load() (Config, error) {
 		LogLevel:      envOr("CHESS_LOG_LEVEL", "info"),
 		LogFormat:     envOr("CHESS_LOG_FORMAT", "text"),
 		DBPath:        envOr("CHESS_DB_PATH", "var/chess.db"),
-		Theme:         envOr("CHESS_THEME", "phosphor"),
+		Theme:         envOr("CHESS_THEME", "ivory"),
 		StockfishPath: envOr("CHESS_STOCKFISH_PATH", "/usr/local/bin/stockfish"),
 		DataDir:       os.Getenv("CHESS_DATA_DIR"),
 		ProxyKeysPath: os.Getenv("CHESS_PROXY_KEYS_PATH"),

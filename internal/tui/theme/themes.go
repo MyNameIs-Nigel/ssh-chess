@@ -9,7 +9,17 @@ package theme
 
 // solidPieces is the Unicode alphabet shared by every non-ASCII theme, in
 // K Q R B N P order. Both colours use it; the tint distinguishes them.
-var solidPieces = [6]string{"♚", "♛", "♜", "♝", "♞", "♟"}
+//
+// Every glyph carries a trailing U+FE0E (text presentation selector). Chess
+// symbols are not emoji, but several terminal fonts fall back to a colour
+// emoji glyph for U+265F (pawn) specifically when their primary font has no
+// coverage for it — and a colour glyph ignores the foreground SGR entirely,
+// which is what breaks the "one glyph, tinted by colour" scheme for exactly
+// one piece. VS-15 asks for the text-style glyph explicitly rather than
+// leaving the choice to whichever fallback font the terminal picked. It is
+// zero-width in every width table lipgloss uses, so it does not disturb the
+// one-column-per-glyph invariant (TestAllGlyphsAreOneColumn covers it).
+var solidPieces = [6]string{"♚︎", "♛︎", "♜︎", "♝︎", "♞︎", "♟︎"}
 
 // letterPieces is the FEN alphabet: uppercase for White, lowercased for Black
 // by Theme.Piece.
@@ -17,7 +27,8 @@ var letterPieces = [6]string{"K", "Q", "R", "B", "N", "P"}
 
 // ── phosphor ────────────────────────────────────────────────────────────────
 // The fleet house style. Continuous with MOON MINER and IDLE FARMER, so a
-// player arriving through the arcade bridge feels no seam. The default.
+// player arriving through the arcade bridge feels no seam if they pick it —
+// ivory, not phosphor, is the default GAMBIT boots with.
 const (
 	phosphorBgC      = "#04101f"
 	phosphorPanelC   = "#0a2033"
@@ -39,22 +50,32 @@ const (
 
 // ── ivory ───────────────────────────────────────────────────────────────────
 // Light ground, thin rules, notation-forward. Reads like a tournament
-// bulletin.
+// bulletin. The default.
+//
+// Dim, Accent, Warn, Good and Selected are tuned to at least 4.5:1 against
+// ivoryBgC (WCAG AA for body text) — the original values were picked for
+// hue, not measured, and came in as low as 2.3:1, which reads as washed-out
+// even before a terminal's own background used to show through the gaps
+// (see FillCanvas). Ink and Danger were already comfortably above that bar.
+// Selected also colours the selected-square background under a dark piece
+// glyph (see board.go's stateColor), so it is tuned to a midpoint that
+// clears AA against the page ground without dropping below 3:1 (WCAG's
+// non-text threshold) against ivoryDarkPC.
 const (
 	ivoryBgC      = "#f4efe6"
 	ivoryPanelC   = "#eae3d6"
 	ivoryInkC     = "#3b2f26"
-	ivoryDimC     = "#8b7d6b"
-	ivoryAccentC  = "#8a6a3f"
-	ivoryWarnC    = "#b07d1a"
+	ivoryDimC     = "#6b5d4b"
+	ivoryAccentC  = "#7a5a30"
+	ivoryWarnC    = "#96540a"
 	ivoryDangerC  = "#a3312a"
-	ivoryGoodC    = "#4a7a3a"
+	ivoryGoodC    = "#3f6a2f"
 	ivoryLightSqC = "#e8dcc4"
 	ivoryDarkSqC  = "#b99a70"
 	ivoryLightPC  = "#fffdf7"
 	ivoryDarkPC   = "#2a211a"
-	ivorySelC     = "#c8992e"
-	ivoryLegalC   = "#4a7a3a"
+	ivorySelC     = "#a97a15"
+	ivoryLegalC   = "#3f6a2f"
 	ivoryLastC    = "#d8c7a4"
 	ivoryCheckC   = "#c0503f"
 )

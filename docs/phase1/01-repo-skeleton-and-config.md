@@ -80,7 +80,7 @@ validate in a flat block, exactly as moonminer does.
 | `CHESS_AUTOSAVE_INTERVAL` | `AutosaveInterval` | `10s` | ≥ 1s |
 | `CHESS_DATA_DIR` | `DataDir` | `""` | raw `os.Getenv` |
 | `CHESS_PROXY_KEYS_PATH` | `ProxyKeysPath` | `""` | raw `os.Getenv` |
-| `CHESS_THEME` | `Theme` | `phosphor` | must name a registered theme |
+| `CHESS_THEME` | `Theme` | `ivory` | must name a registered theme |
 | `CHESS_DEV_MODE` | `DevMode` | unset = false | `os.Getenv(...) != ""` |
 | `CHESS_MATCH_STALE_AFTER` | `MatchStaleAfter` | `24h` | ≥ 1m |
 | `CHESS_STOCKFISH_PATH` | `StockfishPath` | `/usr/local/bin/stockfish` | — (missing binary is not fatal) |

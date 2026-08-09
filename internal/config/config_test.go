@@ -76,7 +76,7 @@ func TestLoadDefaults(t *testing.T) {
 		{"AutosaveInterval", cfg.AutosaveInterval, 10 * time.Second},
 		{"DataDir", cfg.DataDir, ""},
 		{"ProxyKeysPath", cfg.ProxyKeysPath, ""},
-		{"Theme", cfg.Theme, "phosphor"},
+		{"Theme", cfg.Theme, "ivory"},
 		{"DevMode", cfg.DevMode, false},
 		{"MatchStaleAfter", cfg.MatchStaleAfter, 24 * time.Hour},
 		{"StockfishPath", cfg.StockfishPath, "/usr/local/bin/stockfish"},

@@ -14,9 +14,9 @@ func TestRegistry(t *testing.T) {
 	if len(all) != 5 {
 		t.Fatalf("All() returned %d themes, want 5", len(all))
 	}
-	if got := Default().Name; got != "phosphor" {
-		t.Fatalf("Default().Name = %q, want phosphor — the fleet house style is what makes "+
-			"arriving from the arcade lobby feel seamless", got)
+	if got := Default().Name; got != "ivory" {
+		t.Fatalf("Default().Name = %q, want ivory — the high-contrast tournament look every "+
+			"player can read regardless of their own terminal's colour scheme", got)
 	}
 
 	want := []string{"phosphor", "ivory", "brutalist", "neon", "parchment"}
@@ -149,7 +149,7 @@ func TestHeadline(t *testing.T) {
 		t.Fatalf("neon headline = %q", got)
 	}
 	if got := Default().Headline("GAMBIT"); got != "GAMBIT" {
-		t.Fatalf("phosphor headline = %q, want it left alone", got)
+		t.Fatalf("default theme headline = %q, want it left alone", got)
 	}
 	if got := neon.Headline(""); got != "" {
 		t.Fatalf("empty headline = %q", got)
@@ -158,8 +158,14 @@ func TestHeadline(t *testing.T) {
 
 func TestPadRow(t *testing.T) {
 	th := Default()
-	if got := th.PadRow("abc", 6); got != "abc   " {
-		t.Fatalf("PadRow short = %q", got)
+	// The fill is now an SGR background span for a colour theme (see Fill),
+	// not plain spaces — strip it to check the text, and check separately
+	// that it really did paint something.
+	if got := ansi.Strip(th.PadRow("abc", 6)); got != "abc   " {
+		t.Fatalf("PadRow short, stripped = %q", got)
+	}
+	if got := th.PadRow("abc", 6); !strings.Contains(got, "\x1b[48;") {
+		t.Fatalf("PadRow short = %q, want the padding painted with the panel background", got)
 	}
 	if got := lipgloss.Width(th.PadRow("abcdefghij", 5)); got != 5 {
 		t.Fatalf("PadRow long is %d columns, want 5", got)
@@ -173,6 +179,9 @@ func TestPadRow(t *testing.T) {
 	ascii, _ := ByName("brutalist")
 	if got := ascii.PadRow("abcdefghij", 5); strings.Contains(got, "…") {
 		t.Fatalf("ASCII PadRow used a Unicode ellipsis: %q", got)
+	}
+	if got := ascii.PadRow("abc", 6); got != "abc   " {
+		t.Fatalf("ASCII PadRow short = %q, want plain spaces — brutalist paints nothing", got)
 	}
 }
 
