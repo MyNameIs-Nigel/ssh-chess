@@ -1,0 +1,18 @@
+{
+  "name": "scholars-mate",
+  "start": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "time_control": "blitz-3-2",
+  "moves": "e2e4 e7e5 f1c4 b8c6 d1h5 g8f6 h5f7",
+  "end_fen": "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4",
+  "result": "1-0",
+  "termination": "checkmate",
+  "san": [
+    "e4",
+    "e5",
+    "Bc4",
+    "Nc6",
+    "Qh5",
+    "Nf6",
+    "Qxf7#"
+  ]
+}

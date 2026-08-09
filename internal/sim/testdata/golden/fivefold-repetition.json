@@ -1,0 +1,27 @@
+{
+  "name": "fivefold-repetition",
+  "start": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+  "time_control": "rapid-10-0",
+  "moves": "g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8 g1f3 g8f6 f3g1 f6g8",
+  "end_fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 16 9",
+  "result": "1/2-1/2",
+  "termination": "threefold",
+  "san": [
+    "Nf3",
+    "Nf6",
+    "Ng1",
+    "Ng8",
+    "Nf3",
+    "Nf6",
+    "Ng1",
+    "Ng8",
+    "Nf3",
+    "Nf6",
+    "Ng1",
+    "Ng8",
+    "Nf3",
+    "Nf6",
+    "Ng1",
+    "Ng8"
+  ]
+}
