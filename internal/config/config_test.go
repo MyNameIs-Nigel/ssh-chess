@@ -1,0 +1,251 @@
+package config
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// allEnv is every CHESS_* variable Load reads. clearEnv blanks all of them so
+// a developer's own environment can never change what these tests assert, and
+// so a new variable added to Load without being added here shows up as a
+// flaky default test rather than passing silently.
+var allEnv = []string{
+	"CHESS_LISTEN_HOST",
+	"CHESS_LISTEN_PORT",
+	"CHESS_HOST_KEY_PATH",
+	"CHESS_IDLE_TIMEOUT",
+	"CHESS_MAX_SESSIONS_PER_KEY",
+	"CHESS_MAX_CONNECTIONS",
+	"CHESS_DEFAULT_SLOT",
+	"CHESS_LOG_LEVEL",
+	"CHESS_LOG_FORMAT",
+	"CHESS_RATE_LIMIT_PER_SECOND",
+	"CHESS_RATE_LIMIT_BURST",
+	"CHESS_RATE_LIMIT_MAX_IPS",
+	"CHESS_DB_PATH",
+	"CHESS_AUTOSAVE_INTERVAL",
+	"CHESS_DATA_DIR",
+	"CHESS_PROXY_KEYS_PATH",
+	"CHESS_THEME",
+	"CHESS_DEV_MODE",
+	"CHESS_MATCH_STALE_AFTER",
+	"CHESS_STOCKFISH_PATH",
+	"CHESS_MAX_ENGINES",
+	"CHESS_ENGINE_HASH_MB",
+	"CHESS_ENGINE_THREADS",
+	"CHESS_ENGINE_TIMEOUT",
+	"CHESS_MAX_SPECTATORS",
+}
+
+func clearEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range allEnv {
+		t.Setenv(k, "")
+	}
+}
+
+func TestLoadDefaults(t *testing.T) {
+	clearEnv(t)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() with a blank environment: %v", err)
+	}
+
+	checks := []struct {
+		name string
+		got  any
+		want any
+	}{
+		{"ListenHost", cfg.ListenHost, "0.0.0.0"},
+		{"ListenPort", cfg.ListenPort, 22},
+		{"HostKeyPath", cfg.HostKeyPath, "var/ssh_host_key"},
+		{"IdleTimeout", cfg.IdleTimeout, 30 * time.Minute},
+		{"MaxSessionsPerKey", cfg.MaxSessionsPerKey, 2},
+		{"MaxConnections", cfg.MaxConnections, 100},
+		{"DefaultSlot", cfg.DefaultSlot, "default"},
+		{"LogLevel", cfg.LogLevel, "info"},
+		{"LogFormat", cfg.LogFormat, "text"},
+		{"RateLimitPerSecond", cfg.RateLimitPerSecond, float64(2)},
+		{"RateLimitBurst", cfg.RateLimitBurst, 5},
+		{"RateLimitMaxEntries", cfg.RateLimitMaxEntries, 1000},
+		{"DBPath", cfg.DBPath, "var/chess.db"},
+		{"AutosaveInterval", cfg.AutosaveInterval, 10 * time.Second},
+		{"DataDir", cfg.DataDir, ""},
+		{"ProxyKeysPath", cfg.ProxyKeysPath, ""},
+		{"Theme", cfg.Theme, "phosphor"},
+		{"DevMode", cfg.DevMode, false},
+		{"MatchStaleAfter", cfg.MatchStaleAfter, 24 * time.Hour},
+		{"StockfishPath", cfg.StockfishPath, "/usr/local/bin/stockfish"},
+		{"MaxEngines", cfg.MaxEngines, 4},
+		{"EngineHashMB", cfg.EngineHashMB, 16},
+		{"EngineThreads", cfg.EngineThreads, 1},
+		{"EngineTimeout", cfg.EngineTimeout, 10 * time.Second},
+		{"MaxSpectators", cfg.MaxSpectators, 32},
+	}
+	for _, c := range checks {
+		if c.got != c.want {
+			t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
+		}
+	}
+}
+
+func TestListenAddr(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CHESS_LISTEN_HOST", "127.0.0.1")
+	t.Setenv("CHESS_LISTEN_PORT", "2225")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.ListenAddr(); got != "127.0.0.1:2225" {
+		t.Fatalf("ListenAddr() = %q, want %q", got, "127.0.0.1:2225")
+	}
+}
+
+// TestLoadRejects covers both halves of the parse-then-validate split: an
+// unparseable value for every typed field, and an out-of-range value for
+// every field with a documented constraint. Every error must name the
+// environment variable at fault — an operator reading a boot failure in a
+// container log has nothing else to go on.
+func TestLoadRejects(t *testing.T) {
+	cases := []struct {
+		name  string
+		key   string
+		value string
+	}{
+		// Unparseable values, one per typed field.
+		{"port not an integer", "CHESS_LISTEN_PORT", "twenty-two"},
+		{"idle timeout not a duration", "CHESS_IDLE_TIMEOUT", "soon"},
+		{"sessions per key not an integer", "CHESS_MAX_SESSIONS_PER_KEY", "two"},
+		{"connections not an integer", "CHESS_MAX_CONNECTIONS", "lots"},
+		{"rate limit not a float", "CHESS_RATE_LIMIT_PER_SECOND", "fast"},
+		{"burst not an integer", "CHESS_RATE_LIMIT_BURST", "five"},
+		{"max ips not an integer", "CHESS_RATE_LIMIT_MAX_IPS", "thousand"},
+		{"autosave not a duration", "CHESS_AUTOSAVE_INTERVAL", "often"},
+		{"stale after not a duration", "CHESS_MATCH_STALE_AFTER", "a day"},
+		{"max engines not an integer", "CHESS_MAX_ENGINES", "four"},
+		{"engine hash not an integer", "CHESS_ENGINE_HASH_MB", "16MB"},
+		{"engine threads not an integer", "CHESS_ENGINE_THREADS", "one"},
+		{"engine timeout not a duration", "CHESS_ENGINE_TIMEOUT", "ten"},
+		{"max spectators not an integer", "CHESS_MAX_SPECTATORS", "many"},
+
+		// Out-of-range values.
+		{"port too high", "CHESS_LISTEN_PORT", "70000"},
+		{"port zero", "CHESS_LISTEN_PORT", "0"},
+		{"port negative", "CHESS_LISTEN_PORT", "-1"},
+		{"idle timeout negative", "CHESS_IDLE_TIMEOUT", "-1s"},
+		{"sessions per key zero", "CHESS_MAX_SESSIONS_PER_KEY", "0"},
+		{"connections zero", "CHESS_MAX_CONNECTIONS", "0"},
+		{"log format unknown", "CHESS_LOG_FORMAT", "xml"},
+		{"rate limit zero", "CHESS_RATE_LIMIT_PER_SECOND", "0"},
+		{"rate limit negative", "CHESS_RATE_LIMIT_PER_SECOND", "-1"},
+		{"burst zero", "CHESS_RATE_LIMIT_BURST", "0"},
+		{"max ips zero", "CHESS_RATE_LIMIT_MAX_IPS", "0"},
+		{"autosave below one second", "CHESS_AUTOSAVE_INTERVAL", "500ms"},
+		{"stale after below one minute", "CHESS_MATCH_STALE_AFTER", "30s"},
+		{"max engines negative", "CHESS_MAX_ENGINES", "-1"},
+		{"engine hash zero", "CHESS_ENGINE_HASH_MB", "0"},
+		{"engine threads zero", "CHESS_ENGINE_THREADS", "0"},
+		{"engine timeout below one second", "CHESS_ENGINE_TIMEOUT", "100ms"},
+		{"max spectators negative", "CHESS_MAX_SPECTATORS", "-1"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clearEnv(t)
+			t.Setenv(tc.key, tc.value)
+
+			_, err := Load()
+			if err == nil {
+				t.Fatalf("Load() with %s=%q succeeded, want an error", tc.key, tc.value)
+			}
+			if !strings.Contains(err.Error(), tc.key) {
+				t.Fatalf("error %q does not name %s", err, tc.key)
+			}
+		})
+	}
+}
+
+// TestLoadAccepts guards the values that look wrong but are deliberate.
+func TestLoadAccepts(t *testing.T) {
+	cases := []struct {
+		name  string
+		key   string
+		value string
+		check func(*testing.T, Config)
+	}{
+		{
+			// 0 is the documented kill switch for the Stockfish pool: bots
+			// fall back to the native engine and the process still serves.
+			name: "max engines zero disables the pool",
+			key:  "CHESS_MAX_ENGINES", value: "0",
+			check: func(t *testing.T, c Config) {
+				if c.MaxEngines != 0 {
+					t.Fatalf("MaxEngines = %d, want 0", c.MaxEngines)
+				}
+			},
+		},
+		{
+			name: "max spectators zero disables spectating",
+			key:  "CHESS_MAX_SPECTATORS", value: "0",
+			check: func(t *testing.T, c Config) {
+				if c.MaxSpectators != 0 {
+					t.Fatalf("MaxSpectators = %d, want 0", c.MaxSpectators)
+				}
+			},
+		},
+		{
+			name: "idle timeout zero means no idle kick",
+			key:  "CHESS_IDLE_TIMEOUT", value: "0s",
+			check: func(t *testing.T, c Config) {
+				if c.IdleTimeout != 0 {
+					t.Fatalf("IdleTimeout = %v, want 0", c.IdleTimeout)
+				}
+			},
+		},
+		{
+			// A missing binary is not fatal — see runbooks/stockfish.md.
+			name: "empty stockfish path is allowed",
+			key:  "CHESS_STOCKFISH_PATH", value: "",
+			check: func(t *testing.T, c Config) {
+				if c.StockfishPath != "/usr/local/bin/stockfish" {
+					t.Fatalf("StockfishPath = %q, want the default", c.StockfishPath)
+				}
+			},
+		},
+		{
+			name: "dev mode is any non-empty value",
+			key:  "CHESS_DEV_MODE", value: "0",
+			check: func(t *testing.T, c Config) {
+				if !c.DevMode {
+					t.Fatal("DevMode = false, want true — any non-empty value enables it")
+				}
+			},
+		},
+		{
+			name: "json log format",
+			key:  "CHESS_LOG_FORMAT", value: "json",
+			check: func(t *testing.T, c Config) {
+				if c.LogFormat != "json" {
+					t.Fatalf("LogFormat = %q, want json", c.LogFormat)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			clearEnv(t)
+			t.Setenv(tc.key, tc.value)
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() with %s=%q: %v", tc.key, tc.value, err)
+			}
+			tc.check(t, cfg)
+		})
+	}
+}
