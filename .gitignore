@@ -2,3 +2,4 @@ var/
 *.db
 ssh_host_key
 bin/
+.claude/
