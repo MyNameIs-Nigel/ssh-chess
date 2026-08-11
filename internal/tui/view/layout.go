@@ -53,14 +53,14 @@ const (
 func Fits(w, h int) bool { return w >= MinWidth && h >= MinHeight }
 
 // ResizePrompt is what every renderer returns below the minimum size.
-func ResizePrompt(t theme.Theme, w, h int) string {
+func ResizePrompt(a theme.Appearance, w, h int) string {
 	msg := fmt.Sprintf("RESIZE TERMINAL %s need %dx%d, have %dx%d",
-		t.Glyph("dash"), MinWidth, MinHeight, w, h)
-	styled := t.DangerStyle().Render(msg)
+		a.Chrome.Glyph("dash"), MinWidth, MinHeight, w, h)
+	styled := a.Chrome.DangerStyle().Render(msg)
 	if w > 0 && lipgloss.Width(msg) > w {
-		return t.Fold(ansi.Truncate(styled, w, t.Ellipsis()))
+		return a.Fold(ansi.Truncate(styled, w, a.Chrome.Ellipsis()))
 	}
-	return t.Fold(centreBlock(t, styled, w))
+	return a.Fold(centreBlock(a, styled, w))
 }
 
 // contentWidth clamps the frame to the 120-column cap.
@@ -78,7 +78,7 @@ func contentWidth(w int) int {
 // to place the board's hitboxes — so a click still resolves to the square it
 // visually sits on. Only the fill added on each side may change; that split
 // itself must not, or the two would drift apart silently.
-func centreBlock(t theme.Theme, s string, w int) string {
+func centreBlock(a theme.Appearance, s string, w int) string {
 	bw := lipgloss.Width(s)
 	if bw >= w {
 		return s
@@ -87,18 +87,18 @@ func centreBlock(t theme.Theme, s string, w int) string {
 	right := w - bw - left
 	lines := strings.Split(s, "\n")
 	for i := range lines {
-		lines[i] = t.CanvasFill(left) + lines[i] + t.CanvasFill(right)
+		lines[i] = a.Chrome.CanvasFill(left) + lines[i] + a.Chrome.CanvasFill(right)
 	}
 	return strings.Join(lines, "\n")
 }
 
 // centreText centres one line within w columns, panel-filling both margins.
-func centreText(t theme.Theme, s string, w int) string {
+func centreText(a theme.Appearance, s string, w int) string {
 	sw := lipgloss.Width(s)
 	if sw >= w {
 		return s
 	}
-	return t.Fill((w-sw)/2) + s
+	return a.Chrome.Fill((w-sw)/2) + s
 }
 
 // centreRowsH centres a group of lines as one block, using a single left pad
@@ -116,7 +116,7 @@ func centreText(t theme.Theme, s string, w int) string {
 // spaces: strings.TrimRight can no longer see past it to the spaces
 // underneath. ansi.Truncate cuts each row back to that content width the
 // same ANSI-safe way, before the shared pad goes on the front.
-func centreRowsH(t theme.Theme, rows []string, w int) []string {
+func centreRowsH(a theme.Appearance, rows []string, w int) []string {
 	widest := 0
 	for _, r := range rows {
 		widest = max(widest, lipgloss.Width(strings.TrimRight(ansi.Strip(r), " ")))
@@ -124,7 +124,7 @@ func centreRowsH(t theme.Theme, rows []string, w int) []string {
 	if widest >= w {
 		return rows
 	}
-	pad := t.Fill((w - widest) / 2)
+	pad := a.Chrome.Fill((w - widest) / 2)
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, pad+ansi.Truncate(r, widest, ""))
@@ -168,9 +168,9 @@ func centreRows(rows []string, n int) []string {
 // joinColumns places right beside left with gap columns between them. left is
 // padded to leftW so the right column starts at the same offset on every row,
 // including rows where the left column has run out.
-func joinColumns(t theme.Theme, left, right []string, leftW, gap int) []string {
+func joinColumns(a theme.Appearance, left, right []string, leftW, gap int) []string {
 	n := max(len(left), len(right))
-	spacer := t.Fill(gap)
+	spacer := a.Chrome.Fill(gap)
 	out := make([]string, 0, n)
 	for i := 0; i < n; i++ {
 		l, r := "", ""
@@ -180,7 +180,7 @@ func joinColumns(t theme.Theme, left, right []string, leftW, gap int) []string {
 		if i < len(right) {
 			r = right[i]
 		}
-		row := t.PadRow(l, leftW) + spacer + r
+		row := a.Chrome.PadRow(l, leftW) + spacer + r
 		out = append(out, strings.TrimRight(row, " "))
 	}
 	return out
@@ -189,17 +189,17 @@ func joinColumns(t theme.Theme, left, right []string, leftW, gap int) []string {
 // frame draws the chrome every screen shares: size guard, width cap, titled
 // panel, centred in the terminal. build receives the usable interior width
 // and row count and returns the body rows.
-func frame(t theme.Theme, title string, w, h int, build func(inner, rows int) []string) string {
+func frame(a theme.Appearance, title string, w, h int, build func(inner, rows int) []string) string {
 	if !Fits(w, h) {
-		return ResizePrompt(t, w, h)
+		return ResizePrompt(a, w, h)
 	}
 	cw := contentWidth(w)
 	inner, rows := cw-2, h-2
 	body := padTo(build(inner, rows), rows)
-	frame := centreBlock(t, theme.Panel(t, title, cw, h, strings.Join(body, "\n"), ""), w)
+	fr := centreBlock(a, theme.Panel(a.Chrome, title, cw, h, strings.Join(body, "\n"), ""), w)
 	// Fold last, on the composed frame, so nothing that entered from outside
 	// this package can smuggle a non-ASCII rune into an ASCII-only theme.
-	return t.Fold(frame)
+	return a.Fold(fr)
 }
 
 // menuRows renders a selectable list. Locked items are dimmed, carry the
@@ -208,12 +208,12 @@ func frame(t theme.Theme, title string, w, h int, build func(inner, rows int) []
 //
 // The hint column is derived from the widest label rather than fixed, so a
 // menu never truncates its own hints just because one entry is long.
-func menuRows(t theme.Theme, items []MenuItem, selected, w int) []string {
+func menuRows(a theme.Appearance, items []MenuItem, selected, w int) []string {
 	hintCol := 0
 	for _, it := range items {
 		lw := lipgloss.Width(it.Label)
 		if it.Locked {
-			lw += 1 + lipgloss.Width(t.Glyph("lock"))
+			lw += 1 + lipgloss.Width(a.Chrome.Glyph("lock"))
 		}
 		hintCol = max(hintCol, lw)
 	}
@@ -221,15 +221,15 @@ func menuRows(t theme.Theme, items []MenuItem, selected, w int) []string {
 
 	out := make([]string, 0, len(items))
 	for i, it := range items {
-		marker := t.Fill(2)
+		marker := a.Chrome.Fill(2)
 		if i == selected {
-			marker = t.AccentStyle().Render(t.Glyph("arrow")) + t.Fill(1)
+			marker = a.Chrome.AccentStyle().Render(a.Chrome.Glyph("arrow")) + a.Chrome.Fill(1)
 		}
 
 		label := it.Label
 		hint := it.Hint
 		if it.Locked {
-			label += " " + t.Glyph("lock")
+			label += " " + a.Chrome.Glyph("lock")
 			if it.LockNote != "" {
 				hint = it.LockNote
 			}
@@ -238,18 +238,18 @@ func menuRows(t theme.Theme, items []MenuItem, selected, w int) []string {
 		var styled string
 		switch {
 		case it.Locked:
-			styled = t.DimStyle().Render(label)
+			styled = a.Chrome.DimStyle().Render(label)
 		case i == selected:
-			styled = t.SelectedStyle().Render(label)
+			styled = a.Chrome.SelectedStyle().Render(label)
 		default:
-			styled = t.InkStyle().Render(label)
+			styled = a.Chrome.InkStyle().Render(label)
 		}
 
 		row := marker + styled
 		if hint != "" {
-			row += t.Fill(max(1, hintCol-lipgloss.Width(row))) + t.DimStyle().Render(hint)
+			row += a.Chrome.Fill(max(1, hintCol-lipgloss.Width(row))) + a.Chrome.DimStyle().Render(hint)
 		}
-		out = append(out, t.PadRow(row, w))
+		out = append(out, a.Chrome.PadRow(row, w))
 	}
 	return out
 }

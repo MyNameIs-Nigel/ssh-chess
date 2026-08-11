@@ -27,12 +27,13 @@ import (
 type sessionKey struct{}
 
 type sessionState struct {
-	id       identity.SessionIdentity
-	proxied  bool
-	handle   string
-	theme    theme.Theme
-	resumeID string
-	record   store.Record
+	id         identity.SessionIdentity
+	proxied    bool
+	handle     string
+	appearance theme.Appearance
+	pref       store.AppearancePreference
+	resumeID   string
+	record     store.Record
 }
 
 // Server wraps the Wish SSH server.
@@ -41,8 +42,16 @@ type Server struct {
 	logger   *slog.Logger
 	ssh      *ssh.Server
 	identity *identity.Resolver
-	theme    theme.Theme
-	deps     tui.Deps
+
+	// defaultChrome and defaultSize are the boot-validated config defaults
+	// used by resolveAppearanceFrom. Board has no equivalent field: its
+	// configured default depends on the resolved chrome (the "match"
+	// sentinel), so it is computed per-resolution by configuredBoard rather
+	// than once at boot.
+	defaultChrome theme.ChromeTheme
+	defaultSize   theme.BoardSize
+
+	deps tui.Deps
 }
 
 // New constructs the SSH server.
@@ -55,9 +64,18 @@ func New(cfg config.Config, logger *slog.Logger, resolver *identity.Resolver, de
 	if err := ensureHostKeyDir(cfg.HostKeyPath); err != nil {
 		return nil, err
 	}
-	th, ok := theme.ByName(cfg.Theme)
+	chrome, ok := theme.ChromeByName(cfg.Theme)
 	if !ok {
 		return nil, fmt.Errorf("unknown theme %q", cfg.Theme)
+	}
+	size, ok := theme.ParseBoardSize(cfg.BoardSize)
+	if !ok {
+		return nil, fmt.Errorf("unknown board size %q", cfg.BoardSize)
+	}
+	if cfg.BoardTheme != "match" {
+		if _, ok := theme.BoardByName(cfg.BoardTheme); !ok {
+			return nil, fmt.Errorf("unknown board theme %q", cfg.BoardTheme)
+		}
 	}
 
 	limits := NewSessionLimits(cfg.MaxConnections, cfg.MaxSessionsPerKey, resolver)
@@ -65,7 +83,11 @@ func New(cfg config.Config, logger *slog.Logger, resolver *identity.Resolver, de
 	if deps.IdleTimeout == 0 {
 		deps.IdleTimeout = cfg.IdleTimeout
 	}
-	srv := &Server{cfg: cfg, logger: logger, identity: resolver, theme: th, deps: deps}
+	srv := &Server{
+		cfg: cfg, logger: logger, identity: resolver,
+		defaultChrome: chrome, defaultSize: size,
+		deps: deps,
+	}
 
 	s, err := wish.NewServer(
 		wish.WithAddress(cfg.ListenAddr()),
@@ -137,9 +159,9 @@ func (srv *Server) attachSession() func(ssh.Handler) ssh.Handler {
 			}
 
 			state := &sessionState{
-				id:      resolved.Identity,
-				proxied: resolved.Proxied,
-				theme:   srv.theme,
+				id:         resolved.Identity,
+				proxied:    resolved.Proxied,
+				appearance: srv.defaultAppearance(),
 			}
 			srv.openAccount(s.Context(), state, resolved.Identity, resolved.PublicKey)
 
@@ -165,37 +187,15 @@ func (srv *Server) teaHandler(s ssh.Session) (tui.Model, []tui.ProgramOption) {
 		width, height = pty.Window.Width, pty.Window.Height
 	}
 	return tui.NewGame(tui.Session{
-		Identity: state.id,
-		Handle:   state.handle,
-		Theme:    state.theme,
-		Width:    width,
-		Height:   height,
-		ResumeID: state.resumeID,
-		Record:   state.record,
+		Identity:   state.id,
+		Handle:     state.handle,
+		Appearance: state.appearance,
+		Preference: state.pref,
+		Width:      width,
+		Height:     height,
+		ResumeID:   state.resumeID,
+		Record:     state.record,
 	}, srv.deps), nil
-}
-
-// resolveTheme picks the theme for a session: the player's stored choice if it
-// still names one this build has, otherwise CHESS_THEME.
-//
-// The fallback covers both an account that never chose and one whose choice
-// was retired in a release, which is why the stored value is a plain name and
-// not a foreign key — a theme going away must not orphan a row or break a
-// login (docs/phase2/04-store-durability-and-resume.md).
-func (srv *Server) resolveTheme(ctx context.Context, fingerprint string) theme.Theme {
-	if srv.deps.Store == nil || fingerprint == "" {
-		return srv.theme
-	}
-	name, err := srv.deps.Store.Theme(ctx, fingerprint)
-	if err != nil || name == "" {
-		return srv.theme
-	}
-	if t, ok := theme.ByName(name); ok {
-		return t
-	}
-	srv.logger.Debug("stored theme is no longer a theme; falling back",
-		"stored", name, "fallback", srv.theme.Name)
-	return srv.theme
 }
 
 // ListenAndServe starts serving and blocks.

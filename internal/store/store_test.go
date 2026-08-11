@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"sync"
@@ -67,8 +68,8 @@ func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
 	if v != len(migrations) {
 		t.Errorf("schema version = %d, want %d", v, len(migrations))
 	}
-	if v != 1 {
-		t.Errorf("schema version = %d, want 1 for phase 2", v)
+	if v != 2 {
+		t.Errorf("schema version = %d, want 2 for redesign/02", v)
 	}
 
 	st = reopen(t, st, path)
@@ -81,6 +82,110 @@ func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
 	}
 	if err := st.IntegrityCheck(ctx); err != nil {
 		t.Errorf("integrity check: %v", err)
+	}
+}
+
+// TestV2MigrationPreservesV1DataAndAddsNullableColumns builds a v1 database
+// by hand — the schema before redesign/02 — seeds an account, an active
+// match and a finished match, then opens it with the current store (which
+// applies migration v2) and checks nothing existing moved and the new
+// columns read empty until a preference is written.
+func TestV2MigrationPreservesV1DataAndAddsNullableColumns(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "chess.db")
+
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	if err != nil {
+		t.Fatalf("open raw db: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, migrations[0]); err != nil {
+		t.Fatalf("apply v1 schema: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "PRAGMA user_version = 1"); err != nil {
+		t.Fatalf("set user_version: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO accounts (fingerprint, public_key, handle, theme, first_seen, last_seen)
+		VALUES ('fp-v1', 'ssh-ed25519 AAAA', 'IRON BISHOP #7fq3', 'parchment', 1000, 1000)`); err != nil {
+		t.Fatalf("seed account: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO matches (id, white_fp, black_fp, time_control, moves, white_ms, black_ms,
+			turn_started_at, last_seen_at, started_at, ended_at, result, termination)
+		VALUES ('active-1', 'fp-v1', '', 'blitz-3-2', 'e2e4 e7e5', 178000, 179000,
+			1700000000000, 1700000005000, 1700000000, NULL, NULL, NULL)`); err != nil {
+		t.Fatalf("seed active match: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO matches (id, white_fp, black_fp, time_control, moves, white_ms, black_ms,
+			turn_started_at, last_seen_at, started_at, ended_at, result, termination)
+		VALUES ('finished-1', 'fp-v1', '', 'blitz-3-2', 'e2e4 e7e5 g1f3', 178000, 179000,
+			1700000000000, 1700000005000, 1700000000, 1700000900, '1-0', 'checkmate')`); err != nil {
+		t.Fatalf("seed finished match: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close raw db: %v", err)
+	}
+
+	st, err := Open(ctx, path)
+	if err != nil {
+		t.Fatalf("open with the current store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	v, err := st.SchemaVersion(ctx)
+	if err != nil {
+		t.Fatalf("schema version: %v", err)
+	}
+	if v != 2 {
+		t.Errorf("schema version = %d, want 2 after migrating a v1 database", v)
+	}
+
+	handle, err := st.Handle(ctx, "fp-v1")
+	if err != nil || handle != "IRON BISHOP #7fq3" {
+		t.Errorf("handle after migration = %q, %v", handle, err)
+	}
+	chromeTheme, err := st.Theme(ctx, "fp-v1")
+	if err != nil || chromeTheme != "parchment" {
+		t.Errorf("theme after migration = %q, %v, want parchment unchanged", chromeTheme, err)
+	}
+
+	active, err := st.LoadMatch(ctx, "active-1")
+	if err != nil {
+		t.Fatalf("load active match: %v", err)
+	}
+	if active.Moves != "e2e4 e7e5" || active.Ended() {
+		t.Errorf("active match changed by migration: %+v", active)
+	}
+	finished, err := st.LoadMatch(ctx, "finished-1")
+	if err != nil {
+		t.Fatalf("load finished match: %v", err)
+	}
+	if !finished.Ended() || finished.Result != "1-0" || finished.Termination != "checkmate" {
+		t.Errorf("finished match changed by migration: %+v", finished)
+	}
+
+	pref, err := st.Appearance(ctx, "fp-v1")
+	if err != nil {
+		t.Fatalf("appearance after migration: %v", err)
+	}
+	if pref.Board != "" || pref.Size != "" {
+		t.Errorf("Appearance = %+v, want the new columns to read empty until a preference is set", pref)
+	}
+	if pref.Chrome != "parchment" {
+		t.Errorf("Appearance.Chrome = %q, want the migrated theme column parchment", pref.Chrome)
+	}
+
+	if err := st.SetAppearance(ctx, "fp-v1", AppearancePreference{Chrome: "parchment", Board: "ivory", Size: "large"}); err != nil {
+		t.Fatalf("set appearance: %v", err)
+	}
+	st = reopen(t, st, path)
+	pref, err = st.Appearance(ctx, "fp-v1")
+	if err != nil {
+		t.Fatalf("appearance after reopen: %v", err)
+	}
+	if pref != (AppearancePreference{Chrome: "parchment", Board: "ivory", Size: "large"}) {
+		t.Errorf("Appearance after reopen = %+v, want the written preference", pref)
 	}
 }
 
@@ -364,6 +469,53 @@ func TestAccountsAndThemes(t *testing.T) {
 	}
 	if got, _ = st.Handle(ctx, "fp"); got != "IRON BISHOP #7fq3" {
 		t.Errorf("handle changed to %q; handles are permanent", got)
+	}
+}
+
+func TestAppearance(t *testing.T) {
+	ctx := context.Background()
+	st, path := openTemp(t)
+	seedAccount(t, st, "fp")
+
+	// A fresh account reads every field empty.
+	pref, err := st.Appearance(ctx, "fp")
+	if err != nil {
+		t.Fatalf("appearance on a fresh account: %v", err)
+	}
+	if pref != (AppearancePreference{}) {
+		t.Errorf("Appearance on a fresh account = %+v, want all empty", pref)
+	}
+
+	want := AppearancePreference{Chrome: "parchment", Board: "ivory", Size: "large"}
+	if err := st.SetAppearance(ctx, "fp", want); err != nil {
+		t.Fatalf("set appearance: %v", err)
+	}
+	st = reopen(t, st, path)
+	got, err := st.Appearance(ctx, "fp")
+	if err != nil || got != want {
+		t.Errorf("Appearance after reopen = %+v, %v, want %+v", got, err, want)
+	}
+
+	// Unknown literals remain writable — retirement-safe, same as SetTheme.
+	retired := AppearancePreference{Chrome: "retired-chrome", Board: "retired-board", Size: "retired-size"}
+	if err := st.SetAppearance(ctx, "fp", retired); err != nil {
+		t.Errorf("SetAppearance with unknown literals must still write: %v", err)
+	}
+	if got, _ = st.Appearance(ctx, "fp"); got != retired {
+		t.Errorf("Appearance = %+v, want the literal retired values %+v", got, retired)
+	}
+
+	if err := st.SetAppearance(ctx, "ghost", want); !errors.Is(err, ErrNotFound) {
+		t.Errorf("SetAppearance for an unknown account = %v, want ErrNotFound", err)
+	}
+	if _, err := st.Appearance(ctx, "ghost"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("Appearance for an unknown account = %v, want ErrNotFound", err)
+	}
+	if err := st.SetAppearance(ctx, "", want); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("SetAppearance with an empty fingerprint = %v, want ErrInvalidKey", err)
+	}
+	if _, err := st.Appearance(ctx, ""); !errors.Is(err, ErrInvalidKey) {
+		t.Errorf("Appearance with an empty fingerprint = %v, want ErrInvalidKey", err)
 	}
 }
 

@@ -44,17 +44,17 @@ func FormatClock(ms int64, untimed, asciiOnly bool) string {
 }
 
 // clockStyle emphasises the running clock and warns on a low one.
-func clockStyle(t theme.Theme, ms int64, untimed, active bool) string {
-	text := FormatClock(ms, untimed, t.ASCIIOnly)
+func clockStyle(a theme.Appearance, ms int64, untimed, active bool) string {
+	text := FormatClock(ms, untimed, a.ASCIIOnly())
 	switch {
 	case !untimed && ms <= 0:
-		return t.DangerStyle().Render(text)
+		return a.Chrome.DangerStyle().Render(text)
 	case !untimed && ms < 10000:
-		return t.DangerStyle().Render(text)
+		return a.Chrome.DangerStyle().Render(text)
 	case active:
-		return t.InkStyle().Bold(true).Render(text)
+		return a.Chrome.InkStyle().Bold(true).Render(text)
 	default:
-		return t.DimStyle().Render(text)
+		return a.Chrome.DimStyle().Render(text)
 	}
 }
 
@@ -63,16 +63,16 @@ func FormatRecord(r RecordLine) string {
 	return fmt.Sprintf("%dW · %dL · %dD", r.Wins, r.Losses, r.Draws)
 }
 
-func formatRecord(t theme.Theme, r RecordLine) string {
-	if t.ASCIIOnly {
+func formatRecord(a theme.Appearance, r RecordLine) string {
+	if a.ASCIIOnly() {
 		return fmt.Sprintf("%dW / %dL / %dD", r.Wins, r.Losses, r.Draws)
 	}
 	return FormatRecord(r)
 }
 
 // sep is the theme-appropriate inline separator between fields on one row.
-func sep(t theme.Theme) string {
-	if t.ASCIIOnly {
+func sep(a theme.Appearance) string {
+	if a.ASCIIOnly() {
 		return " | "
 	}
 	return " · "
@@ -80,7 +80,7 @@ func sep(t theme.Theme) string {
 
 // capturedTray renders one side's captured men as a run of glyphs, heaviest
 // first so the tray reads as material rather than as history.
-func capturedTray(t theme.Theme, pieces []Piece) string {
+func capturedTray(a theme.Appearance, pieces []Piece) string {
 	if len(pieces) == 0 {
 		return ""
 	}
@@ -92,7 +92,7 @@ func capturedTray(t theme.Theme, pieces []Piece) string {
 				continue
 			}
 			white := p.Color() == White
-			b.WriteString(t.FgBg(t.PieceColor(white), t.Panel).Render(t.Piece(int(p.Type()), white)))
+			b.WriteString(a.BoardFgBg(a.PieceColor(white), a.Chrome.Panel).Render(a.Piece(int(p.Type()), white)))
 		}
 	}
 	return b.String()
@@ -101,9 +101,9 @@ func capturedTray(t theme.Theme, pieces []Piece) string {
 // presence marks whether a player's session is attached. It matters more here
 // than in a single-player game: from phase3/02 an empty seat is a real state
 // a spectator and an opponent both need to see.
-func presence(t theme.Theme, connected bool) string {
+func presence(a theme.Appearance, connected bool) string {
 	if connected {
-		return t.GoodStyle().Render(t.Glyph("on"))
+		return a.Chrome.GoodStyle().Render(a.Chrome.Glyph("on"))
 	}
-	return t.DimStyle().Render(t.Glyph("off"))
+	return a.Chrome.DimStyle().Render(a.Chrome.Glyph("off"))
 }

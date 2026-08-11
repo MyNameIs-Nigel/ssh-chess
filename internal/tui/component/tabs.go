@@ -27,7 +27,7 @@ type TabRect struct {
 //
 // It returns exactly 2 rows of width columns, padding or continuing the
 // rule to fill anything past the last tab.
-func RenderTabs(t theme.Theme, tabs []Tab, width int) (string, []TabRect) {
+func RenderTabs(t theme.ChromeTheme, tabs []Tab, width int) (string, []TabRect) {
 	if width <= 0 || len(tabs) == 0 {
 		return "", nil
 	}
@@ -78,7 +78,7 @@ func tabCellWidth(label, badge string) int {
 // dropping badges if the strip does not fit, then — only if it still does
 // not — shrinking labels evenly. A badge disappears before its own tab's
 // label is ever truncated, matching the priority order redesign/01 requires.
-func fitTabCells(t theme.Theme, tabs []Tab, width int) []tabCell {
+func fitTabCells(t theme.ChromeTheme, tabs []Tab, width int) []tabCell {
 	cells := make([]tabCell, len(tabs))
 	total := 0
 	for i, tb := range tabs {
@@ -111,7 +111,7 @@ func fitTabCells(t theme.Theme, tabs []Tab, width int) []tabCell {
 	return cells
 }
 
-func renderTabCell(t theme.Theme, tab Tab, label, badge string, w int) (row1, row2 string) {
+func renderTabCell(t theme.ChromeTheme, tab Tab, label, badge string, w int) (row1, row2 string) {
 	labelStyle := t.InkStyle()
 	switch {
 	case tab.Locked:

@@ -61,7 +61,7 @@ func TestListIsComplete(t *testing.T) {
 			t.Errorf("-list omits the description of screen %q", s)
 		}
 	}
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		if !strings.Contains(out, th.Name) {
 			t.Errorf("-list omits theme %q", th.Name)
 		}
@@ -98,7 +98,7 @@ func TestAllRendersEveryCombination(t *testing.T) {
 					t.Fatalf("got %d labelled renders, want 30", got)
 				}
 				for _, s := range view.Screens() {
-					for _, th := range theme.All() {
+					for _, th := range theme.ChromeAll() {
 						want := "──── " + string(s) + " · " + th.Name + " "
 						if !strings.Contains(out, want) {
 							t.Errorf("missing render %q", want)
@@ -177,13 +177,14 @@ func TestCheckFixtureHighlightsTheKing(t *testing.T) {
 	plain.CheckAt = -1
 	plain.Cursor = -1
 
-	for _, th := range theme.All() {
-		t.Run(th.Name, func(t *testing.T) {
-			withCheck, err := view.Render(view.ScreenBoard, board, th, 100, 30)
+	for _, name := range theme.ChromeNames() {
+		a, _ := appearanceByName(name)
+		t.Run(name, func(t *testing.T) {
+			withCheck, err := view.Render(view.ScreenBoard, board, a, 100, 30)
 			if err != nil {
 				t.Fatal(err)
 			}
-			without, err := view.Render(view.ScreenBoard, plain, th, 100, 30)
+			without, err := view.Render(view.ScreenBoard, plain, a, 100, 30)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -204,19 +205,20 @@ func TestCheckFixtureHighlightsTheKing(t *testing.T) {
 // distinct, which is the opposite of the point of having five themes.
 func TestMateFixtureShowsTheResult(t *testing.T) {
 	fix, _ := fixtureByName("mate")
-	for _, th := range theme.All() {
-		t.Run(th.Name, func(t *testing.T) {
-			out, err := view.Render(view.ScreenResult, viewFor(view.ScreenResult, fix), th, 100, 30)
+	for _, name := range theme.ChromeNames() {
+		a, _ := appearanceByName(name)
+		t.Run(name, func(t *testing.T) {
+			out, err := view.Render(view.ScreenResult, viewFor(view.ScreenResult, fix), a, 100, 30)
 			if err != nil {
 				t.Fatal(err)
 			}
 			stripped := ansi.Strip(out)
 
-			banner := th.Fold(th.Headline(fix.headline))
+			banner := a.Fold(a.Chrome.Headline(fix.headline))
 			if !strings.Contains(stripped, banner) {
 				t.Errorf("the mate result screen has no result banner (%q)", banner)
 			}
-			detail := th.Fold(fix.detail)
+			detail := a.Fold(fix.detail)
 			if !strings.Contains(stripped, detail) {
 				t.Errorf("the mate result screen has no detail line (%q)", detail)
 			}
@@ -291,7 +293,7 @@ func TestFixturesExerciseTheLayout(t *testing.T) {
 //	go test ./cmd/chess-gallery -update
 func TestGolden(t *testing.T) {
 	for _, s := range view.Screens() {
-		for _, th := range theme.All() {
+		for _, th := range theme.ChromeAll() {
 			t.Run(string(s)+"/"+th.Name, func(t *testing.T) {
 				got := mustRun(t, "-screen", string(s), "-theme", th.Name,
 					"-width", "100", "-height", "30", "-no-color")

@@ -16,7 +16,7 @@ import (
 // badge that cannot show its own brackets is not worth any partial render —
 // callers are expected to drop the badge entirely rather than show a
 // fragment.
-func RenderBadge(t theme.Theme, text string, variant Variant, maxWidth int) string {
+func RenderBadge(t theme.ChromeTheme, text string, variant Variant, maxWidth int) string {
 	if text == "" || maxWidth < 3 {
 		return ""
 	}

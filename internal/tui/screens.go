@@ -200,7 +200,7 @@ func (g *Game) profileRows() []view.StatLine {
 		{Label: "WINS", Value: fmt.Sprintf("%d", g.record.Wins)},
 		{Label: "LOSSES", Value: fmt.Sprintf("%d", g.record.Losses)},
 		{Label: "DRAWS", Value: fmt.Sprintf("%d", g.record.Draws)},
-		{Label: "THEME", Value: "◂ " + g.theme.Name + " ▸"},
+		{Label: "THEME", Value: "◂ " + g.appearance.Chrome.Name + " ▸"},
 	}
 }
 

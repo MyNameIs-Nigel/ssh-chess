@@ -61,6 +61,19 @@ var migrations = []string{
 	CREATE INDEX idx_matches_white_done   ON matches(white_fp, ended_at DESC);
 	CREATE INDEX idx_matches_black_done   ON matches(black_fp, ended_at DESC);
 	CREATE INDEX idx_matches_live         ON matches(started_at) WHERE ended_at IS NULL;`,
+
+	// v2 (redesign/02): independent board theme and board size preferences.
+	//
+	// accounts.theme stays exactly as it is and becomes the stored *chrome*
+	// theme — renaming or copying it would be a needless risk to an existing
+	// column for no behavioural gain. Both new columns are nullable and
+	// deliberately not backfilled: NULL is meaningful (see internal/server's
+	// resolution policy) rather than merely "unset", and a migration is the
+	// wrong place to encode that policy — resolution already knows the
+	// registries and can derive the right fallback at read time, including
+	// preserving a retired literal without rewriting history.
+	`ALTER TABLE accounts ADD COLUMN board_theme TEXT;
+	ALTER TABLE accounts ADD COLUMN board_size  TEXT;`,
 }
 
 func (st *Store) migrate(ctx context.Context) error {

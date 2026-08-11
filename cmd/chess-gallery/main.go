@@ -59,7 +59,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	fs.BoolVar(&o.list, "list", false, "list screens, themes and fixtures, then exit")
 	fs.StringVar(&o.screen, "screen", string(view.ScreenBoard), "which screen to render")
-	fs.StringVar(&o.theme, "theme", theme.Default().Name, "which theme to render it in")
+	fs.StringVar(&o.theme, "theme", theme.DefaultChrome().Name, "which theme to render it in")
 	fs.BoolVar(&o.all, "all", false, "render every screen in every theme")
 	fs.IntVar(&o.width, "width", 100, "terminal width")
 	fs.IntVar(&o.height, "height", 30, "terminal height")
@@ -91,13 +91,13 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	th, ok := theme.ByName(o.theme)
+	a, ok := appearanceByName(o.theme)
 	if !ok {
 		return fmt.Errorf("unknown theme %q — valid themes are %s",
-			o.theme, strings.Join(theme.Names(), ", "))
+			o.theme, strings.Join(theme.ChromeNames(), ", "))
 	}
 
-	out, err := view.Render(screen, viewFor(screen, fix), th, o.width, o.height)
+	out, err := view.Render(screen, viewFor(screen, fix), a, o.width, o.height)
 	if err != nil {
 		return err
 	}
@@ -105,18 +105,35 @@ func run(args []string, stdout, stderr io.Writer) error {
 	return err
 }
 
+// appearanceByName composes the chrome and board theme of the same name into
+// one Appearance. The gallery keeps its single -theme flag in this
+// transitional task — independent chrome/board selection in the gallery
+// arrives with redesign/03's expanded matrices.
+func appearanceByName(name string) (theme.Appearance, bool) {
+	c, ok := theme.ChromeByName(name)
+	if !ok {
+		return theme.Appearance{}, false
+	}
+	b, ok := theme.BoardByName(name)
+	if !ok {
+		return theme.Appearance{}, false
+	}
+	return theme.Appearance{Chrome: c, Board: b, Size: theme.SizeAuto}, true
+}
+
 // renderAll writes every screen in every theme, separated by labelled rules so
 // the output is scannable in a pager.
 func renderAll(w io.Writer, fix fixtureSet, o options) error {
 	for _, s := range view.Screens() {
-		for _, th := range theme.All() {
-			out, err := view.Render(s, viewFor(s, fix), th, o.width, o.height)
+		for _, name := range theme.ChromeNames() {
+			a, _ := appearanceByName(name)
+			out, err := view.Render(s, viewFor(s, fix), a, o.width, o.height)
 			if err != nil {
 				return err
 			}
-			label := fmt.Sprintf("──── %s · %s ", s, th.Name)
+			label := fmt.Sprintf("──── %s · %s ", s, name)
 			if o.noColor {
-				label = fmt.Sprintf("---- %s . %s ", s, th.Name)
+				label = fmt.Sprintf("---- %s . %s ", s, name)
 			}
 			if pad := o.width - lipgloss.Width(label); pad > 0 {
 				label += strings.Repeat(string([]rune(label)[0]), pad)
@@ -162,7 +179,7 @@ func writeList(w io.Writer) {
 		fmt.Fprintf(w, "  %-10s %s\n", s, s.Description())
 	}
 	fmt.Fprintln(w, "\nthemes:")
-	for _, t := range theme.All() {
+	for _, t := range theme.ChromeAll() {
 		fmt.Fprintf(w, "  %-10s %s\n", t.Name, t.Description)
 	}
 	fmt.Fprintln(w, "\nfixtures:")

@@ -25,7 +25,7 @@ const (
 
 // overlayText renders the panel for the current overlay, or "" for none.
 func (g *Game) overlayText() string {
-	t := g.theme
+	t := g.appearance.Chrome
 	switch g.overlay {
 	case ovHelp:
 		return theme.Panel(t, "HELP", 62, 12, g.helpBody(), t.Accent)
@@ -56,7 +56,7 @@ func (g *Game) overlayText() string {
 }
 
 func (g *Game) helpBody() string {
-	t := g.theme
+	t := g.appearance.Chrome
 	rows := []string{
 		"ARROWS / HJKL   move the cursor",
 		"ENTER / SPACE   pick up, then put down",
