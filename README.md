@@ -34,16 +34,23 @@ reason not to play the sharp line.
 
 **Alpha.** Bot play works end to end: six strengths, five time controls, server-authoritative
 clocks, and a game you can walk away from and come back to. Human-vs-human is built for but not
-switched on — the lobby shows `MULTIPLAYER` locked until Phase 3.
+switched on — the current lobby shows `MULTIPLAYER` locked.
+
+**Phase 2.5 is next:** a documentation-first
+[Tabbed Clubhouse redesign](docs/redesign/README.md) replaces the title/lobby row menu with boxed
+controls, `PLAY | GAMES | PROFILE | HELP`, independent chrome/board appearance and scalable boards.
+Its implementation PRs merge into the dedicated `redesign` branch. Phase 3 starts only after that
+sequence lands.
 
 See [`docs/README.md`](docs/README.md) — the `docs/` folder is the complete specification, split
-into three phases:
+into delivery phases:
 
 | Phase | What it delivers | |
 | --- | --- | --- |
 | **1 — Proof of Concept** | Repo skeleton, theme system, the standalone screen gallery, SSH server | done |
 | **2 — Single Player (Alpha)** | Rules engine, match actor, clocks, bot opponents, persistence | done |
-| **3 — Multiplayer (Beta)** | Matchmaking queue, friend challenges, spectating, archive + PGN | next |
+| **2.5 — TUI Redesign** | Tabbed dashboard, boxed controls, composed appearance, scalable board | next |
+| **3 — Multiplayer (Beta)** | Matchmaking queue, friend challenges, spectating, archive + PGN | downstream |
 
 Phase 3 adds no new actor concepts, and that is a design constraint rather than an observation.
 Seats take drivers, so a bot is an ordinary subscriber and swapping one for a second human is not
@@ -61,7 +68,9 @@ go test ./...                               # all tests
 go test ./internal/sim -run 'TestPerft'     # single test
 ```
 
-Preview the look without running the game — every screen, in every theme, from fixture data:
+Preview the current Phase 2 look without running the game — every screen, in every theme, from
+fixture data. The planned scenario-based redesign CLI is specified in
+[`docs/redesign/03-gallery-and-responsive-prototypes.md`](docs/redesign/03-gallery-and-responsive-prototypes.md).
 
 ```bash
 go run ./cmd/chess-gallery -list
@@ -93,6 +102,10 @@ docker compose up --build          # host 22 -> container 2222
 dash, not a slash: `phase2-01-rules-engine-and-perft`. Long-lived integration branches named
 `phase1`/`phase2` occupy those ref paths, so git cannot also create `phase2/01-…` beneath them.
 This is the one place ssh-chess's branch convention differs from its fleet siblings.
+
+Redesign follows the same constraint: use `redesign-<nn>-<slug>` and open every task PR into the
+long-lived `redesign` branch, never directly into `main`. See
+[`docs/redesign/README.md`](docs/redesign/README.md) for the exact task branches and dependencies.
 
 The image ships **Stockfish**, which is GPL-3.0. GAMBIT talks to it over UCI as a separate
 process and is not itself GPL-derived, but the published image distributes it — see

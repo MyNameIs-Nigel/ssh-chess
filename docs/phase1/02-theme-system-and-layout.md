@@ -3,6 +3,12 @@
 **Phase:** 1 · **Depends on:** nothing · **Blocks:** phase1/03, phase1/04, phase2/05 ·
 **Parallel-safe with:** phase1/01
 
+> **Phase 2.5 precedence:** This is the completed historical foundation. The pure view seam,
+> width-safe truncation, 80×24 guard, hitbox overlap and ASCII fallback remain authoritative.
+> [`../redesign/00-ux-vision-and-information-architecture.md`](../redesign/00-ux-vision-and-information-architecture.md)
+> and redesign/01–02 supersede its fixed layout, one-line controls and monolithic theme for future
+> work.
+
 ## Goal
 
 Build the two things everything visual stands on: a **theme** (a bag of colour and glyph tokens,

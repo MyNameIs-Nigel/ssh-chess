@@ -3,6 +3,11 @@
 **Phase:** 1 · **Depends on:** phase1/02 · **Blocks:** nothing (it is a decision tool) ·
 **Parallel-safe with:** phase1/04, phase1/05
 
+> **Phase 2.5 precedence:** Preserve the standalone, fixture-only gallery, dependency guard and
+> split no-colour/coloured golden ownership. Redesign/03 supersedes the six-screen × five-theme
+> matrix and old screen names with responsive scenarios, composed appearance, setup and dialogs;
+> see [`../redesign/README.md`](../redesign/README.md).
+
 ## Goal
 
 Ship `cmd/chess-gallery`: a standalone binary that renders **six screens in five themes** from
