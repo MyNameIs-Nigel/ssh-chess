@@ -17,7 +17,7 @@ import (
 // Content is wrapped and truncated with x/ansi before theme.Panel places it,
 // never with lipgloss's Style.Width, which would wrap unpredictably and
 // change the row's height instead of just its content.
-func RenderControl(t theme.Theme, c Control, w, h int) string {
+func RenderControl(t theme.ChromeTheme, c Control, w, h int) string {
 	body := strings.Join(controlBody(t, c, w-2, h-2), "\n")
 	title := controlTitle(t, c)
 	accent := controlAccent(t, c)
@@ -33,7 +33,7 @@ func RenderControl(t theme.Theme, c Control, w, h int) string {
 // including the two the spec calls out by name, Focused+Chosen and
 // Focused+Locked — produces a distinct string even after colour is
 // stripped.
-func controlTitle(t theme.Theme, c Control) string {
+func controlTitle(t theme.ChromeTheme, c Control) string {
 	marker := ""
 	if c.Disabled {
 		marker += t.Glyph("cross")
@@ -54,7 +54,7 @@ func controlTitle(t theme.Theme, c Control) string {
 	return title
 }
 
-func controlAccent(t theme.Theme, c Control) theme.Color {
+func controlAccent(t theme.ChromeTheme, c Control) theme.Color {
 	switch {
 	case c.Disabled:
 		return t.Dim
@@ -75,7 +75,7 @@ func controlAccent(t theme.Theme, c Control) theme.Color {
 // two description lines (one if a meta row must also fit), then the meta
 // row last, per redesign/01's "Meta/status sits on the final interior row
 // when present."
-func controlBody(t theme.Theme, c Control, iw, rows int) []string {
+func controlBody(t theme.ChromeTheme, c Control, iw, rows int) []string {
 	if rows <= 0 {
 		return nil
 	}

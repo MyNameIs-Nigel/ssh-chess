@@ -19,7 +19,7 @@ import (
 // description copy is trusted English prose, not user input, but a renderer
 // that assumes well-formed input is a renderer that can be crashed by a
 // content typo.
-func wrapLines(t theme.Theme, s string, width, maxLines int) []string {
+func wrapLines(t theme.ChromeTheme, s string, width, maxLines int) []string {
 	if width <= 0 || maxLines <= 0 {
 		return nil
 	}

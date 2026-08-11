@@ -70,9 +70,14 @@ type Deps struct {
 type Session struct {
 	Identity identity.SessionIdentity
 	Handle   string
-	Theme    theme.Theme
-	Width    int
-	Height   int
+	// Appearance is the composed, already-resolved chrome/board/size a
+	// session renders with. Preference is the literal preference it was
+	// resolved from — the model needs it to write back an atomic
+	// SetAppearance when only one field of it changes in memory.
+	Appearance theme.Appearance
+	Preference store.AppearancePreference
+	Width      int
+	Height     int
 	// ResumeID is an unfinished match this player is in, or "".
 	ResumeID string
 	Record   store.Record
@@ -84,8 +89,9 @@ type Game struct {
 	deps Deps
 	sess Session
 
-	handle string
-	theme  theme.Theme
+	handle     string
+	appearance theme.Appearance
+	pref       store.AppearancePreference
 
 	width, height int
 	screen        screen
@@ -121,7 +127,7 @@ type Game struct {
 	resultSel int
 
 	// Profile.
-	themeIndex int
+	chromeIndex int
 
 	reg       *hitbox.Registry
 	lastInput time.Time
@@ -140,23 +146,24 @@ func NewGame(sess Session, deps Deps) *Game {
 		deps.CoinFlip = func() bool { return time.Now().UnixNano()%2 == 0 }
 	}
 	g := &Game{
-		deps:     deps,
-		sess:     sess,
-		handle:   sess.Handle,
-		theme:    sess.Theme,
-		width:    sess.Width,
-		height:   sess.Height,
-		screen:   scrTitle,
-		level:    3,
-		tcIndex:  0,
-		colour:   colourWhite,
-		record:   sess.Record,
-		input:    input.New(28), // e4, the middle of the board
-		reg:      hitbox.New(),
-		matchID:  "",
-		setupSel: fieldLevel,
+		deps:       deps,
+		sess:       sess,
+		handle:     sess.Handle,
+		appearance: sess.Appearance,
+		pref:       sess.Preference,
+		width:      sess.Width,
+		height:     sess.Height,
+		screen:     scrTitle,
+		level:      3,
+		tcIndex:    0,
+		colour:     colourWhite,
+		record:     sess.Record,
+		input:      input.New(28), // e4, the middle of the board
+		reg:        hitbox.New(),
+		matchID:    "",
+		setupSel:   fieldLevel,
 	}
-	g.themeIndex = themeIndexOf(sess.Theme)
+	g.chromeIndex = chromeIndexOf(sess.Appearance.Chrome)
 	g.lastInput = deps.Now()
 	return g
 }
@@ -473,9 +480,9 @@ func (g *Game) handleSimpleScreenKey(key string) (tea.Model, tea.Cmd) {
 	if g.screen == scrProfile {
 		switch key {
 		case "left", "h":
-			return g, g.cycleTheme(-1)
+			return g, g.cycleChrome(-1)
 		case "right", "l", "enter", " ":
-			return g, g.cycleTheme(1)
+			return g, g.cycleChrome(1)
 		}
 	}
 	switch key {
@@ -490,21 +497,31 @@ func (g *Game) handleSimpleScreenKey(key string) (tea.Model, tea.Cmd) {
 	return g, nil
 }
 
-// cycleTheme changes the theme now and remembers it for next time.
+// cycleChrome changes the chrome theme now and remembers it for next time.
 //
 // Both halves come from the same keypress, and they are deliberately not
 // coupled: the re-render is immediate because every screen from here on reads
-// g.theme, and the store write is fire-and-forget because blocking a keystroke
-// on a database round trip for a cosmetic preference is worse than losing the
-// preference.
-func (g *Game) cycleTheme(d int) tea.Cmd {
-	all := theme.All()
+// g.appearance, and the store write is fire-and-forget because blocking a
+// keystroke on a database round trip for a cosmetic preference is worse than
+// losing the preference.
+//
+// This is the existing Phase 2 single-control theme picker on the Profile
+// screen; it changes only the chrome half of the appearance, which is why
+// board and size stay exactly as they were resolved — redesign/02 keeps
+// Chrome, Board and Size independently choosable in the store, but the
+// full Chrome/Board/Size Profile UI arrives in redesign/04. Writing through
+// SetAppearance (not the deprecated SetTheme) is what keeps this a
+// production caller of the new atomic API rather than the old one.
+func (g *Game) cycleChrome(d int) tea.Cmd {
+	all := theme.ChromeAll()
 	if len(all) == 0 {
 		return nil
 	}
-	g.themeIndex = wrap(g.themeIndex+d, len(all))
-	g.theme = all[g.themeIndex]
-	name := g.theme.Name
+	g.chromeIndex = wrap(g.chromeIndex+d, len(all))
+	g.appearance.Chrome = all[g.chromeIndex]
+	g.pref.Chrome = g.appearance.Chrome.Name
+
+	pref := g.pref
 	fp := g.sess.Identity.Fingerprint
 	st := g.deps.Store
 	log := g.deps.Log
@@ -514,15 +531,15 @@ func (g *Game) cycleTheme(d int) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 		defer cancel()
-		if err := st.SetTheme(ctx, fp, name); err != nil {
-			log.Error("could not save theme preference", "theme", name, "error", err)
+		if err := st.SetAppearance(ctx, fp, pref); err != nil {
+			log.Error("could not save appearance preference", "chrome", pref.Chrome, "error", err)
 		}
 		return nil
 	}
 }
 
-func themeIndexOf(t theme.Theme) int {
-	for i, candidate := range theme.All() {
+func chromeIndexOf(t theme.ChromeTheme) int {
+	for i, candidate := range theme.ChromeAll() {
 		if candidate.Name == t.Name {
 			return i
 		}
@@ -687,25 +704,25 @@ func (g *Game) View() tea.View {
 	var body string
 	switch g.screen {
 	case scrTitle:
-		body = view.RenderTitle(g.titleView(), g.theme, w, h, g.reg)
+		body = view.RenderTitle(g.titleView(), g.appearance, w, h, g.reg)
 	case scrLobby:
-		body = view.RenderLobby(g.lobbyView(), g.theme, w, h, g.reg)
+		body = view.RenderLobby(g.lobbyView(), g.appearance, w, h, g.reg)
 	case scrSetup:
-		body = view.RenderLobby(g.setupView(), g.theme, w, h, g.reg)
+		body = view.RenderLobby(g.setupView(), g.appearance, w, h, g.reg)
 	case scrBoard:
-		body = view.RenderBoard(g.boardView(), g.theme, w, h, g.reg)
+		body = view.RenderBoard(g.boardView(), g.appearance, w, h, g.reg)
 	case scrResult:
-		body = view.RenderResult(g.resultView(), g.theme, w, h, g.reg)
+		body = view.RenderResult(g.resultView(), g.appearance, w, h, g.reg)
 	case scrArchive:
-		body = view.RenderArchive(g.archiveView(), g.theme, w, h, g.reg)
+		body = view.RenderArchive(g.archiveView(), g.appearance, w, h, g.reg)
 	case scrProfile:
-		body = view.RenderProfile(g.profileView(), g.theme, w, h, g.reg)
+		body = view.RenderProfile(g.profileView(), g.appearance, w, h, g.reg)
 	}
 
 	v := tea.NewView(g.compositeView(body))
 	v.AltScreen = true
 	v.WindowTitle = "GAMBIT"
-	v.BackgroundColor = backgroundOf(g.theme)
+	v.BackgroundColor = backgroundOf(g.appearance)
 	return v
 }
 
@@ -817,12 +834,13 @@ func (g *Game) profileView() view.ProfileView {
 	}
 }
 
-// backgroundOf gives the terminal the theme's own ground colour, so the frame
-// does not sit on whatever the player's terminal happens to be. ASCII-only
-// themes deliberately get nothing: they are meant to inherit.
-func backgroundOf(t theme.Theme) color.Color {
-	if t.ASCIIOnly || t.Bg == "" {
+// backgroundOf gives the terminal the chrome's own ground colour, so the
+// frame does not sit on whatever the player's terminal happens to be.
+// ASCII-only chrome themes deliberately get nothing: they are meant to
+// inherit.
+func backgroundOf(a theme.Appearance) color.Color {
+	if a.ASCIIOnly() || a.Chrome.Bg == "" {
 		return nil
 	}
-	return lipgloss.Color(string(t.Bg))
+	return lipgloss.Color(string(a.Chrome.Bg))
 }

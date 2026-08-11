@@ -13,7 +13,7 @@ import (
 // of the interface uses, per redesign/01's "Dialogs use the same Control for
 // actions rather than a separate button type." Zero actions is valid and
 // renders sensibly, for an error dialog that only dismisses on Escape.
-func RenderDialog(t theme.Theme, d Dialog, w, h int) string {
+func RenderDialog(t theme.ChromeTheme, d Dialog, w, h int) string {
 	iw := max(0, w-2)
 	rows := max(0, h-2)
 
@@ -37,7 +37,7 @@ func RenderDialog(t theme.Theme, d Dialog, w, h int) string {
 	return t.Fold(theme.Panel(t, d.Title, w, h, strings.Join(out, "\n"), accent))
 }
 
-func dialogAccent(t theme.Theme, v Variant) theme.Color {
+func dialogAccent(t theme.ChromeTheme, v Variant) theme.Color {
 	switch v {
 	case Danger:
 		return t.Danger
@@ -51,7 +51,7 @@ func dialogAccent(t theme.Theme, v Variant) theme.Color {
 // renderDialogActions renders every action as an equal-width Control and
 // joins them left to right, so a dialog's buttons are full-control mouse
 // targets exactly like a dashboard card.
-func renderDialogActions(t theme.Theme, actions []Control, width int) []string {
+func renderDialogActions(t theme.ChromeTheme, actions []Control, width int) []string {
 	if len(actions) == 0 || width <= 0 {
 		return nil
 	}

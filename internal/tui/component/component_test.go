@@ -34,7 +34,7 @@ func TestControlSizesAreExact(t *testing.T) {
 		Description: "Six strengths and five time controls to choose from before you start.",
 		Meta:        "READY",
 	}
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		for _, size := range []struct{ w, h int }{{20, 3}, {30, 4}, {40, 5}, {80, 5}} {
 			t.Run(th.Name, func(t *testing.T) {
 				out := RenderControl(th, c, size.w, size.h)
@@ -54,7 +54,7 @@ func TestControlLongCopyNeverOverflows(t *testing.T) {
 		Meta:        strings.Repeat("STATUS ", 20),
 		Shortcut:    "ctrl+shift+alt+z",
 	}
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		out := RenderControl(th, c, 24, 5)
 		assertExact(t, out, 24, 5)
 	}
@@ -63,7 +63,7 @@ func TestControlLongCopyNeverOverflows(t *testing.T) {
 // TestControlZeroValueRendersSafely is the totality requirement: an
 // unpopulated Control must never panic.
 func TestControlZeroValueRendersSafely(t *testing.T) {
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		out := RenderControl(th, Control{}, 20, 4)
 		assertExact(t, out, 20, 4)
 	}
@@ -88,7 +88,7 @@ func TestControlStatesAreDistinctAfterStrip(t *testing.T) {
 		"focused+chosen": withState(base, func(c *Control) { c.Focused, c.Chosen = true, true }),
 		"focused+locked": withState(base, func(c *Control) { c.Focused, c.Locked = true, true }),
 	}
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		t.Run(th.Name, func(t *testing.T) {
 			seen := make(map[string]string)
 			for name, c := range states {
@@ -114,7 +114,7 @@ func withState(c Control, mutate func(*Control)) Control {
 // TestBrutalistControlEmitsNoColour mirrors view.TestBrutalistIsPlainText:
 // the fallback theme must never emit anything beyond bold, dim and reverse.
 func TestBrutalistControlEmitsNoColour(t *testing.T) {
-	th, ok := theme.ByName("brutalist")
+	th, ok := theme.ChromeByName("brutalist")
 	if !ok {
 		t.Fatal("brutalist theme is not registered")
 	}
@@ -144,7 +144,7 @@ func TestBrutalistControlEmitsNoColour(t *testing.T) {
 // check to every other renderer this package owns: the ASCII-only,
 // colour-independent promise is a property of the package, not of one type.
 func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
-	th, ok := theme.ByName("brutalist")
+	th, ok := theme.ChromeByName("brutalist")
 	if !ok {
 		t.Fatal("brutalist theme is not registered")
 	}
@@ -187,7 +187,7 @@ func fourTabs() []Tab {
 // TestTabsFullyNamedAt80Columns is the acceptance floor: all four canonical
 // labels must survive uncut at the narrowest supported terminal.
 func TestTabsFullyNamedAt80Columns(t *testing.T) {
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		out, rects := RenderTabs(th, fourTabs(), 80)
 		stripped := ansi.Strip(out)
 		for _, label := range []string{"PLAY", "GAMES", "PROFILE", "HELP"} {
@@ -204,7 +204,7 @@ func TestTabsFullyNamedAt80Columns(t *testing.T) {
 // TestTabsConnectedStripAtEveryBand checks the active/inactive bottom-border
 // rule at all three responsive widths.
 func TestTabsConnectedStripAtEveryBand(t *testing.T) {
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		for _, w := range []int{80, 100, 120} {
 			out, rects := RenderTabs(th, fourTabs(), w)
 			assertExact(t, out, w, 2)
@@ -238,7 +238,7 @@ func TestTabsConnectedStripAtEveryBand(t *testing.T) {
 // TestTabsActiveFocusedRemainDistinctStates checks Active and Focused do not
 // collapse into the same rendering.
 func TestTabsActiveFocusedRemainDistinctStates(t *testing.T) {
-	th := theme.Default()
+	th := theme.DefaultChrome()
 	active, _ := RenderTabs(th, []Tab{{ID: "a", Label: "PLAY", Active: true}}, 40)
 	focused, _ := RenderTabs(th, []Tab{{ID: "a", Label: "PLAY", Focused: true}}, 40)
 	if ansi.Strip(active) == ansi.Strip(focused) {
@@ -249,7 +249,7 @@ func TestTabsActiveFocusedRemainDistinctStates(t *testing.T) {
 // TestTabsDropBadgeBeforeTruncatingLabel: a badge disappears before the
 // label it belongs to is cut.
 func TestTabsDropBadgeBeforeTruncatingLabel(t *testing.T) {
-	th := theme.Default()
+	th := theme.DefaultChrome()
 	tabs := []Tab{
 		{ID: "a", Label: "PLAY", Badge: "NEW", Active: true},
 		{ID: "b", Label: "GAMES", Badge: "3"},
@@ -275,7 +275,7 @@ func TestTabsLongLabelNeverOverflows(t *testing.T) {
 		{ID: "c", Label: "PROFILE"},
 		{ID: "d", Label: "HELP"},
 	}
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		for _, w := range []int{80, 100, 120} {
 			out, _ := RenderTabs(th, tabs, w)
 			assertExact(t, out, w, 2)
@@ -284,7 +284,7 @@ func TestTabsLongLabelNeverOverflows(t *testing.T) {
 }
 
 func TestBadgeTruncatesAndOmits(t *testing.T) {
-	th := theme.Default()
+	th := theme.DefaultChrome()
 	if got := RenderBadge(th, "", Ordinary, 20); got != "" {
 		t.Fatalf("RenderBadge with no text = %q, want empty", got)
 	}
@@ -312,7 +312,7 @@ func TestKeybarPriorityDrop(t *testing.T) {
 		{Key: "tab", Label: "next region"},
 		{Key: "ctrl+c", Label: "disconnect"},
 	}
-	th := theme.Default()
+	th := theme.DefaultChrome()
 
 	wide := RenderKeybar(th, hints, 100)
 	if !strings.Contains(ansi.Strip(wide), "ENTER") {
@@ -346,7 +346,7 @@ func TestKeybarPriorityDrop(t *testing.T) {
 // TestDialogActionCounts covers zero, one and two actions, including the
 // error-dialog-with-no-actions case the spec calls out by name.
 func TestDialogActionCounts(t *testing.T) {
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		for n, actions := range map[string][]Control{
 			"zero": nil,
 			"one":  {{ID: "ok", Title: "OK"}},
@@ -363,7 +363,7 @@ func TestDialogActionCounts(t *testing.T) {
 }
 
 func TestDialogZeroValueRendersSafely(t *testing.T) {
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		out := RenderDialog(th, Dialog{}, 30, 8)
 		assertExact(t, out, 30, 8)
 	}
@@ -371,7 +371,7 @@ func TestDialogZeroValueRendersSafely(t *testing.T) {
 
 // TestTabsZeroValueRendersSafely checks a zero-value Tab and an empty slice.
 func TestTabsZeroValueRendersSafely(t *testing.T) {
-	for _, th := range theme.All() {
+	for _, th := range theme.ChromeAll() {
 		out, rects := RenderTabs(th, []Tab{{}}, 30)
 		assertExact(t, out, 30, 2)
 		if len(rects) != 1 {

@@ -30,6 +30,8 @@ var allEnv = []string{
 	"CHESS_DATA_DIR",
 	"CHESS_PROXY_KEYS_PATH",
 	"CHESS_THEME",
+	"CHESS_BOARD_THEME",
+	"CHESS_BOARD_SIZE",
 	"CHESS_DEV_MODE",
 	"CHESS_MATCH_STALE_AFTER",
 	"CHESS_STOCKFISH_PATH",
@@ -77,6 +79,8 @@ func TestLoadDefaults(t *testing.T) {
 		{"DataDir", cfg.DataDir, ""},
 		{"ProxyKeysPath", cfg.ProxyKeysPath, ""},
 		{"Theme", cfg.Theme, "ivory"},
+		{"BoardTheme", cfg.BoardTheme, "match"},
+		{"BoardSize", cfg.BoardSize, "auto"},
 		{"DevMode", cfg.DevMode, false},
 		{"MatchStaleAfter", cfg.MatchStaleAfter, 24 * time.Hour},
 		{"StockfishPath", cfg.StockfishPath, "/usr/local/bin/stockfish"},
@@ -154,6 +158,8 @@ func TestLoadRejects(t *testing.T) {
 		{"engine timeout below one second", "CHESS_ENGINE_TIMEOUT", "100ms"},
 		{"max spectators negative", "CHESS_MAX_SPECTATORS", "-1"},
 		{"unknown theme", "CHESS_THEME", "solarized"},
+		{"unknown board theme", "CHESS_BOARD_THEME", "solarized"},
+		{"unknown board size", "CHESS_BOARD_SIZE", "huge"},
 	}
 
 	for _, tc := range cases {
@@ -246,6 +252,24 @@ func TestLoadAccepts(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "a registered board theme",
+			key:  "CHESS_BOARD_THEME", value: "brutalist",
+			check: func(t *testing.T, c Config) {
+				if c.BoardTheme != "brutalist" {
+					t.Fatalf("BoardTheme = %q, want brutalist", c.BoardTheme)
+				}
+			},
+		},
+		{
+			name: "a registered board size",
+			key:  "CHESS_BOARD_SIZE", value: "large",
+			check: func(t *testing.T, c Config) {
+				if c.BoardSize != "large" {
+					t.Fatalf("BoardSize = %q, want large", c.BoardSize)
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -279,13 +303,63 @@ func TestUnknownThemeListsTheValidNames(t *testing.T) {
 	}
 }
 
+// TestUnknownBoardThemeListsTheValidNames mirrors CHESS_THEME's error
+// contract for the new CHESS_BOARD_THEME variable.
+func TestUnknownBoardThemeListsTheValidNames(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CHESS_BOARD_THEME", "solarized")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("an unknown board theme was accepted")
+	}
+	for _, name := range []string{"phosphor", "ivory", "brutalist", "neon", "parchment"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not list the valid board theme %q", err, name)
+		}
+	}
+}
+
+// TestUnknownBoardSizeListsTheValidNames mirrors the same contract for
+// CHESS_BOARD_SIZE.
+func TestUnknownBoardSizeListsTheValidNames(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CHESS_BOARD_SIZE", "huge")
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("an unknown board size was accepted")
+	}
+	for _, name := range []string{"auto", "compact", "standard", "large"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("error %q does not list the valid board size %q", err, name)
+		}
+	}
+}
+
+// TestBoardThemeAcceptsTheMatchSentinel: "match" is a resolution rule, not a
+// stored board theme name, and must not be rejected as an unknown literal.
+func TestBoardThemeAcceptsTheMatchSentinel(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CHESS_BOARD_THEME", "match")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("CHESS_BOARD_THEME=match rejected: %v", err)
+	}
+	if cfg.BoardTheme != "match" {
+		t.Fatalf("BoardTheme = %q, want match", cfg.BoardTheme)
+	}
+}
+
 // TestEveryRegisteredThemeIsAcceptedByConfig keeps the two lists from drifting:
 // a theme that exists but cannot be selected is not a theme.
 func TestEveryRegisteredThemeIsAcceptedByConfig(t *testing.T) {
-	for _, name := range theme.Names() {
+	for _, name := range theme.ChromeNames() {
 		t.Run(name, func(t *testing.T) {
 			clearEnv(t)
 			t.Setenv("CHESS_THEME", name)
+			t.Setenv("CHESS_BOARD_THEME", name)
 			if _, err := Load(); err != nil {
 				t.Fatalf("CHESS_THEME=%s rejected: %v", name, err)
 			}

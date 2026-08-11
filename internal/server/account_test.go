@@ -45,8 +45,8 @@ func storeServer(t *testing.T) (*Server, *store.Store) {
 func connect(t *testing.T, srv *Server) *sessionState {
 	t.Helper()
 	state := &sessionState{
-		id:    identity.SessionIdentity{Fingerprint: accountFP, Slot: "default"},
-		theme: srv.theme,
+		id:         identity.SessionIdentity{Fingerprint: accountFP, Slot: "default"},
+		appearance: srv.defaultAppearance(),
 	}
 	srv.openAccount(context.Background(), state, state.id, accountKey)
 	return state
@@ -58,8 +58,8 @@ func TestAnAccountWithNoStoredThemeGetsTheConfiguredOne(t *testing.T) {
 	srv, _ := storeServer(t)
 
 	state := connect(t, srv)
-	if state.theme.Name != srv.cfg.Theme {
-		t.Errorf("a fresh account resolved theme %q, want CHESS_THEME (%q)", state.theme.Name, srv.cfg.Theme)
+	if state.appearance.Chrome.Name != srv.cfg.Theme {
+		t.Errorf("a fresh account resolved theme %q, want CHESS_THEME (%q)", state.appearance.Chrome.Name, srv.cfg.Theme)
 	}
 	if state.handle == "" {
 		t.Error("no handle was generated for the account")
@@ -75,8 +75,8 @@ func TestAStoredThemeSurvivesIntoTheNextSession(t *testing.T) {
 
 	// First session: the account exists, and the player picks a theme.
 	first := connect(t, srv)
-	if first.theme.Name != srv.cfg.Theme {
-		t.Fatalf("setup: fresh session had theme %q, want %q", first.theme.Name, srv.cfg.Theme)
+	if first.appearance.Chrome.Name != srv.cfg.Theme {
+		t.Fatalf("setup: fresh session had theme %q, want %q", first.appearance.Chrome.Name, srv.cfg.Theme)
 	}
 	const chosen = "ivory"
 	if chosen == srv.cfg.Theme {
@@ -88,9 +88,9 @@ func TestAStoredThemeSurvivesIntoTheNextSession(t *testing.T) {
 
 	// Second session, same key, nothing carried over in memory.
 	second := connect(t, srv)
-	if second.theme.Name != chosen {
+	if second.appearance.Chrome.Name != chosen {
 		t.Errorf("the second session resolved %q, want the stored %q — the choice did not persist",
-			second.theme.Name, chosen)
+			second.appearance.Chrome.Name, chosen)
 	}
 }
 
@@ -107,8 +107,8 @@ func TestARetiredThemeNameFallsBackToTheConfiguredOne(t *testing.T) {
 	}
 
 	state := connect(t, srv)
-	if state.theme.Name != srv.cfg.Theme {
-		t.Errorf("a retired theme resolved to %q, want the fallback %q", state.theme.Name, srv.cfg.Theme)
+	if state.appearance.Chrome.Name != srv.cfg.Theme {
+		t.Errorf("a retired theme resolved to %q, want the fallback %q", state.appearance.Chrome.Name, srv.cfg.Theme)
 	}
 	if state.handle == "" {
 		t.Error("a retired theme name cost the player their handle as well")
@@ -125,7 +125,7 @@ func TestAnEmptyStoredThemeFallsBackToo(t *testing.T) {
 		t.Fatalf("set theme: %v", err)
 	}
 
-	if got := connect(t, srv).theme.Name; got != srv.cfg.Theme {
+	if got := connect(t, srv).appearance.Chrome.Name; got != srv.cfg.Theme {
 		t.Errorf("an empty stored theme resolved to %q, want %q", got, srv.cfg.Theme)
 	}
 }
@@ -141,16 +141,16 @@ func TestAccountOpeningIsNeverFatal(t *testing.T) {
 	}
 
 	state := &sessionState{
-		id:    identity.SessionIdentity{Fingerprint: accountFP, Slot: "default"},
-		theme: srv.theme,
+		id:         identity.SessionIdentity{Fingerprint: accountFP, Slot: "default"},
+		appearance: srv.defaultAppearance(),
 	}
 	srv.openAccount(context.Background(), state, state.id, accountKey)
 
 	if state.handle == "" {
 		t.Error("a session without a store got no handle")
 	}
-	if state.theme.Name != cfg.Theme {
-		t.Errorf("a session without a store got theme %q, want %q", state.theme.Name, cfg.Theme)
+	if state.appearance.Chrome.Name != cfg.Theme {
+		t.Errorf("a session without a store got theme %q, want %q", state.appearance.Chrome.Name, cfg.Theme)
 	}
 	if state.resumeID != "" {
 		t.Errorf("a session without a store was offered a resume: %q", state.resumeID)

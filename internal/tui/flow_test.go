@@ -552,11 +552,11 @@ func renderOf(v tea.View) string { return v.Content }
 func TestChangingTheThemeTakesEffectImmediatelyEverywhere(t *testing.T) {
 	h := newHarness(t)
 	h.key("x") // title → lobby
-	before := h.game.theme.Name
+	before := h.game.appearance.Chrome.Name
 
 	h.game.screen = scrProfile
 	h.sendRun(keyMsg("right")) // next theme, and persist it
-	after := h.game.theme.Name
+	after := h.game.appearance.Chrome.Name
 
 	if after == before {
 		t.Fatalf("cycling the theme left it on %q", after)
@@ -569,8 +569,8 @@ func TestChangingTheThemeTakesEffectImmediatelyEverywhere(t *testing.T) {
 	// reconnect: the model carries the theme, the screens do not cache one.
 	for _, s := range []screen{scrTitle, scrLobby, scrSetup, scrArchive, scrProfile} {
 		h.game.screen = s
-		if h.game.theme.Name != after {
-			t.Fatalf("screen %v reverted the theme to %q", s, h.game.theme.Name)
+		if h.game.appearance.Chrome.Name != after {
+			t.Fatalf("screen %v reverted the theme to %q", s, h.game.appearance.Chrome.Name)
 		}
 		if strings.TrimSpace(renderOf(h.game.View())) == "" {
 			t.Errorf("screen %v rendered nothing after the theme changed", s)
@@ -586,8 +586,8 @@ func TestChangingTheThemeTakesEffectImmediatelyEverywhere(t *testing.T) {
 	}
 	h.game.lobbySel = 0
 	h.startScriptedGame("blitz-3-2")
-	if h.game.theme.Name != after {
-		t.Errorf("starting a match reset the theme to %q, want %q", h.game.theme.Name, after)
+	if h.game.appearance.Chrome.Name != after {
+		t.Errorf("starting a match reset the theme to %q, want %q", h.game.appearance.Chrome.Name, after)
 	}
 }
 
@@ -601,14 +601,14 @@ func TestCyclingTheThemeWritesItToTheStore(t *testing.T) {
 	h.game.screen = scrProfile
 
 	h.sendRun(keyMsg("right"))
-	chosen := h.game.theme.Name
+	chosen := h.game.appearance.Chrome.Name
 
-	stored, err := h.store.Theme(h.t.Context(), testFP)
+	stored, err := h.store.Appearance(h.t.Context(), testFP)
 	if err != nil {
-		t.Fatalf("read the stored theme: %v", err)
+		t.Fatalf("read the stored appearance: %v", err)
 	}
-	if stored != chosen {
-		t.Errorf("stored theme = %q, want the chosen %q", stored, chosen)
+	if stored.Chrome != chosen {
+		t.Errorf("stored chrome = %q, want the chosen %q", stored.Chrome, chosen)
 	}
 }
 
@@ -621,9 +621,9 @@ func TestCyclingTheThemeWithoutAStoreStillWorks(t *testing.T) {
 	h.key("x")
 	h.game.screen = scrProfile
 
-	before := h.game.theme.Name
+	before := h.game.appearance.Chrome.Name
 	h.sendRun(keyMsg("right"))
-	if h.game.theme.Name == before {
+	if h.game.appearance.Chrome.Name == before {
 		t.Errorf("the theme did not change with no store attached (still %q)", before)
 	}
 }
@@ -654,14 +654,15 @@ func (h *harness) reconnect() {
 		h.t.Fatal("the manager offered no unfinished match to reconnect to")
 	}
 
-	th, _ := theme.ByName("ivory")
+	chrome, _ := theme.ChromeByName("ivory")
+	board, _ := theme.BoardByName("ivory")
 	h.game = NewGame(Session{
-		Identity: identity.SessionIdentity{Fingerprint: testFP, Slot: "default"},
-		Handle:   "IRON BISHOP #7fq3",
-		Theme:    th,
-		Width:    testWide,
-		Height:   testTall,
-		ResumeID: resumeID,
+		Identity:   identity.SessionIdentity{Fingerprint: testFP, Slot: "default"},
+		Handle:     "IRON BISHOP #7fq3",
+		Appearance: theme.Appearance{Chrome: chrome, Board: board, Size: theme.SizeAuto},
+		Width:      testWide,
+		Height:     testTall,
+		ResumeID:   resumeID,
 	}, Deps{
 		Matches:     h.mgr,
 		Store:       h.store,

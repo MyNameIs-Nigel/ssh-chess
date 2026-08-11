@@ -3,7 +3,9 @@
 //
 // Every type here is presentation data, not application state: a renderer
 // takes a struct and an allocated width/height and returns exactly that many
-// display columns and rows, styled by an internal/tui/theme.Theme. Nothing
+// display columns and rows, styled by an internal/tui/theme.ChromeTheme —
+// this package renders chrome and frame elements only, never the board, so
+// it needs no board theme or size. Nothing
 // in this package reads a terminal, dispatches an action or imports Bubble
 // Tea — the gallery and the live model call the same renderers from the same
 // literals, which is what keeps a screen previewable without a running game.

@@ -79,13 +79,14 @@ func newHarness(t *testing.T) *harness {
 		_ = mgr.Shutdown(shutCtx)
 	})
 
-	th, _ := theme.ByName("ivory")
+	chrome, _ := theme.ChromeByName("ivory")
+	board, _ := theme.BoardByName("ivory")
 	g := NewGame(Session{
-		Identity: identity.SessionIdentity{Fingerprint: testFP, Slot: "default"},
-		Handle:   "IRON BISHOP #7fq3",
-		Theme:    th,
-		Width:    testWide,
-		Height:   testTall,
+		Identity:   identity.SessionIdentity{Fingerprint: testFP, Slot: "default"},
+		Handle:     "IRON BISHOP #7fq3",
+		Appearance: theme.Appearance{Chrome: chrome, Board: board, Size: theme.SizeAuto},
+		Width:      testWide,
+		Height:     testTall,
 	}, Deps{
 		Matches:     mgr,
 		Store:       st,
