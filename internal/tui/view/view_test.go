@@ -41,6 +41,8 @@ func TestViewLayerIsIndependent(t *testing.T) {
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/view",
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/theme",
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox",
+		"github.com/mynameis-nigel/ssh-chess/internal/tui/component",
+		"github.com/mynameis-nigel/ssh-chess/internal/tui/focus",
 	} {
 		out, err := exec.Command("go", "list", "-deps", pkg).CombinedOutput()
 		if err != nil {

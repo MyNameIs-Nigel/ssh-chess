@@ -95,3 +95,56 @@ func TestDataRoundTrips(t *testing.T) {
 		t.Fatalf("Data = %v, want int 28", b.Data)
 	}
 }
+
+// TestAddRectCoversBorderAndInterior is the property component.RenderControl
+// depends on: the registered box must include the border cells, not just
+// the interior, so a click on a control's edge activates it too.
+func TestAddRectCoversBorderAndInterior(t *testing.T) {
+	r := New()
+	r.AddRect("card.play", 10, 5, 6, 3, "play.bot")
+
+	corners := [][2]int{{10, 5}, {15, 5}, {10, 7}, {15, 7}}
+	for _, c := range corners {
+		b, ok := r.At(c[0], c[1])
+		if !ok || b.ID != "card.play" {
+			t.Errorf("At%v = %q/%v, want card.play (border cell)", c, b.ID, ok)
+		}
+	}
+	interior, ok := r.At(12, 6)
+	if !ok || interior.ID != "card.play" {
+		t.Fatalf("At(12,6) = %q/%v, want card.play (interior cell)", interior.ID, ok)
+	}
+	if interior.Data != "play.bot" {
+		t.Fatalf("Data = %v, want play.bot", interior.Data)
+	}
+}
+
+// TestAddRectIgnoresDegenerateRectangles: a zero or negative rectangle must
+// not even be registered, not merely fail to match on hit-test.
+func TestAddRectIgnoresDegenerateRectangles(t *testing.T) {
+	r := New()
+	r.AddRect("zero-w", 0, 0, 0, 5, nil)
+	r.AddRect("zero-h", 0, 0, 5, 0, nil)
+	r.AddRect("negative", 0, 0, -1, -1, nil)
+	if r.Len() != 0 {
+		t.Fatalf("Len() = %d after adding only degenerate rectangles, want 0", r.Len())
+	}
+}
+
+// TestAddRectOverlayWinsOverBase: a dialog registered after the base content
+// it sits on must still claim the click, matching the last-added-wins rule
+// every overlay in this repo already depends on.
+func TestAddRectOverlayWinsOverBase(t *testing.T) {
+	r := New()
+	r.AddRect("card.play", 0, 0, 20, 5, nil)
+	r.AddRect("dialog.confirm.ok", 5, 1, 6, 3, nil)
+
+	b, ok := r.At(6, 2)
+	if !ok || b.ID != "dialog.confirm.ok" {
+		t.Fatalf("At(6,2) = %q/%v, want dialog.confirm.ok (registered second)", b.ID, ok)
+	}
+	b, ok = r.At(1, 4)
+	if !ok || b.ID != "card.play" {
+		t.Fatalf("At(1,4) = %q/%v, want card.play (outside the dialog)", b.ID, ok)
+	}
+}
