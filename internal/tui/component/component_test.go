@@ -1,0 +1,384 @@
+package component
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+	"unicode"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
+)
+
+func assertExact(t *testing.T, out string, w, h int) {
+	t.Helper()
+	lines := strings.Split(out, "\n")
+	if len(lines) != h {
+		t.Fatalf("render is %d rows, want exactly %d:\n%s", len(lines), h, ansi.Strip(out))
+	}
+	for i, line := range lines {
+		if got := lipgloss.Width(line); got != w {
+			t.Fatalf("row %d is %d columns, want exactly %d: %q", i, got, w, ansi.Strip(line))
+		}
+	}
+}
+
+// TestControlSizesAreExact covers the minimum (3), and both normal dashboard
+// heights (4 and 5), at a narrow and a wide width, in every theme.
+func TestControlSizesAreExact(t *testing.T) {
+	c := Control{
+		ID:          "play.bot",
+		Title:       "PLAY A BOT",
+		Description: "Six strengths and five time controls to choose from before you start.",
+		Meta:        "READY",
+	}
+	for _, th := range theme.All() {
+		for _, size := range []struct{ w, h int }{{20, 3}, {30, 4}, {40, 5}, {80, 5}} {
+			t.Run(th.Name, func(t *testing.T) {
+				out := RenderControl(th, c, size.w, size.h)
+				assertExact(t, out, size.w, size.h)
+			})
+		}
+	}
+}
+
+// TestControlLongCopyNeverOverflows feeds every field far more text than
+// fits, in every theme, and checks the rectangle stays exact regardless.
+func TestControlLongCopyNeverOverflows(t *testing.T) {
+	c := Control{
+		ID:          "x",
+		Title:       strings.Repeat("A very long title indeed ", 10),
+		Description: strings.Repeat("An extremely long description that will not fit on two lines. ", 10),
+		Meta:        strings.Repeat("STATUS ", 20),
+		Shortcut:    "ctrl+shift+alt+z",
+	}
+	for _, th := range theme.All() {
+		out := RenderControl(th, c, 24, 5)
+		assertExact(t, out, 24, 5)
+	}
+}
+
+// TestControlZeroValueRendersSafely is the totality requirement: an
+// unpopulated Control must never panic.
+func TestControlZeroValueRendersSafely(t *testing.T) {
+	for _, th := range theme.All() {
+		out := RenderControl(th, Control{}, 20, 4)
+		assertExact(t, out, 20, 4)
+	}
+}
+
+// TestControlStatesAreDistinctAfterStrip is the accessibility contract: with
+// colour stripped, every named state — and both documented combinations,
+// Focused+Chosen and Focused+Locked — must still read as different text.
+func TestControlStatesAreDistinctAfterStrip(t *testing.T) {
+	// Variant (Ordinary/Primary/Warning/Danger) is a separate, colour-led
+	// dimension from focus state and is not required to differ after strip
+	// on its own — only the focus-state dimension redesign/01 names
+	// (idle/focused/chosen/locked/disabled, including the two documented
+	// combinations) must survive stripping unambiguous.
+	base := Control{ID: "c", Title: "MULTIPLAYER", Description: "Queue or challenge a friend.", Meta: "status"}
+	states := map[string]Control{
+		"idle":           base,
+		"focused":        withState(base, func(c *Control) { c.Focused = true }),
+		"chosen":         withState(base, func(c *Control) { c.Chosen = true }),
+		"locked":         withState(base, func(c *Control) { c.Locked = true }),
+		"disabled":       withState(base, func(c *Control) { c.Disabled = true }),
+		"focused+chosen": withState(base, func(c *Control) { c.Focused, c.Chosen = true, true }),
+		"focused+locked": withState(base, func(c *Control) { c.Focused, c.Locked = true, true }),
+	}
+	for _, th := range theme.All() {
+		t.Run(th.Name, func(t *testing.T) {
+			seen := make(map[string]string)
+			for name, c := range states {
+				out := RenderControl(th, c, 40, 5)
+				assertExact(t, out, 40, 5)
+				stripped := ansi.Strip(out)
+				for otherName, otherStripped := range seen {
+					if otherStripped == stripped {
+						t.Errorf("%s and %s render identically after stripping colour:\n%s", name, otherName, stripped)
+					}
+				}
+				seen[name] = stripped
+			}
+		})
+	}
+}
+
+func withState(c Control, mutate func(*Control)) Control {
+	mutate(&c)
+	return c
+}
+
+// TestBrutalistControlEmitsNoColour mirrors view.TestBrutalistIsPlainText:
+// the fallback theme must never emit anything beyond bold, dim and reverse.
+func TestBrutalistControlEmitsNoColour(t *testing.T) {
+	th, ok := theme.ByName("brutalist")
+	if !ok {
+		t.Fatal("brutalist theme is not registered")
+	}
+	allowed := map[string]bool{"": true, "0": true, "1": true, "2": true, "7": true, "22": true, "27": true}
+	sgr := regexp.MustCompile("\x1b\\[([0-9;]*)m")
+
+	c := Control{
+		ID: "c", Title: "MULTIPLAYER \u2014 beta", Description: "Queue \u00b7 challenge \u00b7 friend code",
+		Meta: "status", Focused: true, Chosen: true,
+	}
+	out := RenderControl(th, c, 40, 5)
+	for i, r := range out {
+		if r > unicode.MaxASCII {
+			t.Fatalf("byte %d is %q (U+%04X) — brutalist output must be pure ASCII", i, r, r)
+		}
+	}
+	for _, m := range sgr.FindAllStringSubmatch(out, -1) {
+		for _, param := range strings.Split(m[1], ";") {
+			if !allowed[param] {
+				t.Fatalf("SGR parameter %q is a colour — brutalist may use only bold, dim and reverse", param)
+			}
+		}
+	}
+}
+
+// TestBrutalistEmitsNoColourAcrossRenderers extends the Control-specific
+// check to every other renderer this package owns: the ASCII-only,
+// colour-independent promise is a property of the package, not of one type.
+func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
+	th, ok := theme.ByName("brutalist")
+	if !ok {
+		t.Fatal("brutalist theme is not registered")
+	}
+	allowed := map[string]bool{"": true, "0": true, "1": true, "2": true, "7": true, "22": true, "27": true}
+	sgr := regexp.MustCompile("\x1b\\[([0-9;]*)m")
+
+	tabs, _ := RenderTabs(th, fourTabs(), 80)
+	badge := RenderBadge(th, "3 LIVE", Warning, 20)
+	keybar := RenderKeybar(th, []KeyHint{{Key: "ENTER", Label: "select"}, {Key: "esc", Label: "back"}}, 80)
+	dialog := RenderDialog(th, Dialog{
+		Title: "CONFIRM — resign?", Body: "Your opponent will win · this cannot be undone.",
+		Actions: []Control{{ID: "ok", Title: "RESIGN", Variant: Danger}, {ID: "cancel", Title: "CANCEL"}},
+	}, 50, 10)
+
+	for name, out := range map[string]string{"tabs": tabs, "badge": badge, "keybar": keybar, "dialog": dialog} {
+		for i, r := range out {
+			if r > unicode.MaxASCII {
+				t.Fatalf("%s byte %d is %q (U+%04X) — brutalist output must be pure ASCII", name, i, r, r)
+			}
+		}
+		for _, m := range sgr.FindAllStringSubmatch(out, -1) {
+			for _, param := range strings.Split(m[1], ";") {
+				if !allowed[param] {
+					t.Fatalf("%s emitted SGR parameter %q — brutalist may use only bold, dim and reverse", name, param)
+				}
+			}
+		}
+	}
+}
+
+func fourTabs() []Tab {
+	return []Tab{
+		{ID: "tabs.play", Label: "PLAY", Active: true},
+		{ID: "tabs.games", Label: "GAMES"},
+		{ID: "tabs.profile", Label: "PROFILE"},
+		{ID: "tabs.help", Label: "HELP"},
+	}
+}
+
+// TestTabsFullyNamedAt80Columns is the acceptance floor: all four canonical
+// labels must survive uncut at the narrowest supported terminal.
+func TestTabsFullyNamedAt80Columns(t *testing.T) {
+	for _, th := range theme.All() {
+		out, rects := RenderTabs(th, fourTabs(), 80)
+		stripped := ansi.Strip(out)
+		for _, label := range []string{"PLAY", "GAMES", "PROFILE", "HELP"} {
+			if !strings.Contains(stripped, label) {
+				t.Errorf("%s: tab strip at 80 columns dropped %q:\n%s", th.Name, label, stripped)
+			}
+		}
+		if len(rects) != 4 {
+			t.Fatalf("%s: got %d tab rectangles, want 4", th.Name, len(rects))
+		}
+	}
+}
+
+// TestTabsConnectedStripAtEveryBand checks the active/inactive bottom-border
+// rule at all three responsive widths.
+func TestTabsConnectedStripAtEveryBand(t *testing.T) {
+	for _, th := range theme.All() {
+		for _, w := range []int{80, 100, 120} {
+			out, rects := RenderTabs(th, fourTabs(), w)
+			assertExact(t, out, w, 2)
+			lines := strings.Split(ansi.Strip(out), "\n")
+			row2 := lines[1]
+			runes := []rune(row2)
+
+			active := rects[0] // PLAY is Active in fourTabs.
+			for x := active.X; x < active.X+active.W && x < len(runes); x++ {
+				if runes[x] != ' ' {
+					t.Fatalf("%s w=%d: active tab's row2 col %d = %q, want blank (no bottom border)",
+						th.Name, w, x, string(runes[x]))
+				}
+			}
+
+			inactive := rects[1] // GAMES is inactive.
+			ruleRune := []rune(th.Border.H)[0]
+			hasRule := false
+			for x := inactive.X; x < inactive.X+inactive.W && x < len(runes); x++ {
+				if runes[x] == ruleRune {
+					hasRule = true
+				}
+			}
+			if !hasRule {
+				t.Fatalf("%s w=%d: inactive tab has no bottom border in row2: %q", th.Name, w, row2)
+			}
+		}
+	}
+}
+
+// TestTabsActiveFocusedRemainDistinctStates checks Active and Focused do not
+// collapse into the same rendering.
+func TestTabsActiveFocusedRemainDistinctStates(t *testing.T) {
+	th := theme.Default()
+	active, _ := RenderTabs(th, []Tab{{ID: "a", Label: "PLAY", Active: true}}, 40)
+	focused, _ := RenderTabs(th, []Tab{{ID: "a", Label: "PLAY", Focused: true}}, 40)
+	if ansi.Strip(active) == ansi.Strip(focused) {
+		t.Fatal("an Active tab and a merely Focused tab render identically")
+	}
+}
+
+// TestTabsDropBadgeBeforeTruncatingLabel: a badge disappears before the
+// label it belongs to is cut.
+func TestTabsDropBadgeBeforeTruncatingLabel(t *testing.T) {
+	th := theme.Default()
+	tabs := []Tab{
+		{ID: "a", Label: "PLAY", Badge: "NEW", Active: true},
+		{ID: "b", Label: "GAMES", Badge: "3"},
+		{ID: "c", Label: "PROFILE"},
+		{ID: "d", Label: "HELP"},
+	}
+	// Wide enough for all four full labels but not for all four badges too.
+	out, _ := RenderTabs(th, tabs, 42)
+	stripped := ansi.Strip(out)
+	for _, label := range []string{"PLAY", "GAMES", "PROFILE", "HELP"} {
+		if !strings.Contains(stripped, label) {
+			t.Fatalf("label %q was truncated before its badge was dropped:\n%s", label, stripped)
+		}
+	}
+}
+
+// TestTabsLongLabelNeverOverflows: a pathologically long label must still
+// produce an exact-width strip rather than an over-wide row.
+func TestTabsLongLabelNeverOverflows(t *testing.T) {
+	tabs := []Tab{
+		{ID: "a", Label: strings.Repeat("VERYLONGTAB ", 8), Active: true, Badge: strings.Repeat("N", 20)},
+		{ID: "b", Label: "GAMES", Badge: "3"},
+		{ID: "c", Label: "PROFILE"},
+		{ID: "d", Label: "HELP"},
+	}
+	for _, th := range theme.All() {
+		for _, w := range []int{80, 100, 120} {
+			out, _ := RenderTabs(th, tabs, w)
+			assertExact(t, out, w, 2)
+		}
+	}
+}
+
+func TestBadgeTruncatesAndOmits(t *testing.T) {
+	th := theme.Default()
+	if got := RenderBadge(th, "", Ordinary, 20); got != "" {
+		t.Fatalf("RenderBadge with no text = %q, want empty", got)
+	}
+	if got := RenderBadge(th, "LOCKED", Ordinary, 2); got != "" {
+		t.Fatalf("RenderBadge with no room = %q, want empty", got)
+	}
+	full := RenderBadge(th, "3 LIVE", Ordinary, 20)
+	if !strings.Contains(ansi.Strip(full), "3 LIVE") {
+		t.Fatalf("RenderBadge with room = %q, want the full text", ansi.Strip(full))
+	}
+	long := RenderBadge(th, "A VERY LONG STATUS LABEL", Ordinary, 10)
+	if got := lipgloss.Width(long); got > 10 {
+		t.Fatalf("RenderBadge over-wide result is %d columns, want <=10", got)
+	}
+}
+
+// TestKeybarPriorityDrop checks that low-priority hints drop before the
+// output ever exceeds its budget, and that the row is always exactly one
+// line of the requested width.
+func TestKeybarPriorityDrop(t *testing.T) {
+	hints := []KeyHint{
+		{Key: "ENTER", Label: "select"},
+		{Key: "esc", Label: "back"},
+		{Key: "?", Label: "help"},
+		{Key: "tab", Label: "next region"},
+		{Key: "ctrl+c", Label: "disconnect"},
+	}
+	th := theme.Default()
+
+	wide := RenderKeybar(th, hints, 100)
+	if !strings.Contains(ansi.Strip(wide), "ENTER") {
+		t.Fatal("wide keybar dropped the highest-priority hint")
+	}
+
+	narrow := RenderKeybar(th, hints, 20)
+	if !strings.Contains(ansi.Strip(narrow), "ENTER") {
+		t.Fatal("narrow keybar dropped the highest-priority hint before a lower one")
+	}
+	if strings.Contains(ansi.Strip(narrow), "disconnect") {
+		t.Fatal("narrow keybar kept the lowest-priority hint instead of dropping it")
+	}
+	for _, w := range []int{0, 1, 20, 40, 80, 120} {
+		out := RenderKeybar(th, hints, w)
+		if w == 0 {
+			if out != "" {
+				t.Fatalf("RenderKeybar(width=0) = %q, want empty", out)
+			}
+			continue
+		}
+		if got := lipgloss.Width(out); got != w {
+			t.Fatalf("RenderKeybar width %d produced %d columns", w, got)
+		}
+		if strings.Contains(out, "\n") {
+			t.Fatalf("RenderKeybar wrapped onto a second row at width %d", w)
+		}
+	}
+}
+
+// TestDialogActionCounts covers zero, one and two actions, including the
+// error-dialog-with-no-actions case the spec calls out by name.
+func TestDialogActionCounts(t *testing.T) {
+	for _, th := range theme.All() {
+		for n, actions := range map[string][]Control{
+			"zero": nil,
+			"one":  {{ID: "ok", Title: "OK"}},
+			"two":  {{ID: "ok", Title: "OK", Variant: Primary}, {ID: "cancel", Title: "CANCEL"}},
+		} {
+			d := Dialog{Title: "CONFIRM", Body: "Are you sure you want to resign?", Variant: Ordinary, Actions: actions}
+			out := RenderDialog(th, d, 40, 10)
+			assertExact(t, out, 40, 10)
+			if n == "zero" && !strings.Contains(ansi.Strip(out), "resign") {
+				t.Errorf("%s: a zero-action dialog dropped its body copy", th.Name)
+			}
+		}
+	}
+}
+
+func TestDialogZeroValueRendersSafely(t *testing.T) {
+	for _, th := range theme.All() {
+		out := RenderDialog(th, Dialog{}, 30, 8)
+		assertExact(t, out, 30, 8)
+	}
+}
+
+// TestTabsZeroValueRendersSafely checks a zero-value Tab and an empty slice.
+func TestTabsZeroValueRendersSafely(t *testing.T) {
+	for _, th := range theme.All() {
+		out, rects := RenderTabs(th, []Tab{{}}, 30)
+		assertExact(t, out, 30, 2)
+		if len(rects) != 1 {
+			t.Fatalf("%s: zero-value tab produced %d rectangles, want 1", th.Name, len(rects))
+		}
+		if out, rects := RenderTabs(th, nil, 30); out != "" || rects != nil {
+			t.Fatalf("%s: RenderTabs with no tabs = %q/%v, want empty", th.Name, out, rects)
+		}
+	}
+}
