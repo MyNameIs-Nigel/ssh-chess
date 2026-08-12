@@ -1,0 +1,221 @@
+package main
+
+import (
+	"fmt"
+
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
+)
+
+// scenario is one named, reviewable combination out of the much larger
+// Cartesian product independent chrome/board/size/width/fixture/dialog
+// choices would otherwise produce. -list documents every one; -all renders
+// the whole manifest in declaration order.
+type scenario struct {
+	Name    string
+	Desc    string
+	Screen  view.Screen
+	Fixture string
+	Chrome  string
+	Board   string
+	Size    string
+	Width   int
+	Height  int
+	Dialog  string
+}
+
+// scenarios is the reviewed manifest redesign/03 requires at minimum. Every
+// entry's Fixture/Chrome/Board/Size/Dialog value is asserted to resolve by
+// TestScenarioReferencesResolve.
+func scenarios() []scenario {
+	var out []scenario
+
+	// Play fresh and Play resume at 80x24, 100x30 and 120x30.
+	for _, sz := range []struct {
+		label string
+		w, h  int
+	}{{"80x24", 80, 24}, {"100x30", 100, 30}, {"120x30", 120, 30}} {
+		out = append(out,
+			scenario{
+				Name: "play-fresh-" + sz.label, Desc: "Play, no active match, at " + sz.label,
+				Screen: view.ScreenPlay, Fixture: "fresh", Chrome: "ivory", Board: "ivory", Size: "auto",
+				Width: sz.w, Height: sz.h,
+			},
+			scenario{
+				Name: "play-resume-" + sz.label, Desc: "Play, resuming with the clock running, at " + sz.label,
+				Screen: view.ScreenPlay, Fixture: "resume-your-move", Chrome: "ivory", Board: "ivory", Size: "auto",
+				Width: sz.w, Height: sz.h,
+			},
+		)
+	}
+
+	// Games, Profile and Help at compact and comfortable widths.
+	for _, page := range []struct {
+		screen view.Screen
+		name   string
+	}{
+		{view.ScreenGames, "games"}, {view.ScreenProfile, "profile"}, {view.ScreenHelp, "help"},
+	} {
+		out = append(out,
+			scenario{
+				Name: page.name + "-compact", Desc: page.name + " tab, one-column compact band",
+				Screen: page.screen, Fixture: "populated", Chrome: "ivory", Board: "ivory", Size: "auto",
+				Width: 86, Height: 26,
+			},
+			scenario{
+				Name: page.name + "-comfortable", Desc: page.name + " tab, two-column comfortable band",
+				Screen: page.screen, Fixture: "populated", Chrome: "ivory", Board: "ivory", Size: "auto",
+				Width: 104, Height: 30,
+			},
+		)
+	}
+
+	// Setup with focus in each choice group and on Start.
+	for _, f := range []string{"setup-opponent-focus", "setup-time-focus", "setup-colour-focus", "setup-start-focus"} {
+		out = append(out, scenario{
+			Name: f, Desc: "Setup, " + f,
+			Screen: view.ScreenSetup, Fixture: f, Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 100, Height: 30,
+		})
+	}
+
+	// Every dialog over a realistic base.
+	for _, d := range []struct {
+		kind, screen, fixture string
+	}{
+		{"gameplay-help", "board", "default"},
+		{"resign", "board", "default"},
+		{"draw", "board", "default"},
+		{"promotion", "board", "promotion"},
+		{"locked", "play", "fresh"},
+		{"error", "board", "default"},
+		{"disconnect", "help", "default"},
+	} {
+		out = append(out, scenario{
+			Name: "dialog-" + d.kind, Desc: "The " + d.kind + " dialog over " + d.screen,
+			Screen: view.Screen(d.screen), Fixture: d.fixture, Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 100, Height: 30, Dialog: d.kind,
+		})
+	}
+
+	// Result win, loss and draw.
+	for _, kind := range []string{"win", "loss", "draw"} {
+		out = append(out, scenario{
+			Name: "result-" + kind, Desc: "Result screen after a " + kind,
+			Screen: view.ScreenResult, Fixture: "result-" + kind, Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 100, Height: 30,
+		})
+	}
+
+	// Compact, Standard and Large boards with selection/legal/check/last-move
+	// states — every position fixture below carries at least one of those,
+	// and boardFor already varies which is which.
+	for _, size := range []string{"compact", "standard", "large"} {
+		for _, fix := range []string{"default", "check", "promotion"} {
+			out = append(out, scenario{
+				Name: "board-" + size + "-" + fix, Desc: size + " board geometry, " + fix + " position",
+				Screen: view.ScreenBoard, Fixture: fix, Chrome: "ivory", Board: "ivory", Size: size,
+				Width: 100, Height: 30,
+			})
+		}
+	}
+
+	// Parchment chrome + Ivory board and Ivory chrome + Parchment board.
+	out = append(out,
+		scenario{
+			Name: "mixed-parchment-chrome-ivory-board", Desc: "Parchment chrome combined with the Ivory board",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: "parchment", Board: "ivory", Size: "auto",
+			Width: 100, Height: 30,
+		},
+		scenario{
+			Name: "mixed-ivory-chrome-parchment-board", Desc: "Ivory chrome combined with the Parchment board",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: "ivory", Board: "parchment", Size: "auto",
+			Width: 100, Height: 30,
+		},
+	)
+
+	// Brutalist chrome over every board theme.
+	for _, board := range []string{"phosphor", "ivory", "brutalist", "neon", "parchment"} {
+		out = append(out, scenario{
+			Name: "brutalist-chrome-" + board + "-board", Desc: "Brutalist chrome over the " + board + " board",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: "brutalist", Board: board, Size: "auto",
+			Width: 100, Height: 30,
+		})
+	}
+
+	// Long-copy and empty states.
+	out = append(out,
+		scenario{
+			Name: "long-copy-play", Desc: "Play with the longest handle and label overflow",
+			Screen: view.ScreenPlay, Fixture: "long-copy", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "long-copy-profile", Desc: "Profile with the longest handle and a stepped-down size note",
+			Screen: view.ScreenProfile, Fixture: "long-copy", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "long-copy-help", Desc: "Help with overflowing content and a viewport position",
+			Screen: view.ScreenHelp, Fixture: "long-copy", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "fresh-play-empty", Desc: "Play with no resume card — the honest empty state",
+			Screen: view.ScreenPlay, Fixture: "fresh", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "fresh-games-empty", Desc: "Games with zero archive games — the honest empty state",
+			Screen: view.ScreenGames, Fixture: "fresh", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 80, Height: 24,
+		},
+	)
+
+	return out
+}
+
+func scenarioByName(name string) (scenario, bool) {
+	for _, sc := range scenarios() {
+		if sc.Name == name {
+			return sc, true
+		}
+	}
+	return scenario{}, false
+}
+
+func scenarioNames() []string {
+	out := make([]string, 0, len(scenarios()))
+	for _, sc := range scenarios() {
+		out = append(out, sc.Name)
+	}
+	return out
+}
+
+// renderScenario renders one manifest entry end to end: resolve its
+// fixture and appearance, render its screen, composite its dialog if any.
+func renderScenario(sc scenario) (string, error) {
+	f, ok := fixtureByName(sc.Fixture)
+	if !ok {
+		return "", fmt.Errorf("scenario %q references unknown fixture %q", sc.Name, sc.Fixture)
+	}
+	a, err := appearanceFor(sc.Chrome, sc.Board, sc.Size)
+	if err != nil {
+		return "", fmt.Errorf("scenario %q: %w", sc.Name, err)
+	}
+	w, h := sc.Width, sc.Height
+	if w <= 0 {
+		w = 100
+	}
+	if h <= 0 {
+		h = 30
+	}
+	dialog := sc.Dialog
+	if dialog == "" {
+		dialog = "none"
+	}
+	out, err := renderScreen(sc.Screen, f, a, w, h, dialog)
+	if err != nil {
+		return "", fmt.Errorf("scenario %q: %w", sc.Name, err)
+	}
+	return out, nil
+}

@@ -236,8 +236,13 @@ type LobbyView struct {
 	Watchable []WatchRow
 }
 
-// ResultView is the game-over screen.
-type ResultView struct {
+// LegacyResultView is the Phase 1/2 game-over screen: a menu-item action
+// list rather than boxed component.Control actions. internal/tui (the live
+// Bubble Tea model) still builds one of these directly, so it stays exactly
+// as it was — redesign/03's boxed-action replacement is the new ResultView
+// in dashboard.go, reached only through the gallery's dispatcher until
+// redesign/05 rewires the live model onto it.
+type LegacyResultView struct {
 	Board    BoardView
 	Headline string // "CHECKMATE — YOU WIN"
 	Detail   string // "by checkmate on move 31"
@@ -254,11 +259,14 @@ type ArchiveView struct {
 	PGN         string
 }
 
-// ProfileView is the player's handle, record and lifetime stats.
+// LegacyProfileView is the Phase 1/2 profile screen: handle, record and
+// stats, with no Appearance section. internal/tui still builds one of these
+// directly, so it stays exactly as it was — redesign/03's Appearance-aware
+// replacement is the new ProfileView in dashboard.go.
 //
 // Deliberately thin: GAMBIT is unrated (00-concept-and-scope.md), so there is
 // no rating to show and inventing one would be filler.
-type ProfileView struct {
+type LegacyProfileView struct {
 	Handle string
 	Record RecordLine
 	Stats  []StatLine
