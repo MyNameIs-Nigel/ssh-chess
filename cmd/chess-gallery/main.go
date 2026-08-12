@@ -54,6 +54,7 @@ type options struct {
 	chrome     string
 	boardTheme string
 	boardSize  string
+	mode       string
 	dialog     string
 	theme      string
 	width      int
@@ -62,10 +63,30 @@ type options struct {
 }
 
 // overrideFlagNames are every flag -scenario cannot be combined with — a
-// named scenario carries its own screen, fixture, chrome, board, size,
+// named scenario carries its own screen, fixture, chrome, board, size, mode,
 // width, height and dialog, so any of these being set explicitly alongside
 // -scenario is a contradiction rather than a refinement.
-var overrideFlagNames = []string{"screen", "fixture", "chrome", "board-theme", "board-size", "dialog", "width", "height"}
+var overrideFlagNames = []string{"screen", "fixture", "chrome", "board-theme", "board-size", "mode", "dialog", "width", "height"}
+
+// modeNames lists every valid -mode value, in display order.
+func modeNames() []string { return []string{"live", "spectator", "playback", "result"} }
+
+// modeByName resolves a GameplayMode. "" (the flag's own unset state, and
+// every scenario that doesn't play the board through GameplayView at all)
+// resolves to live — the wired production default.
+func modeByName(name string) (view.GameplayMode, error) {
+	switch name {
+	case "", "live":
+		return view.ModeLive, nil
+	case "spectator":
+		return view.ModeSpectator, nil
+	case "playback":
+		return view.ModePlayback, nil
+	case "result":
+		return view.ModeResult, nil
+	}
+	return view.ModeLive, fmt.Errorf("unknown mode %q — valid modes are %s", name, strings.Join(modeNames(), ", "))
+}
 
 func run(args []string, stdout, stderr io.Writer) error {
 	var o options
@@ -79,6 +100,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&o.chrome, "chrome", theme.DefaultChrome().Name, "which chrome theme to render with")
 	fs.StringVar(&o.boardTheme, "board-theme", theme.DefaultBoard().Name, "which board theme to render with")
 	fs.StringVar(&o.boardSize, "board-size", "auto", "preferred board size: "+strings.Join(theme.BoardSizeNames(), ", "))
+	fs.StringVar(&o.mode, "mode", "live", "gameplay presentation mode (board screen only): "+strings.Join(modeNames(), ", "))
 	fs.StringVar(&o.dialog, "dialog", "none", "composite a dialog over the base screen: none, "+strings.Join(dialogKinds, ", "))
 	fs.StringVar(&o.theme, "theme", "", "deprecated: shorthand for -chrome and -board-theme together")
 	fs.IntVar(&o.width, "width", 100, "terminal width")
@@ -142,7 +164,11 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	out, err := renderScreen(screen, f, a, o.width, o.height, o.dialog)
+	mode, err := modeByName(o.mode)
+	if err != nil {
+		return err
+	}
+	out, err := renderScreen(screen, f, a, o.width, o.height, o.dialog, mode)
 	if err != nil {
 		return err
 	}
@@ -222,27 +248,24 @@ func boardFor(f fixture) view.BoardView {
 // renderScreen renders one screen for one fixture and appearance, with an
 // optional dialog composited on top.
 //
-// -board-size at anything but auto switches the board screen from the
-// classic full RenderBoard (side panel, clocks, move list) to the pure
-// RenderBoardGrid prototype at the requested geometry — the grid proves
-// geometry only, so it never gets a dialog composited over it; a dialog
-// combined with an explicit board size is rejected up front instead of
-// silently ignored.
-func renderScreen(screen view.Screen, f fixture, a theme.Appearance, w, h int, dialogKind string) (string, error) {
-	if screen == view.ScreenBoard && a.Size != theme.SizeAuto {
-		if dialogKind != "" && dialogKind != "none" {
-			return "", fmt.Errorf("-dialog cannot be combined with an explicit -board-size — RenderBoardGrid renders pure geometry only")
+// The board screen always renders through the production gameplay
+// composition — RenderBoard for the wired ModeLive default, RenderGameplay
+// directly for the other three GameplayView.Mode values redesign/06 proves
+// only in the gallery. -board-size selects the fit's requested geometry the
+// same way it always has; it no longer switches to a separate unframed
+// prototype, so a dialog composites over any board size exactly as it does
+// over every other screen.
+func renderScreen(screen view.Screen, f fixture, a theme.Appearance, w, h int, dialogKind string, mode view.GameplayMode) (string, error) {
+	var out string
+	var err error
+	switch {
+	case screen == view.ScreenBoard && mode != view.ModeLive:
+		out = view.RenderGameplay(view.GameplayView{Board: boardFor(f), Mode: mode}, a, w, h)
+	default:
+		out, err = view.Render(screen, viewFor(screen, f), a, w, h)
+		if err != nil {
+			return "", err
 		}
-		g, ok := view.BoardGeometryByName(a.Size.String())
-		if !ok {
-			return "", fmt.Errorf("no board grid geometry named %q", a.Size.String())
-		}
-		return strings.Join(view.RenderBoardGrid(boardFor(f), a, g), "\n"), nil
-	}
-
-	out, err := view.Render(screen, viewFor(screen, f), a, w, h)
-	if err != nil {
-		return "", err
 	}
 	if dialogKind == "" || dialogKind == "none" {
 		return out, nil
@@ -320,6 +343,10 @@ func writeList(w io.Writer) {
 	fmt.Fprintln(w, "\nboard sizes:")
 	for _, s := range theme.BoardSizeNames() {
 		fmt.Fprintf(w, "  %s\n", s)
+	}
+	fmt.Fprintln(w, "\ngameplay modes (board screen only):")
+	for _, m := range modeNames() {
+		fmt.Fprintf(w, "  %s\n", m)
 	}
 	fmt.Fprintln(w, "\ndialogs:")
 	fmt.Fprintln(w, "  none")

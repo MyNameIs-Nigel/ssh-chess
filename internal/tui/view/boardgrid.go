@@ -6,13 +6,15 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-// BoardGeometry is one explicit square size RenderBoardGrid draws at. It
-// proves appearance and geometry in pure output only — it does not choose
-// which geometry a live terminal should get (redesign/06) and it registers
-// no hitboxes.
+// BoardGeometry is one explicit square size RenderBoardGrid draws at. It is
+// the sole grid renderer production and the gallery both use, at every
+// board size — RenderBoardGrid itself registers no hitboxes; that is
+// registerBoardHitboxes' job, kept separate so a read-only mode can draw
+// the identical grid and simply skip calling it (see GameplayMode).
 type BoardGeometry struct {
 	Name       string
 	CellWidth  int
@@ -21,7 +23,8 @@ type BoardGeometry struct {
 
 // The three required geometries (00-ux-vision, "Board sizes"). Auto — the
 // largest geometry that fits — is a fit *decision*, not a geometry of its
-// own, and belongs to redesign/06.
+// own; gamelayout.go's ComputeBoardFit owns choosing one of these three for
+// a live terminal.
 func CompactBoardGeometry() BoardGeometry {
 	return BoardGeometry{Name: "compact", CellWidth: 3, CellHeight: 1}
 }
@@ -163,8 +166,16 @@ func renderGridCell(v BoardView, a theme.Appearance, sq, cw, ch, cellRow int) st
 	}
 }
 
-// centerLabel pads s to exactly w display columns, split as evenly as
-// possible around it.
+// centerLabel pads s to exactly w display columns, biased lower/right on an
+// even split — redesign/06's cell-centering formula, x := CellWidth/2 for a
+// one-column glyph, generalised to any label width so the file legend (also
+// one column) uses the identical placement the piece glyph does.
+//
+// The old (w-sw)/2 left pad put a wider remainder *after* a one-column glyph
+// on an even CellWidth, which is the opposite bias: swapping to
+// (w-sw+1)/2 moves that extra column in front of the glyph instead, so an
+// even-width square's centre column lands on the lower/right side as the
+// spec requires. Odd widths are unaffected — both formulas agree there.
 func centerLabel(s string, w int) string {
 	if w <= 0 {
 		return ""
@@ -173,7 +184,49 @@ func centerLabel(s string, w int) string {
 	if sw >= w {
 		return s
 	}
-	left := (w - sw) / 2
+	left := (w - sw + 1) / 2
 	right := w - sw - left
 	return strings.Repeat(" ", left) + s + strings.Repeat(" ", right)
+}
+
+// registerBoardHitboxes records one full-cell click region per visible
+// square — redesign/06's extension of registerSquares to every geometry:
+// the rectangle covers the square's complete CellWidth x CellHeight block,
+// not just its centre glyph column, so a click anywhere inside a Standard or
+// Large square resolves rather than only a click on the piece itself.
+//
+// x0,y0 is the top-left cell of the grid in terminal coordinates, exactly as
+// boardOrigin/boardOriginFor compute it. Regions are registered in display
+// order through the same flip-aware file/rank mapping RenderBoardGrid draws
+// with, which is what stops a flipped board from resolving clicks to the
+// wrong squares.
+func registerBoardHitboxes(reg *hitbox.Registry, v BoardView, g BoardGeometry, x0, y0 int) {
+	if reg == nil {
+		return
+	}
+	cw, ch := max(1, g.CellWidth), max(1, g.CellHeight)
+	for dr := 0; dr < 8; dr++ {
+		rank := 7 - dr
+		if v.Flipped {
+			rank = dr
+		}
+		for dc := 0; dc < 8; dc++ {
+			file := dc
+			if v.Flipped {
+				file = 7 - dc
+			}
+			sq := SquareIndex(file, rank)
+			reg.Add(hitbox.Box{
+				X:  x0 + RankGutter + dc*cw,
+				Y:  y0 + dr*ch,
+				W:  cw,
+				H:  ch,
+				ID: "square:" + SquareName(sq),
+				// Data is the square index, so a click resolves without the
+				// caller having to parse the ID back — identical contract to
+				// registerSquares.
+				Data: sq,
+			})
+		}
+	}
 }
