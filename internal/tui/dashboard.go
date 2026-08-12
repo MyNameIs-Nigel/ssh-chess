@@ -495,6 +495,8 @@ func (g *Game) gamesView() view.GamesView {
 func (g *Game) profileView() view.ProfileView {
 	focused := g.dash.Focus.Item
 	total := g.record.Wins + g.record.Losses + g.record.Draws
+	w, h := g.termSize()
+	fit := view.ComputeBoardFit(g.appearance.Size, w, h)
 	return view.ProfileView{
 		Shell:  g.shellView(),
 		Handle: g.handle,
@@ -507,24 +509,13 @@ func (g *Game) profileView() view.ProfileView {
 		Board:  profileChoices("board", boardNames(), g.appearance.Board.Name, focused),
 		Size:   profileChoices("size", boardSizeNames(), g.appearance.Size.String(), focused),
 
-		RequestedSize: strings.ToUpper(g.appearance.Size.String()),
-		// EffectiveSize is hardcoded rather than computed: redesign/06 (running
-		// in parallel) owns the real fit formula, and until it lands every
-		// board renders at compact geometry regardless of preference — see
-		// docs/redesign/04 "the effective preview is Compact ... transitional
-		// only in tests, not player copy."
-		EffectiveSize: "COMPACT",
-		SizeNote:      g.sizeNote(),
+		// redesign/06's ComputeBoardFit is the real fit formula — the same one
+		// RenderBoard itself calls when it renders the attached match, so
+		// Profile's note and the board a player actually reaches always agree.
+		RequestedSize: strings.ToUpper(fit.Requested.String()),
+		EffectiveSize: strings.ToUpper(fit.Effective.String()),
+		SizeNote:      fit.Reason,
 	}
-}
-
-// sizeNote explains a requested/effective size mismatch honestly, without
-// naming an internal task doc to the player.
-func (g *Game) sizeNote() string {
-	if strings.ToUpper(g.appearance.Size.String()) == "COMPACT" {
-		return ""
-	}
-	return "stepped down — this build always renders compact"
 }
 
 // appearanceStatus surfaces the appearance-save coalescing algorithm's one
