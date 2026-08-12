@@ -15,6 +15,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -163,11 +164,11 @@ func keyMsg(k string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: string(r)}
 }
 
-// startBotGame walks the flow from the title screen to a live board.
+// startBotGame walks the flow from direct entry on Play to a live board.
 func (h *harness) startBotGame(level int, tcID string) {
 	h.t.Helper()
-	h.key("x")     // title → lobby
-	h.key("enter") // PLAY A BOT is the first row with no resume card
+	h.focusPlayBot()
+	h.key("enter") // activate(content.playbot) opens setup
 	if h.game.screen != scrSetup {
 		h.t.Fatalf("screen = %v, want setup", h.game.screen)
 	}
@@ -196,7 +197,7 @@ func (h *harness) startBotGame(level int, tcID string) {
 // guarantee: it may already be mid-move.
 func (h *harness) startScriptedGame(tcID string) {
 	h.t.Helper()
-	h.key("x")
+	h.focusPlayBot()
 	h.key("enter")
 	if h.game.screen != scrSetup {
 		h.t.Fatalf("screen = %v, want setup", h.game.screen)
@@ -231,6 +232,17 @@ func (h *harness) startScriptedGame(tcID string) {
 	started.engineSub = nil
 	h.send(started)
 	h.pump()
+}
+
+// focusPlayBot puts dashboard focus on content.playbot, the way a fresh
+// session with no resume already lands (NewGame's default). Tests call this
+// explicitly rather than relying on that default so they still work from
+// any dashboard state a prior step left behind.
+func (h *harness) focusPlayBot() {
+	h.t.Helper()
+	h.game.screen = scrDashboard
+	h.game.dash.Tab = tabPlay
+	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
 }
 
 func (h *harness) tcIndexOf(id string) int {

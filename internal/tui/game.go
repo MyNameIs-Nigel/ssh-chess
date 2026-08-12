@@ -29,11 +29,11 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
-	"github.com/mynameis-nigel/ssh-chess/internal/version"
 )
 
 // Model is the Bubble Tea model interface, aliased so internal/server never
@@ -98,10 +98,20 @@ type Game struct {
 	overlay       overlay
 	errText       string
 
-	// Lobby. The resume card is not a field: it is derived from the live
-	// snapshot on every render by resumeCardNow, so its clock keeps running.
-	lobbySel int
-	record   store.Record
+	// Dashboard. The resume card is not a field: it is derived from the
+	// live snapshot on every render by resumeCardNow, so its clock keeps
+	// running even when nothing else about the model changes.
+	dash                dashboardState
+	tabFocus            map[tabID]focus.State
+	userMovedFocus      bool
+	helpViaQuestion     bool
+	awaitingResumeFocus bool
+	record              store.Record
+
+	// Appearance saves: docs/redesign/04's serialized/coalesced write. See
+	// appearance.go.
+	saveInFlight bool
+	saveWarn     bool
 
 	// Setup.
 	setupSel setupField
@@ -125,9 +135,6 @@ type Game struct {
 
 	// Result.
 	resultSel int
-
-	// Profile.
-	chromeIndex int
 
 	reg       *hitbox.Registry
 	lastInput time.Time
@@ -153,7 +160,7 @@ func NewGame(sess Session, deps Deps) *Game {
 		pref:       sess.Preference,
 		width:      sess.Width,
 		height:     sess.Height,
-		screen:     scrTitle,
+		screen:     scrDashboard,
 		level:      3,
 		tcIndex:    0,
 		colour:     colourWhite,
@@ -162,8 +169,14 @@ func NewGame(sess Session, deps Deps) *Game {
 		reg:        hitbox.New(),
 		matchID:    "",
 		setupSel:   fieldLevel,
+		tabFocus:   make(map[tabID]focus.State),
 	}
-	g.chromeIndex = chromeIndexOf(sess.Appearance.Chrome)
+	// Direct entry (docs/redesign/00-ux-vision, "The live PRESS ANY KEY title
+	// gate is removed"): a new session lands on PLAY with Play a Bot focused.
+	// If a resumable match is attached, matchStarted's resumed branch moves
+	// focus to Resume once it is actually ready — never before, and never if
+	// the player has already moved focus by then.
+	g.dash = dashboardState{Tab: tabPlay, Focus: focus.State{Region: focus.RegionContent, Item: "content.playbot"}}
 	g.lastInput = deps.Now()
 	return g
 }
@@ -225,6 +238,9 @@ func (g *Game) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case matchStartedMsg:
 		return g, g.matchStarted(m)
 
+	case appearanceSavedMsg:
+		return g, g.appearanceSaved(m)
+
 	case errMsg:
 		g.showError(m.err)
 		return g, nil
@@ -253,19 +269,14 @@ func (g *Game) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	switch g.screen {
-	case scrTitle:
-		g.screen = scrLobby
-		return g, nil
-	case scrLobby:
-		return g.handleLobbyKey(key)
+	case scrDashboard:
+		return g.handleDashboardKey(key)
 	case scrSetup:
 		return g.handleSetupKey(key)
 	case scrBoard:
 		return g.handleBoardKey(msg, key)
 	case scrResult:
 		return g.handleResultKey(key)
-	case scrArchive, scrProfile:
-		return g.handleSimpleScreenKey(key)
 	}
 	return g, nil
 }
@@ -295,6 +306,15 @@ func (g *Game) handleOverlayKey(key string) (tea.Model, tea.Cmd) {
 		// phase1/04's state machine owns the promotion choice; this overlay
 		// only says what the keys are.
 		return g.handleBoardKey(tea.KeyPressMsg{}, key)
+	case ovDisconnectConfirm:
+		switch key {
+		case "y", "Y":
+			g.quitting = true
+			return g, tea.Quit
+		case "n", "N", "esc":
+			g.overlay = ovNone
+		}
+		return g, nil
 	default:
 		// Help, locked and error all dismiss on any key.
 		g.overlay = ovNone
@@ -302,56 +322,17 @@ func (g *Game) handleOverlayKey(key string) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (g *Game) handleLobbyKey(key string) (tea.Model, tea.Cmd) {
-	items, actions := g.lobbyRows()
-	switch key {
-	case "up", "k":
-		g.lobbySel = wrap(g.lobbySel-1, len(items))
-	case "down", "j":
-		g.lobbySel = wrap(g.lobbySel+1, len(items))
-	case "q":
-		g.quitting = true
-		return g, tea.Quit
-	case "?":
-		g.overlay = ovHelp
-	case "enter", " ":
-		if g.lobbySel < 0 || g.lobbySel >= len(actions) {
-			return g, nil
-		}
-		return g.doLobbyAction(actions[g.lobbySel])
-	}
-	return g, nil
-}
-
-func (g *Game) doLobbyAction(a lobbyAction) (tea.Model, tea.Cmd) {
-	switch a {
-	case actResume:
-		if g.sub != nil && g.haveSnap {
-			g.screen = scrBoard
-		}
-	case actPlayBot:
-		g.screen = scrSetup
-		g.setupSel = fieldLevel
-	case actMultiplayer:
-		// Not silently unselectable: a menu item that ignores you reads as a
-		// bug. Phase 3 deletes this overlay and the Locked flag together.
-		g.overlay = ovLocked
-	case actArchive:
-		g.screen = scrArchive
-	case actProfile:
-		g.screen = scrProfile
-	case actQuit:
-		g.quitting = true
-		return g, tea.Quit
-	}
-	return g, nil
-}
-
 func (g *Game) handleSetupKey(key string) (tea.Model, tea.Cmd) {
 	rows := g.setupRows()
 	switch key {
 	case "esc":
-		g.screen = scrLobby
+		// esc from setup returns to Play and restores play.bot, per
+		// docs/redesign/04's "Back and idle behavior" — never a general
+		// "wherever we came from", always this one destination.
+		g.screen = scrDashboard
+		g.dash.Tab = tabPlay
+		g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
+		g.rememberTabFocus()
 	case "q":
 		g.quitting = true
 		return g, tea.Quit
@@ -414,10 +395,12 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 			return g, nil
 		case "esc":
 			// Leaving the board does not leave the match: the clock keeps
-			// running and the lobby shows the resume card. Landing on RESUME
-			// is the point — it is why they are looking at the lobby.
-			g.screen = scrLobby
-			g.lobbySel = 0
+			// running and Play shows the Resume card. Landing on RESUME is
+			// the point — it is why they are looking at the dashboard.
+			g.screen = scrDashboard
+			g.dash.Tab = tabPlay
+			g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.resume"}
+			g.rememberTabFocus()
 			return g, nil
 		case "q":
 			g.quitting = true
@@ -454,7 +437,10 @@ func (g *Game) handleResultKey(key string) (tea.Model, tea.Cmd) {
 		return g, tea.Quit
 	case "esc":
 		g.leaveMatch()
-		g.screen = scrLobby
+		g.screen = scrDashboard
+		g.dash.Tab = tabPlay
+		g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
+		g.rememberTabFocus()
 	case "enter", " ":
 		switch g.resultSel {
 		case 0: // rematch, colours swapped
@@ -467,84 +453,19 @@ func (g *Game) handleResultKey(key string) (tea.Model, tea.Cmd) {
 			return g, g.startMatchCmd()
 		case 1:
 			g.leaveMatch()
-			g.screen = scrArchive
+			g.screen = scrDashboard
+			g.dash.Tab = tabGames
+			g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.archive"}
+			g.rememberTabFocus()
 		default:
 			g.leaveMatch()
-			g.screen = scrLobby
+			g.screen = scrDashboard
+			g.dash.Tab = tabPlay
+			g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
+			g.rememberTabFocus()
 		}
 	}
 	return g, nil
-}
-
-func (g *Game) handleSimpleScreenKey(key string) (tea.Model, tea.Cmd) {
-	if g.screen == scrProfile {
-		switch key {
-		case "left", "h":
-			return g, g.cycleChrome(-1)
-		case "right", "l", "enter", " ":
-			return g, g.cycleChrome(1)
-		}
-	}
-	switch key {
-	case "q":
-		g.quitting = true
-		return g, tea.Quit
-	case "?":
-		g.overlay = ovHelp
-	case "esc", "enter", " ", "backspace":
-		g.screen = scrLobby
-	}
-	return g, nil
-}
-
-// cycleChrome changes the chrome theme now and remembers it for next time.
-//
-// Both halves come from the same keypress, and they are deliberately not
-// coupled: the re-render is immediate because every screen from here on reads
-// g.appearance, and the store write is fire-and-forget because blocking a
-// keystroke on a database round trip for a cosmetic preference is worse than
-// losing the preference.
-//
-// This is the existing Phase 2 single-control theme picker on the Profile
-// screen; it changes only the chrome half of the appearance, which is why
-// board and size stay exactly as they were resolved — redesign/02 keeps
-// Chrome, Board and Size independently choosable in the store, but the
-// full Chrome/Board/Size Profile UI arrives in redesign/04. Writing through
-// SetAppearance (not the deprecated SetTheme) is what keeps this a
-// production caller of the new atomic API rather than the old one.
-func (g *Game) cycleChrome(d int) tea.Cmd {
-	all := theme.ChromeAll()
-	if len(all) == 0 {
-		return nil
-	}
-	g.chromeIndex = wrap(g.chromeIndex+d, len(all))
-	g.appearance.Chrome = all[g.chromeIndex]
-	g.pref.Chrome = g.appearance.Chrome.Name
-
-	pref := g.pref
-	fp := g.sess.Identity.Fingerprint
-	st := g.deps.Store
-	log := g.deps.Log
-	if st == nil || fp == "" {
-		return nil
-	}
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
-		defer cancel()
-		if err := st.SetAppearance(ctx, fp, pref); err != nil {
-			log.Error("could not save appearance preference", "chrome", pref.Chrome, "error", err)
-		}
-		return nil
-	}
-}
-
-func chromeIndexOf(t theme.ChromeTheme) int {
-	for i, candidate := range theme.ChromeAll() {
-		if candidate.Name == t.Name {
-			return i
-		}
-	}
-	return 0
 }
 
 // play submits a move the input state machine produced.
@@ -652,8 +573,11 @@ func (g *Game) idleExpired() bool {
 	}
 	// Never kick a player out of a live game. Their clock is running; that is
 	// the pressure, and adding a second one would only take games away from
-	// people who are thinking.
-	if g.screen == scrBoard && g.haveSnap && !g.snap.Over() {
+	// people who are thinking. The exemption follows attached match state,
+	// not which screen is on top — a live match stays exempt even while its
+	// Resume control is merely visible on the dashboard (docs/redesign/04,
+	// "Back and idle behavior").
+	if g.resumeAvailable() {
 		return false
 	}
 	return g.now().Sub(g.lastInput) >= g.deps.IdleTimeout
@@ -703,20 +627,24 @@ func (g *Game) View() tea.View {
 
 	var body string
 	switch g.screen {
-	case scrTitle:
-		body = view.RenderTitle(g.titleView(), g.appearance, w, h, g.reg)
-	case scrLobby:
-		body = view.RenderLobby(g.lobbyView(), g.appearance, w, h, g.reg)
+	case scrDashboard:
+		g.reconcileDashboardFocus()
+		switch g.dash.Tab {
+		case tabPlay:
+			body = view.RenderPlay(g.playView(), g.appearance, w, h, g.reg)
+		case tabGames:
+			body = view.RenderGames(g.gamesView(), g.appearance, w, h, g.reg)
+		case tabProfile:
+			body = view.RenderProfile(g.profileView(), g.appearance, w, h, g.reg)
+		case tabHelp:
+			body = view.RenderHelp(g.helpView(), g.appearance, w, h, g.reg)
+		}
 	case scrSetup:
 		body = view.RenderLobby(g.setupView(), g.appearance, w, h, g.reg)
 	case scrBoard:
 		body = view.RenderBoard(g.boardView(), g.appearance, w, h, g.reg)
 	case scrResult:
 		body = view.RenderLegacyResult(g.resultView(), g.appearance, w, h, g.reg)
-	case scrArchive:
-		body = view.RenderArchive(g.archiveView(), g.appearance, w, h, g.reg)
-	case scrProfile:
-		body = view.RenderLegacyProfile(g.profileView(), g.appearance, w, h, g.reg)
 	}
 
 	v := tea.NewView(g.compositeView(body))
@@ -724,27 +652,6 @@ func (g *Game) View() tea.View {
 	v.WindowTitle = "GAMBIT"
 	v.BackgroundColor = backgroundOf(g.appearance)
 	return v
-}
-
-func (g *Game) titleView() view.TitleView {
-	return view.TitleView{
-		Version:  version.Version,
-		Channel:  version.Channel,
-		Tagline:  "Bots or humans. Real clocks.",
-		Handle:   g.handle,
-		Menu:     []view.MenuItem{{Label: "PRESS ANY KEY", Hint: "to begin"}},
-		Selected: 0,
-	}
-}
-
-func (g *Game) lobbyView() view.LobbyView {
-	items, _ := g.lobbyRows()
-	return view.LobbyView{
-		Handle:   g.handle,
-		Modes:    items,
-		Selected: g.lobbySel,
-		Resume:   g.resumeCardNow(),
-	}
 }
 
 func (g *Game) setupView() view.LobbyView {
@@ -801,7 +708,7 @@ func (g *Game) keybar() string {
 
 func (g *Game) resultView() view.LegacyResultView {
 	board := g.boardView()
-	board.Keybar = "↑↓ SELECT · ENTER · ESC LOBBY"
+	board.Keybar = "↑↓ SELECT · ENTER · ESC DASHBOARD"
 	return view.LegacyResultView{
 		Board:    board,
 		Headline: resultHeadline(g.snap, g.seat),
@@ -809,28 +716,6 @@ func (g *Game) resultView() view.LegacyResultView {
 		Record:   view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
 		Actions:  resultActions,
 		Selected: g.resultSel,
-	}
-}
-
-func (g *Game) archiveView() view.ArchiveView {
-	return view.ArchiveView{
-		Rows:     nil,
-		Selected: 0,
-		Page:     1,
-		Pages:    1,
-		PGN: "The archive arrives in beta.\n\n" +
-			"Finished games are already being kept — every match is stored as\n" +
-			"its move list, so nothing needs migrating when the screen lands.\n\n" +
-			"Press ESC to go back.",
-	}
-}
-
-func (g *Game) profileView() view.LegacyProfileView {
-	return view.LegacyProfileView{
-		Handle: g.handle,
-		Record: view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
-		Stats:  g.profileRows(),
-		Since:  "",
 	}
 }
 
