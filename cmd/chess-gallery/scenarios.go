@@ -21,6 +21,10 @@ type scenario struct {
 	Width   int
 	Height  int
 	Dialog  string
+	// Mode is the GameplayView.Mode a board-screen scenario renders through
+	// — "" resolves to live, the wired production default. Every other
+	// screen ignores it.
+	Mode string
 }
 
 // scenarios is the reviewed manifest redesign/03 requires at minimum. Every
@@ -119,6 +123,26 @@ func scenarios() []scenario {
 		}
 	}
 
+	// Every GameplayView.Mode over the same position, proving redesign/06's
+	// live/spectator/playback/result composition shares one renderer even
+	// though only live and result are wired to production behavior.
+	for _, m := range []string{"live", "spectator", "playback", "result"} {
+		out = append(out, scenario{
+			Name: "gameplay-mode-" + m, Desc: "GameplayView.Mode " + m + " over the same position",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Width: 100, Height: 30, Mode: m,
+		})
+	}
+
+	// The largest-fit downshift itself: an explicit Large preference on a
+	// terminal too short for it, so the manifest carries a reviewable
+	// example of BoardFit.Reason rather than only unit-test coverage of it.
+	out = append(out, scenario{
+		Name: "board-large-downshifts-at-80x24", Desc: "Large requested at 80x24 safely downshifts to Standard",
+		Screen: view.ScreenBoard, Fixture: "default", Chrome: "ivory", Board: "ivory", Size: "large",
+		Width: 80, Height: 24,
+	})
+
 	// Parchment chrome + Ivory board and Ivory chrome + Parchment board.
 	out = append(out,
 		scenario{
@@ -213,7 +237,11 @@ func renderScenario(sc scenario) (string, error) {
 	if dialog == "" {
 		dialog = "none"
 	}
-	out, err := renderScreen(sc.Screen, f, a, w, h, dialog)
+	mode, err := modeByName(sc.Mode)
+	if err != nil {
+		return "", fmt.Errorf("scenario %q: %w", sc.Name, err)
+	}
+	out, err := renderScreen(sc.Screen, f, a, w, h, dialog, mode)
 	if err != nil {
 		return "", fmt.Errorf("scenario %q: %w", sc.Name, err)
 	}

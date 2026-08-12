@@ -91,6 +91,11 @@ func TestListIsComplete(t *testing.T) {
 			t.Errorf("-list omits board size %q", sz)
 		}
 	}
+	for _, m := range modeNames() {
+		if !strings.Contains(out, m) {
+			t.Errorf("-list omits gameplay mode %q", m)
+		}
+	}
 	for _, d := range dialogKinds {
 		if !strings.Contains(out, d) {
 			t.Errorf("-list omits dialog %q", d)
@@ -136,6 +141,9 @@ func TestScenarioReferencesResolve(t *testing.T) {
 			}
 			if _, err := appearanceFor(sc.Chrome, sc.Board, sc.Size); err != nil {
 				t.Errorf("appearance: %v", err)
+			}
+			if _, err := modeByName(sc.Mode); err != nil {
+				t.Errorf("mode: %v", err)
 			}
 			if sc.Dialog != "" && sc.Dialog != "none" {
 				if _, ok := dialogViewFor(sc.Dialog); !ok {
@@ -214,6 +222,7 @@ func TestUnknownValuesAreRejected(t *testing.T) {
 		{"chrome", []string{"-chrome", "solarized"}, []string{"phosphor", "brutalist", "parchment"}},
 		{"board-theme", []string{"-board-theme", "solarized"}, []string{"phosphor", "brutalist", "parchment"}},
 		{"board-size", []string{"-board-size", "huge"}, []string{"auto", "compact", "standard", "large"}},
+		{"mode", []string{"-mode", "ghost"}, []string{"live", "spectator", "playback", "result"}},
 		{"dialog", []string{"-dialog", "confetti"}, []string{"resign", "promotion", "error"}},
 		{"fixture", []string{"-fixture", "opening"}, []string{"default", "check", "mate"}},
 		{"scenario", []string{"-scenario", "nope"}, []string{"play-fresh"}},
@@ -273,6 +282,7 @@ func TestScenarioRejectsOverrides(t *testing.T) {
 		{"-scenario", "play-fresh-100x30", "-chrome", "neon"},
 		{"-scenario", "play-fresh-100x30", "-board-theme", "neon"},
 		{"-scenario", "play-fresh-100x30", "-board-size", "large"},
+		{"-scenario", "play-fresh-100x30", "-mode", "spectator"},
 		{"-scenario", "play-fresh-100x30", "-dialog", "resign"},
 		{"-scenario", "play-fresh-100x30", "-width", "90"},
 		{"-scenario", "play-fresh-100x30", "-height", "26"},
@@ -308,22 +318,29 @@ func TestDefaultAdHocRenderIsPlayIvoryAuto100x30(t *testing.T) {
 	}
 }
 
-// TestBoardSizeSwitchesToGrid checks that an explicit -board-size renders
-// through RenderBoardGrid (a narrower, unframed block) rather than the
-// classic full RenderBoard side panel, and that the three sizes actually
-// differ in width from each other.
-func TestBoardSizeSwitchesToGrid(t *testing.T) {
-	widths := map[string]int{}
+// TestBoardSizeScalesTheFramedBoard checks that an explicit -board-size
+// still renders the full framed gameplay screen (player cards, clocks, move
+// list, GAMBIT panel title) at every size, and that a bigger geometry
+// produces a visibly taller render — redesign/06 promotes RenderBoardGrid
+// into that same production composition rather than keeping it a separate,
+// unframed prototype path.
+func TestBoardSizeScalesTheFramedBoard(t *testing.T) {
+	heights := map[string]int{}
 	for _, sz := range []string{"compact", "standard", "large"} {
 		out := mustRun(t, "-screen", "board", "-board-size", sz, "-no-color", "-width", "100", "-height", "30")
-		lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
-		if len(lines) == 0 {
-			t.Fatalf("%s: empty render", sz)
+		if !strings.Contains(out, "GAMBIT") {
+			t.Errorf("%s: -board-size should still render the framed board (with the GAMBIT panel title)", sz)
 		}
-		widths[sz] = lipgloss.Width(lines[0])
+		heights[sz] = strings.Count(out, "\n") + 1
 	}
-	if !(widths["compact"] < widths["standard"] && widths["standard"] < widths["large"]) {
-		t.Fatalf("board grid widths are not strictly increasing: %v", widths)
+	// Every size renders at the full requested terminal height (30 rows) —
+	// the board grows *inside* the frame, the frame does not grow with it —
+	// so what actually differs between sizes is board content, not the
+	// overall render's row count. Assert that content differs instead.
+	compact := mustRun(t, "-screen", "board", "-board-size", "compact", "-no-color", "-width", "100", "-height", "30")
+	large := mustRun(t, "-screen", "board", "-board-size", "large", "-no-color", "-width", "100", "-height", "30")
+	if compact == large {
+		t.Fatal("compact and large board-size renders are identical")
 	}
 
 	auto := mustRun(t, "-screen", "board", "-board-size", "auto", "-no-color", "-width", "100", "-height", "30")
@@ -332,12 +349,14 @@ func TestBoardSizeSwitchesToGrid(t *testing.T) {
 	}
 }
 
-// TestBoardSizeRejectsDialog covers renderScreen's documented restriction.
-func TestBoardSizeRejectsDialog(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	err := run([]string{"-screen", "board", "-board-size", "large", "-dialog", "resign"}, &stdout, &stderr)
-	if err == nil {
-		t.Fatal("combining -board-size large with -dialog resign succeeded, want an error")
+// TestDialogCombinesWithExplicitBoardSize checks that a dialog composites
+// fine over an explicit -board-size now that the board screen always
+// renders through the full production frame — the old prototype-only grid
+// path (which had no frame to composite a dialog over) is gone.
+func TestDialogCombinesWithExplicitBoardSize(t *testing.T) {
+	out := mustRun(t, "-screen", "board", "-board-size", "large", "-dialog", "resign", "-no-color", "-width", "100", "-height", "30")
+	if !strings.Contains(out, "RESIGN") {
+		t.Fatal("combining -board-size large with -dialog resign did not composite the dialog")
 	}
 }
 

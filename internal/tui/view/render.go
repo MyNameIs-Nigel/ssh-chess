@@ -111,46 +111,117 @@ func resumeCardRows(a theme.Appearance, r ResumeCard, w int) []string {
 	return strings.Split(panel, "\n")
 }
 
-// RenderBoard draws the flagship screen: the board on the left, player cards,
-// move list and clocks on the right, status and keys along the bottom.
+// RenderBoard draws the flagship live screen: the board at the largest fit
+// permits, player cards, move list and clocks alongside it (or a compact
+// strip above/below when the terminal is too narrow for a side panel),
+// status and keys along the bottom.
+//
+// It is a thin ModeLive entry point over RenderGameplay, which is what lets
+// production and the gallery's spectator/playback/result fixtures share one
+// composition rather than internal/tui growing a second copy of it.
 func RenderBoard(v BoardView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+	return RenderGameplay(GameplayView{Board: v, Mode: ModeLive}, a, w, h, reg...)
+}
+
+// RenderGameplay draws the flagship board screen at any GameplayView.Mode.
+//
+// It derives a fresh BoardFit from a.Size and the terminal on every call —
+// never cached, never ticked — and renders exactly the GameplayLayout that
+// fit chose: the "compute layout, then render exactly that layout" rule
+// 00-ux-vision states for every responsive surface in this codebase.
+func RenderGameplay(v GameplayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
+	fit := ComputeBoardFit(a.Size, w, h)
 	return frame(a, "GAMBIT", w, h, func(inner, rows int) []string {
-		side := inner - BoardWidth - BoardGap
-		if side < 1 {
-			side = 1
+		if fit.Layout.Plan == PlanStacked {
+			return renderStackedGameplay(v, a, fit.Layout.Geometry, inner, rows, w, r)
 		}
-		// Two rows are reserved at the foot for status and keys, and one row
-		// of padding above the board keeps it off the panel's top border.
-		colRows := rows - 3
-		if colRows < BoardHeight {
-			colRows = BoardHeight
-		}
-
-		bx, by := boardOrigin(w, colRows)
-		registerSquares(r, v, bx, by)
-
-		board := centreRows(boardBlock(v, a), colRows)
-		panel := sidePanel(v, a, side, colRows, w >= TrayMinWidth, w >= SpectatorMinWidth)
-
-		out := []string{""}
-		out = append(out, joinColumns(a, board, panel, BoardWidth, BoardGap)...)
-
-		status := v.Status
-		if v.Offer != "" {
-			status = v.Offer
-		}
-		styled := a.Chrome.InkStyle().Render(status)
-		if v.Offer != "" {
-			styled = a.Chrome.WarnStyle().Bold(true).Render(status)
-		} else if v.CheckAt >= 0 {
-			styled = a.Chrome.DangerStyle().Render(status)
-		}
-		out = padTo(out, rows-2)
-		out = append(out, a.Chrome.Fill(1)+styled)
-		out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(v.Keybar))
-		return out
+		return renderSideBySideGameplay(v, a, fit.Layout, inner, rows, w, r)
 	})
+}
+
+// renderSideBySideGameplay is the PlanSideBySide composition: the board on
+// the perspective-leading (left) side, both player cards, the move list and
+// status/keybar in a panel beside it.
+func renderSideBySideGameplay(v GameplayView, a theme.Appearance, layout GameplayLayout, inner, rows, w int, reg *hitbox.Registry) []string {
+	bv := v.Board
+	g := layout.Geometry
+	bw, bh := boardBlockSize(g)
+
+	side := layout.PanelWidth
+	if side < 1 {
+		side = 1
+	}
+	// Two rows are reserved at the foot for status and keys, and one row of
+	// padding above the board keeps it off the panel's top border.
+	colRows := max(bh, rows-3)
+
+	bx, by := boardOriginFor(g, w, colRows)
+	if v.Mode.interactive() {
+		registerBoardHitboxes(reg, bv, g, bx, by)
+	}
+
+	board := centreRows(RenderBoardGrid(bv, a, g), colRows)
+	panel := sidePanel(bv, a, side, colRows, w >= TrayMinWidth, w >= SpectatorMinWidth)
+
+	out := []string{""}
+	out = append(out, joinColumns(a, board, panel, bw, BoardGap)...)
+
+	out = padTo(out, rows-2)
+	out = append(out, a.Chrome.Fill(1)+gameplayStatusLine(bv, a))
+	out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(bv.Keybar))
+	return out
+}
+
+// renderStackedGameplay is the PlanStacked fallback: a compact player strip
+// above the board, the board, the other side's strip, then status and
+// keybar. The move list is the one thing it omits — 00-ux-vision's
+// required-information order trims moves before it ever trims a clock, a
+// name, status or the keybar.
+func renderStackedGameplay(v GameplayView, a theme.Appearance, g BoardGeometry, inner, rows, w int, reg *hitbox.Registry) []string {
+	bv := v.Board
+	bw, _ := boardBlockSize(g)
+	pad := max(0, (inner-bw)/2)
+
+	topSide, botSide := Black, White
+	topCard, botCard := bv.Black, bv.White
+	if bv.Flipped {
+		topSide, botSide = White, Black
+		topCard, botCard = bv.White, bv.Black
+	}
+
+	out := playerCard(a, topSide, topCard, inner, false)
+	boardRow := len(out)
+
+	for _, row := range RenderBoardGrid(bv, a, g) {
+		out = append(out, a.Chrome.Fill(pad)+row)
+	}
+	if v.Mode.interactive() {
+		x0, _ := shellOrigin(w)
+		registerBoardHitboxes(reg, bv, g, x0+pad, 1+boardRow)
+	}
+
+	out = append(out, playerCard(a, botSide, botCard, inner, false)...)
+	out = append(out, a.Chrome.Fill(1)+gameplayStatusLine(bv, a))
+	out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(bv.Keybar))
+	return out
+}
+
+// gameplayStatusLine resolves the board's status/offer/check styling —
+// shared between both gameplay plans so a draw offer or a check reads
+// identically whichever one is chosen.
+func gameplayStatusLine(v BoardView, a theme.Appearance) string {
+	status := v.Status
+	if v.Offer != "" {
+		status = v.Offer
+	}
+	styled := a.Chrome.InkStyle().Render(status)
+	if v.Offer != "" {
+		styled = a.Chrome.WarnStyle().Bold(true).Render(status)
+	} else if v.CheckAt >= 0 {
+		styled = a.Chrome.DangerStyle().Render(status)
+	}
+	return styled
 }
 
 // RenderLegacyResult draws the Phase 1/2 game-over screen: what happened, the

@@ -319,6 +319,17 @@ func boardOrigin(w, colRows int) (x, y int) {
 	return pad + 1, 2 + max(0, colRows-BoardHeight)/2
 }
 
+// boardOriginFor is boardOrigin generalised to any geometry's own board
+// block height, for the scalable side-by-side gameplay layout — the x
+// formula is identical (the board always sits at the panel's left edge
+// regardless of geometry), only the height a short colRows centres against
+// changes.
+func boardOriginFor(g BoardGeometry, w, colRows int) (x, y int) {
+	x, _ = shellOrigin(w)
+	_, bh := boardBlockSize(g)
+	return x, 2 + max(0, colRows-bh)/2
+}
+
 // playerCard renders one side's two-row identity block.
 func playerCard(a theme.Appearance, side Color, c PlayerCard, w int, showTray bool) []string {
 	head := presence(a, c.Connected) + a.Chrome.Fill(1) + a.Chrome.AccentStyle().Render(side.String())
