@@ -712,11 +712,11 @@ func (g *Game) View() tea.View {
 	case scrBoard:
 		body = view.RenderBoard(g.boardView(), g.appearance, w, h, g.reg)
 	case scrResult:
-		body = view.RenderResult(g.resultView(), g.appearance, w, h, g.reg)
+		body = view.RenderLegacyResult(g.resultView(), g.appearance, w, h, g.reg)
 	case scrArchive:
 		body = view.RenderArchive(g.archiveView(), g.appearance, w, h, g.reg)
 	case scrProfile:
-		body = view.RenderProfile(g.profileView(), g.appearance, w, h, g.reg)
+		body = view.RenderLegacyProfile(g.profileView(), g.appearance, w, h, g.reg)
 	}
 
 	v := tea.NewView(g.compositeView(body))
@@ -799,10 +799,10 @@ func (g *Game) keybar() string {
 	return boardKeybar
 }
 
-func (g *Game) resultView() view.ResultView {
+func (g *Game) resultView() view.LegacyResultView {
 	board := g.boardView()
 	board.Keybar = "↑↓ SELECT · ENTER · ESC LOBBY"
-	return view.ResultView{
+	return view.LegacyResultView{
 		Board:    board,
 		Headline: resultHeadline(g.snap, g.seat),
 		Detail:   resultDetail(g.snap),
@@ -825,8 +825,8 @@ func (g *Game) archiveView() view.ArchiveView {
 	}
 }
 
-func (g *Game) profileView() view.ProfileView {
-	return view.ProfileView{
+func (g *Game) profileView() view.LegacyProfileView {
+	return view.LegacyProfileView{
 		Handle: g.handle,
 		Record: view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
 		Stats:  g.profileRows(),

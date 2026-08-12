@@ -10,91 +10,6 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-// Screen names one renderable screen. The string values are the gallery's
-// -screen flag and the golden-file basenames, so they are stable.
-type Screen string
-
-// The six screens.
-const (
-	ScreenTitle   Screen = "title"
-	ScreenLobby   Screen = "lobby"
-	ScreenBoard   Screen = "board"
-	ScreenResult  Screen = "result"
-	ScreenArchive Screen = "archive"
-	ScreenProfile Screen = "profile"
-)
-
-// Screens lists every screen in display order.
-func Screens() []Screen {
-	return []Screen{ScreenTitle, ScreenLobby, ScreenBoard, ScreenResult, ScreenArchive, ScreenProfile}
-}
-
-// Description is the one-line summary `chess-gallery -list` prints.
-func (s Screen) Description() string {
-	switch s {
-	case ScreenTitle:
-		return "Splash, version, and the top-level menu"
-	case ScreenLobby:
-		return "Mode select, resume card, and watchable games"
-	case ScreenBoard:
-		return "The flagship: board, clocks, move list, status"
-	case ScreenResult:
-		return "Game over — headline, final position, what next"
-	case ScreenArchive:
-		return "Finished games, with PGN for the selected row"
-	case ScreenProfile:
-		return "Your handle, record, and lifetime stats"
-	}
-	return ""
-}
-
-// Render dispatches to the renderer for one screen. It is the gallery's entry
-// point; the live TUI calls the typed functions directly.
-//
-// A mismatched view struct is an error rather than a panic: the gallery is a
-// developer tool and a clear message beats a stack trace.
-func Render(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.Registry) (string, error) {
-	switch screen {
-	case ScreenTitle:
-		tv, ok := v.(TitleView)
-		if !ok {
-			return "", fmt.Errorf("screen %q needs a TitleView, got %T", screen, v)
-		}
-		return RenderTitle(tv, a, w, h, reg...), nil
-	case ScreenLobby:
-		lv, ok := v.(LobbyView)
-		if !ok {
-			return "", fmt.Errorf("screen %q needs a LobbyView, got %T", screen, v)
-		}
-		return RenderLobby(lv, a, w, h, reg...), nil
-	case ScreenBoard:
-		bv, ok := v.(BoardView)
-		if !ok {
-			return "", fmt.Errorf("screen %q needs a BoardView, got %T", screen, v)
-		}
-		return RenderBoard(bv, a, w, h, reg...), nil
-	case ScreenResult:
-		rv, ok := v.(ResultView)
-		if !ok {
-			return "", fmt.Errorf("screen %q needs a ResultView, got %T", screen, v)
-		}
-		return RenderResult(rv, a, w, h, reg...), nil
-	case ScreenArchive:
-		av, ok := v.(ArchiveView)
-		if !ok {
-			return "", fmt.Errorf("screen %q needs an ArchiveView, got %T", screen, v)
-		}
-		return RenderArchive(av, a, w, h, reg...), nil
-	case ScreenProfile:
-		pv, ok := v.(ProfileView)
-		if !ok {
-			return "", fmt.Errorf("screen %q needs a ProfileView, got %T", screen, v)
-		}
-		return RenderProfile(pv, a, w, h, reg...), nil
-	}
-	return "", fmt.Errorf("unknown screen %q", screen)
-}
-
 // RenderTitle draws the splash. It is the first thing a player sees after the
 // arcade bridge hands them over, so it stays well inside one screen and never
 // scrolls.
@@ -238,9 +153,10 @@ func RenderBoard(v BoardView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 	})
 }
 
-// RenderResult draws the game-over screen: what happened, the final position,
-// and what to do next.
-func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+// RenderLegacyResult draws the Phase 1/2 game-over screen: what happened, the
+// final position, and what to do next. It is superseded by the boxed-action
+// ResultView/RenderResult in dashboard.go; internal/tui still calls this one.
+func RenderLegacyResult(v LegacyResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	return frame(a, "GAME OVER", w, h, func(inner, rows int) []string {
 		side := inner - BoardWidth - BoardGap
 		if side < 1 {
@@ -352,8 +268,11 @@ func wrapPGN(a theme.Appearance, pgn string, w int) []string {
 	return out
 }
 
-// RenderProfile draws the player's handle, record and lifetime stats.
-func RenderProfile(v ProfileView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+// RenderLegacyProfile draws the Phase 1/2 profile screen: handle, record and
+// lifetime stats, with no Appearance section. It is superseded by the
+// Appearance-aware ProfileView/RenderProfile in dashboard.go; internal/tui
+// still calls this one.
+func RenderLegacyProfile(v LegacyProfileView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	return frame(a, "PROFILE", w, h, func(inner, rows int) []string {
 		out := []string{""}
 

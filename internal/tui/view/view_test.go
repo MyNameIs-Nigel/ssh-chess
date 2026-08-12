@@ -598,3 +598,30 @@ func TestPanelDropOrder(t *testing.T) {
 		assertMaxWidth(t, RenderBoard(v, a, c.w, 30), c.w)
 	}
 }
+
+// TestLegacyRenderersSurviveZeroValue keeps the Phase 1/2 renderers
+// internal/tui still calls directly — RenderTitle, RenderLobby,
+// RenderArchive, RenderLegacyResult and RenderLegacyProfile — to the same
+// totality bar as every redesigned renderer, even though they no longer
+// participate in Screens()/Render() or this package's per-screen golden
+// sweep (redesign/03 replaced that sweep's screen set; it did not touch
+// these five renderers' own contract).
+func TestLegacyRenderersSurviveZeroValue(t *testing.T) {
+	for _, a := range testAppearances() {
+		t.Run(a.Chrome.Name, func(t *testing.T) {
+			for name, out := range map[string]string{
+				"title":          RenderTitle(TitleView{}, a, MinWidth, MinHeight),
+				"lobby":          RenderLobby(LobbyView{}, a, MinWidth, MinHeight),
+				"archive":        RenderArchive(ArchiveView{}, a, MinWidth, MinHeight),
+				"legacy-result":  RenderLegacyResult(LegacyResultView{}, a, MinWidth, MinHeight),
+				"legacy-profile": RenderLegacyProfile(LegacyProfileView{}, a, MinWidth, MinHeight),
+			} {
+				if strings.TrimSpace(out) == "" {
+					t.Fatalf("%s: render is empty", name)
+				}
+				assertMaxWidth(t, out, MinWidth)
+				assertRowCount(t, out, MinHeight)
+			}
+		})
+	}
+}
