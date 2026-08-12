@@ -168,9 +168,12 @@ func (g *Game) matchStarted(m matchStartedMsg) tea.Cmd {
 	if m.showBoard {
 		g.screen = scrBoard
 	} else {
-		// A resume lands on the lobby rather than the board, and RESUME is the
-		// row it lands on. The card itself is derived at render time.
-		g.lobbySel = 0
+		// A resume lands on Play rather than the board. haveSnap is still
+		// false here — the first EventSync has not arrived yet — so the
+		// Resume control cannot be focused until replace() sees it; see
+		// awaitingResumeFocus there for the "do not steal focus from a
+		// player who already moved" half of docs/redesign/04's rule.
+		g.awaitingResumeFocus = true
 	}
 	return tea.Batch(cmds...)
 }

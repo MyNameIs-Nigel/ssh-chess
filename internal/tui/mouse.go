@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 )
 
@@ -19,12 +22,9 @@ func (g *Game) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 		// A click anywhere dismisses a dismissible overlay, and is swallowed
 		// by the ones that need an answer.
 		switch g.overlay {
-		case ovHelp, ovLocked, ovError:
+		case ovHelp, ovLocked, ovError, ovArchiveInfo, ovWatchLocked:
 			g.overlay = ovNone
 		}
-		return g, nil
-	}
-	if g.screen != scrBoard || !g.haveSnap {
 		return g, nil
 	}
 
@@ -33,6 +33,14 @@ func (g *Game) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return g, nil
 	}
+
+	if g.screen == scrDashboard {
+		return g.handleDashboardClick(box.ID)
+	}
+	if g.screen != scrBoard || !g.haveSnap {
+		return g, nil
+	}
+
 	sq, ok := box.Data.(int)
 	if !ok {
 		return g, nil
@@ -47,6 +55,38 @@ func (g *Game) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 		g.play(mv)
 	}
 	return g, nil
+}
+
+// handleDashboardClick is a left click on any dashboard hitbox. Mouse and
+// keyboard converge on the same activate dispatcher: the box's own id
+// (registered by view.RenderPlay/Games/Profile/Help as the control's
+// semantic focus.ID string, never parsed or inferred) becomes the new focus,
+// and is then activated exactly as Enter on that control would be
+// (docs/redesign/04, "Full keyboard and mouse parity").
+func (g *Game) handleDashboardClick(boxID string) (tea.Model, tea.Cmd) {
+	if boxID == "" {
+		return g, nil
+	}
+	id := focus.ID(boxID)
+	g.dash.Focus = focus.State{Region: regionOfBoxID(id), Item: id}
+	g.userMovedFocus = true
+	g.rememberTabFocus()
+	return g.activate(id)
+}
+
+// regionOfBoxID classifies a clicked box id into a focus.Region, purely from
+// which fixed prefix families a dashboard control's own semantic id always
+// uses — not by inspecting the layout, since a clicked appearance pill may
+// not be the one entry the keyboard layout currently carries for its group.
+func regionOfBoxID(id focus.ID) focus.Region {
+	s := string(id)
+	switch {
+	case strings.HasPrefix(s, "tabs."):
+		return focus.RegionTabs
+	case strings.HasPrefix(s, "footer."):
+		return focus.RegionFooter
+	}
+	return focus.RegionContent
 }
 
 // translateKey turns a bubbletea key press into internal/tui/input's own Key.

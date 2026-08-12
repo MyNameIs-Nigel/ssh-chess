@@ -207,6 +207,7 @@ func RenderPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registr
 			c := component.Control{
 				ID: "content.resume", Title: "RESUME", Description: body,
 				Variant: component.Primary, Meta: turn,
+				Focused: v.Shell.Focus.Region == focus.RegionContent && v.Shell.Focus.Item == "content.resume",
 			}
 			out = append(out, strings.Split(component.RenderControl(a.Chrome, c, inner, resumeH), "\n")...)
 			if r != nil {

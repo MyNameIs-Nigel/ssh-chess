@@ -7,6 +7,7 @@ import (
 
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 )
 
@@ -148,6 +149,17 @@ func (g *Game) replace(snap match.Snapshot) {
 	if g.input.Selected >= 0 && snap.ToMove != g.seat.Color() {
 		g.input = input.New(g.input.Cursor)
 	}
+
+	// A resumed match's Resume control was not renderable until this first
+	// snapshot arrived. Claim it now — but only if the player has not moved
+	// focus since entry (docs/redesign/04: "An event must not steal focus
+	// after the player started navigating").
+	if g.awaitingResumeFocus {
+		g.awaitingResumeFocus = false
+		if !g.userMovedFocus && g.screen == scrDashboard && g.dash.Tab == tabPlay {
+			g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.resume"}
+		}
+	}
 }
 
 // applyOffer raises or lowers the draw-offer overlay.
@@ -167,12 +179,21 @@ func (g *Game) applyOffer(ev match.EventOffer) {
 	}
 }
 
-// finish moves to the result screen once the match has a result.
+// finish moves to the result screen once the match has a result — but only
+// if the player is actually looking at the board. A player watching the
+// clock tick down from the dashboard is not yanked onto a result screen out
+// from under them; Resume simply disappears from Play (resumeAvailable
+// already excludes a finished snap.Over() match) and dashboard focus
+// reconciles onto whatever is now nearest, which is "surfacing the result
+// without leaving a dead action" without a special-cased banner
+// (docs/redesign/04, "Play page").
 func (g *Game) finish() {
 	g.stopDriver()
 	if g.screen == scrBoard {
 		g.screen = scrResult
 		g.resultSel = 0
+	} else if g.screen == scrDashboard {
+		g.reconcileDashboardFocus()
 	}
 	if g.overlay == ovDrawOffer || g.overlay == ovResignConfirm || g.overlay == ovPromotion {
 		g.overlay = ovNone

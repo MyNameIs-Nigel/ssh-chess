@@ -1,11 +1,13 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/store"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -21,6 +23,16 @@ const (
 	ovPromotion
 	ovLocked
 	ovError
+	// ovArchiveInfo and ovWatchLocked are the Games page's honest-state
+	// explanations, opened by activating games.archive / games.watch —
+	// 00-ux-vision's "a disabled action that silently ignores Enter looks
+	// broken."
+	ovArchiveInfo
+	ovWatchLocked
+	// ovDisconnectConfirm answers both the dashboard `q` key and Help's
+	// boxed Disconnect control with one confirmation, so neither route can
+	// quit invisibly out from under a running Resume clock.
+	ovDisconnectConfirm
 )
 
 // overlayText renders the panel for the current overlay, or "" for none.
@@ -51,8 +63,37 @@ func (g *Game) overlayText() string {
 	case ovError:
 		body := t.DangerStyle().Render(g.errText) + "\n\n" + t.DimStyle().Render("Press any key.")
 		return theme.Panel(t, "PROBLEM", 60, 5, body, t.Danger)
+	case ovArchiveInfo:
+		body := t.InkStyle().Render(archiveHint(g.record)) + "\n\n" +
+			t.DimStyle().Render("Finished games are already being kept — every match is stored\n"+
+				"as its move list, so nothing needs migrating when the archive\n"+
+				"table, playback and PGN export land.") + "\n\n" +
+			t.DimStyle().Render("Press any key.")
+		return theme.Panel(t, "ARCHIVE", 60, 8, body, t.Accent)
+	case ovWatchLocked:
+		body := t.InkStyle().Render("WATCH LIVE arrives in beta.") + "\n\n" +
+			t.DimStyle().Render("Spectating another player's live game is a Phase 3 feature —\n"+
+				"this explains what is coming rather than pretending the\n"+
+				"button does nothing.") + "\n\n" +
+			t.DimStyle().Render("Press any key.")
+		return theme.Panel(t, "LOCKED", 60, 7, body, t.Warn)
+	case ovDisconnectConfirm:
+		body := t.InkStyle().Render("End this session and return to the arcade lobby?") + "\n\n" +
+			t.DimStyle().Render("Y  disconnect   ·   N or ESC  stay")
+		return theme.Panel(t, "DISCONNECT", 54, 4, body, t.Danger)
 	}
 	return ""
+}
+
+// archiveHint is the archive control's one honest status line: how many
+// finished games this session's record already carries, or that there are
+// none yet. It never claims browsing is implemented.
+func archiveHint(r store.Record) string {
+	total := r.Wins + r.Losses + r.Draws
+	if total == 0 {
+		return "No finished games yet."
+	}
+	return fmt.Sprintf("%d finished game(s) recorded. Browsing arrives in beta.", total)
 }
 
 func (g *Game) helpBody() string {
