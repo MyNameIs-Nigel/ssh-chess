@@ -1,30 +1,30 @@
 ┌ GAMBIT ──────────────────────────────────────────────────────────────────────────────────────────┐
 │                                                                                                  │
-│                            ● BLACK                                                          03:12│
-│                              THUNDEROUS KNIGHT #9dm1                                          ♞︎♟︎♟︎│
-│                            ──────────────────────────────────────────────────────────────────────│
-│                              1. e4       e5                                                      │
-│                              2. Nf3      Nc6                                                     │
-│                              3. Bb5      a6                                                      │
-│                              4. Ba4      Nf6                                                     │
-│                   ┌ SOMETHING WENT WRONG ────────────────────────────────────┐                   │
-│8  ♜︎           ♜︎  ♝︎│The connection to the match actor was lost while your move│                   │
-│7     ♝︎  ♛︎  ♞︎     ♟︎│was in flight. Nothing has been changed on the board —    │                   │
-│6        ♟︎  ♟︎     ♞︎│reconnect and the current position will still be there.   │                   │
-│5     ♟︎        ♟︎   │                                                          │                   │
-│4           ♟︎  ♟︎   │                                                          │                   │
-│3        ♞︎  ♛︎     ♞︎│                                                          │                   │
-│2  ♟︎  ♟︎  ♝︎        ♟︎│                                                          │                   │
-│1  ♜︎        ♜︎  ♚︎   │                                                          │                   │
-│   a  b  c  d  e  f│                                                          │                   │
+│                                                    ● BLACK                                  03:12│
+│8    ♜︎                       ♜︎     ♝︎     ♚︎            THUNDEROUS KNIGHT #9dm1                  ♞︎♟︎♟︎│
+│                                                    ──────────────────────────────────────────────│
+│                                                      1. e4       e5                              │
+│7          ♝︎     ♛︎     ♞︎           ♟︎                  2. Nf3      Nc6                             │
+│                                                      3. Bb5      a6                              │
+│                                                      4. Ba4      Nf6                             │
+│6                ♟︎ ┌ SOMETHING WENT WRONG ────────────────────────────────────┐                   │
+│                   │The connection to the match actor was lost while your move│                   │
+│                   │was in flight. Nothing has been changed on the board —    │                   │
+│5          ♟︎       │reconnect and the current position will still be there.   │                   │
+│                   │                                                          │                   │
+│                   │                                                          │                   │
+│4                  │                                                          │                   │
+│                   │                                                          │                   │
+│                   │                                                          │                   │
+│3                ♞︎ │                                                          │                   │
 │                   │                                                          │                   │
 │                   └──────────────────────────────────────────────────────────┘                   │
-│                             17. Rad1     Qc7                                                     │
-│                             18. Bc2      g6                                                      │
-│                            3+2 BLITZ                                                   2 watching│
-│                            ──────────────────────────────────────────────────────────────────────│
-│                            ● WHITE                                                        ▸ 04:58│
-│                              IRON BISHOP #7fq3                                                 ♟︎♟︎│
+│2    ♟︎     ♟︎     ♝︎                 ♟︎     ♟︎           17. Rad1     Qc7                             │
+│                                                     18. Bc2      g6                              │
+│                                                    3+2 BLITZ                           2 watching│
+│1    ♜︎                 ♜︎     ♚︎                      ──────────────────────────────────────────────│
+│                                                    ● WHITE                                ▸ 04:58│
+│     a     b     c     d     e     f     g     h      IRON BISHOP #7fq3                         ♟︎♟︎│
 │ YOUR MOVE                                                                                        │
 │ arrows move · enter select · / type a move · ? help                                              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘

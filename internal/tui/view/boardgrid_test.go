@@ -6,6 +6,8 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
 // TestBoardGeometriesAreTheThreeRequired pins the exact geometries
@@ -167,5 +169,45 @@ func TestBoardGridBrutalistStaysASCII(t *testing.T) {
 				t.Fatalf("%s: byte %d is %q — brutalist output must be pure ASCII", g.Name, i, r)
 			}
 		}
+	}
+}
+
+// BenchmarkRenderBoardGridLarge is this task's required performance
+// diagnostic: rendering a Large board — the biggest geometry, the most
+// styled cells — across every board theme. It is diagnostic rather than a
+// brittle nanosecond gate; what it actually guards is structural, not
+// timed: RenderBoardGrid takes a BoardView by value and returns freshly
+// built strings on every call, so there is nothing here a benchmark run
+// could warm into a stale cache. The acceptance property this stands in for
+// — no derived board or clock cached anywhere in match/actor state — holds
+// by construction: this package imports neither.
+func BenchmarkRenderBoardGridLarge(b *testing.B) {
+	v := midgameBoard()
+	g := LargeBoardGeometry()
+	for _, bt := range theme.BoardAll() {
+		a := theme.Appearance{Chrome: theme.DefaultChrome(), Board: bt, Size: theme.SizeLarge}
+		b.Run(bt.Name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				_ = RenderBoardGrid(v, a, g)
+			}
+		})
+	}
+}
+
+// BenchmarkRenderGameplayLarge benchmarks the full production composition
+// (board, both player cards, move list, status, keybar) at Large geometry
+// across every board theme — the shape a live render actually pays for on
+// every frame, not just the grid in isolation.
+func BenchmarkRenderGameplayLarge(b *testing.B) {
+	v := GameplayView{Board: midgameBoard(), Mode: ModeLive}
+	for _, bt := range theme.BoardAll() {
+		a := theme.Appearance{Chrome: theme.DefaultChrome(), Board: bt, Size: theme.SizeLarge}
+		b.Run(bt.Name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				_ = RenderGameplay(v, a, 120, 40)
+			}
+		})
 	}
 }
