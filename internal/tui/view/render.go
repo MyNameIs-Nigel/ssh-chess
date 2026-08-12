@@ -204,7 +204,10 @@ func renderStackedGameplay(v GameplayView, a theme.Appearance, g BoardGeometry, 
 	out = append(out, playerCard(a, botSide, botCard, inner, false)...)
 	out = append(out, a.Chrome.Fill(1)+gameplayStatusLine(bv, a))
 	out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(bv.Keybar))
-	return out
+	// frame() itself pads/truncates the builder's return to exactly rows;
+	// this is a second, explicit guarantee that the stacked plan's own
+	// output already has the right shape rather than relying only on that.
+	return padTo(out, rows)
 }
 
 // gameplayStatusLine resolves the board's status/offer/check styling —
