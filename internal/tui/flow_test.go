@@ -11,6 +11,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -318,12 +319,12 @@ func TestMultiplayerIsVisibleAndLocked(t *testing.T) {
 
 	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.multiplayer"}
 	h.key("enter")
-	if h.game.overlay != ovLocked {
-		t.Fatalf("overlay = %v, want ovLocked — a control that ignores you reads as a bug", h.game.overlay)
+	if h.game.dialog.Kind != dialogLocked {
+		t.Fatalf("dialog = %v, want dialogLocked — a control that ignores you reads as a bug", h.game.dialog.Kind)
 	}
 	h.key("z")
-	if h.game.overlay != ovNone {
-		t.Error("the locked overlay must dismiss on any key")
+	if h.game.dialog.Kind != dialogNone {
+		t.Error("the locked dialog must dismiss on any key")
 	}
 	if h.game.screen != scrDashboard || h.game.dash.Tab != tabPlay {
 		t.Errorf("screen/tab = %v/%v, want to still be on Play", h.game.screen, h.game.dash.Tab)
@@ -347,15 +348,15 @@ func TestGamesArchiveAndWatchExplainThemselves(t *testing.T) {
 
 	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.archive"}
 	h.key("enter")
-	if h.game.overlay != ovArchiveInfo {
-		t.Fatalf("overlay = %v, want ovArchiveInfo", h.game.overlay)
+	if h.game.dialog.Kind != dialogLocked {
+		t.Fatalf("dialog = %v, want dialogLocked (archive info)", h.game.dialog.Kind)
 	}
 	h.key("z")
 
 	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.watch"}
 	h.key("enter")
-	if h.game.overlay != ovWatchLocked {
-		t.Fatalf("overlay = %v, want ovWatchLocked", h.game.overlay)
+	if h.game.dialog.Kind != dialogLocked {
+		t.Fatalf("dialog = %v, want dialogLocked (watch)", h.game.dialog.Kind)
 	}
 }
 
@@ -365,13 +366,19 @@ func TestResignRequiresConfirmation(t *testing.T) {
 	h.waitForTurn()
 
 	h.key("r")
-	if h.game.overlay != ovResignConfirm {
-		t.Fatalf("overlay = %v, want the confirmation", h.game.overlay)
+	if h.game.dialog.Kind != dialogResign {
+		t.Fatalf("dialog = %v, want the resign confirmation", h.game.dialog.Kind)
+	}
+	if h.game.dialog.Focus.Item != "dialog.cancel" {
+		t.Errorf("resign dialog focus = %q, want dialog.cancel focused by default", h.game.dialog.Focus.Item)
 	}
 	h.key("n")
 	h.pumpFor(100 * time.Millisecond)
 	if h.game.snap.Over() {
 		t.Fatal("declining the confirmation resigned the game anyway")
+	}
+	if h.game.dialog.Kind != dialogNone {
+		t.Errorf("dialog = %v, want closed after Cancel", h.game.dialog.Kind)
 	}
 
 	h.key("r")
@@ -388,20 +395,54 @@ func TestResignRequiresConfirmation(t *testing.T) {
 	}
 }
 
-func TestDrawOfferOverlayAppearsAndIsClearedByAMove(t *testing.T) {
+// TestResignEscapeNeverConfirms: Escape chooses the safe/cancel action,
+// never the destructive one.
+func TestResignEscapeNeverConfirms(t *testing.T) {
 	h := newHarness(t)
 	h.startScriptedGame("blitz-3-2")
 	h.waitForTurn()
 
-	// The opponent offers.
+	h.key("r")
+	h.key("esc")
+	h.pumpFor(100 * time.Millisecond)
+	if h.game.snap.Over() {
+		t.Fatal("Escape on the resign confirmation resigned the game")
+	}
+	if h.game.dialog.Kind != dialogNone {
+		t.Errorf("dialog = %v, want closed after Escape", h.game.dialog.Kind)
+	}
+}
+
+// TestDrawOfferIsAnInlineStripNotAModal: redesign/05 replaces the old modal
+// draw-response overlay with an inline warning/action strip — the offer
+// does not steal board focus (no dialog opens), and y/n on the board answer
+// it directly.
+func TestDrawOfferIsAnInlineStripNotAModal(t *testing.T) {
+	h := newHarness(t)
+	h.startScriptedGame("blitz-3-2")
+	h.waitForTurn()
+
+	// The opponent offers, via a synthetic match event exactly as
+	// docs/redesign/05's "Implement and test the view/input seam with a
+	// synthetic event" calls for.
 	h.opponentOffersDraw()
-	h.awaitOverlay(ovDrawOffer)
+	h.awaitOffer(true)
+
+	if h.game.dialog.Kind != dialogNone {
+		t.Fatalf("dialog = %v, want none — a draw offer must not be modal", h.game.dialog.Kind)
+	}
+	if h.game.input.Mode != input.ModeCursor {
+		t.Fatalf("input mode = %v, want unchanged cursor mode — board focus stays on the square state", h.game.input.Mode)
+	}
+	if got := h.game.offerText(); got == "" {
+		t.Fatal("the inline offer strip carries no text")
+	}
 
 	// Declining takes it down and does not draw the game.
 	h.key("n")
 	h.pumpFor(300 * time.Millisecond)
-	if h.game.overlay != ovNone {
-		t.Errorf("overlay = %v after declining", h.game.overlay)
+	if h.game.snap.Offer != nil {
+		t.Errorf("offer = %+v, want cleared after declining", h.game.snap.Offer)
 	}
 	if h.game.snap.Over() {
 		t.Error("declining a draw ended the game")
@@ -409,7 +450,8 @@ func TestDrawOfferOverlayAppearsAndIsClearedByAMove(t *testing.T) {
 }
 
 // TestADrawOfferIsClearedByTheNextMove: an offer is about the position it was
-// made in, and a move makes that position history.
+// made in, and a move makes that position history — the implicit-decline
+// rule holds even though the offer was never a modal to begin with.
 //
 // A fresh harness rather than a second offer in the one above, because the
 // actor rate-limits a player to one offer per ten plies — which is itself
@@ -420,10 +462,9 @@ func TestADrawOfferIsClearedByTheNextMove(t *testing.T) {
 	h.waitForTurn()
 
 	h.opponentOffersDraw()
-	h.awaitOverlay(ovDrawOffer)
+	h.awaitOffer(true)
 
 	// The player ignores it and moves instead.
-	h.game.overlay = ovNone
 	before := h.game.snap.Ply()
 	h.playUCI("e2e4")
 	h.awaitPly(before + 1)
@@ -556,14 +597,17 @@ func TestCtrlCQuitsImmediately(t *testing.T) {
 func TestDashboardQRoutesThroughDisconnectConfirm(t *testing.T) {
 	h := newHarness(t)
 	h.key("q")
-	if h.game.overlay != ovDisconnectConfirm {
-		t.Fatalf("overlay = %v, want ovDisconnectConfirm", h.game.overlay)
+	if h.game.dialog.Kind != dialogDisconnect {
+		t.Fatalf("dialog = %v, want dialogDisconnect", h.game.dialog.Kind)
+	}
+	if h.game.dialog.Focus.Item != "dialog.cancel" {
+		t.Errorf("disconnect dialog focus = %q, want dialog.cancel focused by default", h.game.dialog.Focus.Item)
 	}
 	if h.game.quitting {
 		t.Fatal("q must not quit before confirmation")
 	}
 	h.key("n")
-	if h.game.overlay != ovNone || h.game.quitting {
+	if h.game.dialog.Kind != dialogNone || h.game.quitting {
 		t.Fatal("declining the confirmation must not quit")
 	}
 
@@ -581,8 +625,8 @@ func TestHelpDisconnectRoutesThroughTheSameConfirmation(t *testing.T) {
 	h.game.dash.Tab = tabHelp
 	h.game.dash.Focus = focus.State{Region: focus.RegionFooter, Item: "footer.disconnect"}
 	h.key("enter")
-	if h.game.overlay != ovDisconnectConfirm {
-		t.Fatalf("overlay = %v, want ovDisconnectConfirm", h.game.overlay)
+	if h.game.dialog.Kind != dialogDisconnect {
+		t.Fatalf("dialog = %v, want dialogDisconnect", h.game.dialog.Kind)
 	}
 }
 
@@ -612,16 +656,24 @@ func TestViewRendersEveryScreenWithoutPanicking(t *testing.T) {
 			t.Errorf("screen %v rendered nothing", s)
 		}
 	}
-	for _, o := range []overlay{
-		ovHelp, ovResignConfirm, ovDrawOffer, ovPromotion, ovLocked, ovError,
-		ovArchiveInfo, ovWatchLocked, ovDisconnectConfirm,
+	for _, k := range []dialogKind{
+		dialogGameplayHelp, dialogResign, dialogPromotion, dialogLocked, dialogProblem, dialogDisconnect,
 	} {
 		h.game.screen = scrBoard
-		h.game.overlay = o
+		h.game.openDialog(k, "TITLE", "body copy", focus.State{})
 		h.game.errText = "something went wrong"
 		if strings.TrimSpace(renderOf(h.game.View())) == "" {
-			t.Errorf("overlay %v rendered nothing", o)
+			t.Errorf("dialog %v rendered nothing", k)
 		}
+	}
+
+	// The chooser is Setup's own dialog kind, with a Subject — exercise it
+	// separately so the loop above does not need to special-case it.
+	h.game.screen = scrSetup
+	h.game.initSetup()
+	h.game.openOpponentChooser()
+	if strings.TrimSpace(renderOf(h.game.View())) == "" {
+		t.Error("the opponent chooser rendered nothing")
 	}
 }
 

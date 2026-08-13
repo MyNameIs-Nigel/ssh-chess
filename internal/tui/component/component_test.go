@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -154,7 +155,7 @@ func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
 	tabs, _ := RenderTabs(th, fourTabs(), 80)
 	badge := RenderBadge(th, "3 LIVE", Warning, 20)
 	keybar := RenderKeybar(th, []KeyHint{{Key: "ENTER", Label: "select"}, {Key: "esc", Label: "back"}}, 80)
-	dialog := RenderDialog(th, Dialog{
+	dialog, _ := RenderDialog(th, Dialog{
 		Title: "CONFIRM — resign?", Body: "Your opponent will win · this cannot be undone.",
 		Actions: []Control{{ID: "ok", Title: "RESIGN", Variant: Danger}, {ID: "cancel", Title: "CANCEL"}},
 	}, 50, 10)
@@ -353,8 +354,11 @@ func TestDialogActionCounts(t *testing.T) {
 			"two":  {{ID: "ok", Title: "OK", Variant: Primary}, {ID: "cancel", Title: "CANCEL"}},
 		} {
 			d := Dialog{Title: "CONFIRM", Body: "Are you sure you want to resign?", Variant: Ordinary, Actions: actions}
-			out := RenderDialog(th, d, 40, 10)
+			out, rects := RenderDialog(th, d, 40, 10)
 			assertExact(t, out, 40, 10)
+			if len(rects) != len(actions) {
+				t.Fatalf("%s: got %d dialog action rects, want %d", th.Name, len(rects), len(actions))
+			}
 			if n == "zero" && !strings.Contains(ansi.Strip(out), "resign") {
 				t.Errorf("%s: a zero-action dialog dropped its body copy", th.Name)
 			}
@@ -364,8 +368,44 @@ func TestDialogActionCounts(t *testing.T) {
 
 func TestDialogZeroValueRendersSafely(t *testing.T) {
 	for _, th := range theme.ChromeAll() {
-		out := RenderDialog(th, Dialog{}, 30, 8)
+		out, rects := RenderDialog(th, Dialog{}, 30, 8)
 		assertExact(t, out, 30, 8)
+		if rects != nil {
+			t.Fatalf("%s: a zero-value dialog produced %d rects, want none", th.Name, len(rects))
+		}
+	}
+}
+
+// TestDialogGridColumnsProduceMultipleRows checks the chooser-style grid
+// layout: six actions at Columns:2 must land in three distinct rows, each
+// with two rects sharing that row's Y, and no rect crossing outside the
+// panel it was drawn into.
+func TestDialogGridColumnsProduceMultipleRows(t *testing.T) {
+	actions := make([]Control, 6)
+	for i := range actions {
+		actions[i] = Control{ID: focus.ID(strings.Repeat("x", i+1)), Title: "OPT"}
+	}
+	th := theme.DefaultChrome()
+	d := Dialog{Title: "CHOOSE", Actions: actions, Columns: 2}
+	out, rects := RenderDialog(th, d, 70, 20)
+	assertExact(t, out, 70, 20)
+	if len(rects) != 6 {
+		t.Fatalf("got %d rects, want 6", len(rects))
+	}
+	rows := map[int]int{}
+	for _, r := range rects {
+		rows[r.Y]++
+		if r.X < 0 || r.Y < 0 || r.X+r.W > 70 || r.Y+r.H > 20 {
+			t.Errorf("rect %+v falls outside the 70x20 panel", r)
+		}
+	}
+	if len(rows) != 3 {
+		t.Fatalf("got %d distinct rows, want 3 (six actions at two columns)", len(rows))
+	}
+	for y, n := range rows {
+		if n != 2 {
+			t.Errorf("row %d has %d actions, want 2", y, n)
+		}
 	}
 }
 

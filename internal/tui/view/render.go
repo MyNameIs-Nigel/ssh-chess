@@ -229,7 +229,8 @@ func gameplayStatusLine(v BoardView, a theme.Appearance) string {
 
 // RenderLegacyResult draws the Phase 1/2 game-over screen: what happened, the
 // final position, and what to do next. It is superseded by the boxed-action
-// ResultView/RenderResult in dashboard.go; internal/tui still calls this one.
+// ResultView/RenderResult in dashboard.go, which redesign/05 rewired the live
+// model onto; this renderer has no production caller left.
 func RenderLegacyResult(v LegacyResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	return frame(a, "GAME OVER", w, h, func(inner, rows int) []string {
 		side := inner - BoardWidth - BoardGap
