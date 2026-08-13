@@ -95,7 +95,7 @@ type Game struct {
 
 	width, height int
 	screen        screen
-	overlay       overlay
+	dialog        dialogState
 	errText       string
 
 	// Dashboard. The resume card is not a field: it is derived from the
@@ -114,10 +114,7 @@ type Game struct {
 	saveWarn     bool
 
 	// Setup.
-	setupSel setupField
-	level    int
-	tcIndex  int
-	colour   colourChoice
+	setup setupState
 
 	// The live match.
 	matchID   string
@@ -134,7 +131,7 @@ type Game struct {
 	botCancel context.CancelFunc
 
 	// Result.
-	resultSel int
+	result resultState
 
 	reg       *hitbox.Registry
 	lastInput time.Time
@@ -161,14 +158,10 @@ func NewGame(sess Session, deps Deps) *Game {
 		width:      sess.Width,
 		height:     sess.Height,
 		screen:     scrDashboard,
-		level:      3,
-		tcIndex:    0,
-		colour:     colourWhite,
 		record:     sess.Record,
 		input:      input.New(28), // e4, the middle of the board
 		reg:        hitbox.New(),
 		matchID:    "",
-		setupSel:   fieldLevel,
 		tabFocus:   make(map[tabID]focus.State),
 	}
 	// Direct entry (docs/redesign/00-ux-vision, "The live PRESS ANY KEY title
@@ -256,7 +249,7 @@ func (g *Game) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return g, nil
 }
 
-// handleKey dispatches a key press: overlays first, then the screen.
+// handleKey dispatches a key press: an open dialog first, then the screen.
 func (g *Game) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 
@@ -264,14 +257,15 @@ func (g *Game) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		g.quitting = true
 		return g, tea.Quit
 	}
-	if g.overlay != ovNone {
-		return g.handleOverlayKey(key)
+	if g.dialog.Kind != dialogNone {
+		return g.handleDialogKey(key)
 	}
 
 	switch g.screen {
 	case scrDashboard:
 		return g.handleDashboardKey(key)
 	case scrSetup:
+		g.initSetup()
 		return g.handleSetupKey(key)
 	case scrBoard:
 		return g.handleBoardKey(msg, key)
@@ -279,91 +273,6 @@ func (g *Game) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return g.handleResultKey(key)
 	}
 	return g, nil
-}
-
-func (g *Game) handleOverlayKey(key string) (tea.Model, tea.Cmd) {
-	switch g.overlay {
-	case ovResignConfirm:
-		switch key {
-		case "y", "Y":
-			g.overlay = ovNone
-			g.submit(match.IntentResign{})
-		case "n", "N", "esc", "q":
-			g.overlay = ovNone
-		}
-		return g, nil
-	case ovDrawOffer:
-		switch key {
-		case "y", "Y":
-			g.overlay = ovNone
-			g.submit(match.IntentRespondDraw{Accept: true})
-		case "n", "N", "esc":
-			g.overlay = ovNone
-			g.submit(match.IntentRespondDraw{Accept: false})
-		}
-		return g, nil
-	case ovPromotion:
-		// phase1/04's state machine owns the promotion choice; this overlay
-		// only says what the keys are.
-		return g.handleBoardKey(tea.KeyPressMsg{}, key)
-	case ovDisconnectConfirm:
-		switch key {
-		case "y", "Y":
-			g.quitting = true
-			return g, tea.Quit
-		case "n", "N", "esc":
-			g.overlay = ovNone
-		}
-		return g, nil
-	default:
-		// Help, locked and error all dismiss on any key.
-		g.overlay = ovNone
-		return g, nil
-	}
-}
-
-func (g *Game) handleSetupKey(key string) (tea.Model, tea.Cmd) {
-	rows := g.setupRows()
-	switch key {
-	case "esc":
-		// esc from setup returns to Play and restores play.bot, per
-		// docs/redesign/04's "Back and idle behavior" — never a general
-		// "wherever we came from", always this one destination.
-		g.screen = scrDashboard
-		g.dash.Tab = tabPlay
-		g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
-		g.rememberTabFocus()
-	case "q":
-		g.quitting = true
-		return g, tea.Quit
-	case "?":
-		g.overlay = ovHelp
-	case "up", "k":
-		g.setupSel = setupField(wrap(int(g.setupSel)-1, len(rows)))
-	case "down", "j":
-		g.setupSel = setupField(wrap(int(g.setupSel)+1, len(rows)))
-	case "left", "h":
-		g.cycleSetup(-1)
-	case "right", "l":
-		g.cycleSetup(1)
-	case "enter", " ":
-		if g.setupSel == fieldStart {
-			return g, g.startMatchCmd()
-		}
-		g.cycleSetup(1)
-	}
-	return g, nil
-}
-
-func (g *Game) cycleSetup(d int) {
-	switch g.setupSel {
-	case fieldLevel:
-		g.level = wrap(g.level-1+d, content.BotLevelCount) + 1
-	case fieldTimeControl:
-		g.tcIndex = wrap(g.tcIndex+d, len(g.deps.Content.TimeControls))
-	case fieldColour:
-		g.colour = colourChoice(wrap(int(g.colour)+d, 3))
-	}
 }
 
 func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.Cmd) {
@@ -378,14 +287,14 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 	if g.input.Mode != input.ModeTyping && g.input.Mode != input.ModePromoting {
 		switch key {
 		case "?":
-			g.overlay = ovHelp
+			g.openHelpDialog()
 			return g, nil
 		case "f":
 			g.flipped = !g.flipped
 			return g, nil
 		case "r":
 			if !g.snap.Over() {
-				g.overlay = ovResignConfirm
+				g.openDialog(dialogResign, "RESIGN?", "Your opponent will win. This cannot be undone.", focus.State{})
 			}
 			return g, nil
 		case "d":
@@ -393,6 +302,19 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 				g.submit(match.IntentOfferDraw{})
 			}
 			return g, nil
+		case "y", "Y":
+			// An incoming offer is an inline strip, not a modal (00-ux-vision,
+			// "Draw offers are not modal gameplay blockers") — y/n only mean
+			// something while one is actually outstanding against this seat.
+			if g.incomingDrawOffer() {
+				g.submit(match.IntentRespondDraw{Accept: true})
+				return g, nil
+			}
+		case "n", "N":
+			if g.incomingDrawOffer() {
+				g.submit(match.IntentRespondDraw{Accept: false})
+				return g, nil
+			}
 		case "esc":
 			// Leaving the board does not leave the match: the clock keeps
 			// running and Play shows the Resume card. Landing on RESUME is
@@ -414,9 +336,11 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 	}
 	next, mv, submitted := g.input.Handle(k, src, g.flipped)
 	g.input = next
-	g.overlay = ovNone
-	if g.input.Mode == input.ModePromoting {
-		g.overlay = ovPromotion
+	switch {
+	case g.input.Mode == input.ModePromoting && g.dialog.Kind != dialogPromotion:
+		g.openDialog(dialogPromotion, "PROMOTE PAWN", "Choose a piece.", focus.State{})
+	case g.input.Mode != input.ModePromoting && g.dialog.Kind == dialogPromotion:
+		g.closeDialog()
 	}
 	if submitted {
 		g.play(mv)
@@ -424,48 +348,11 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 	return g, nil
 }
 
-func (g *Game) handleResultKey(key string) (tea.Model, tea.Cmd) {
-	switch key {
-	case "up", "k":
-		g.resultSel = wrap(g.resultSel-1, len(resultActions))
-	case "down", "j":
-		g.resultSel = wrap(g.resultSel+1, len(resultActions))
-	case "?":
-		g.overlay = ovHelp
-	case "q":
-		g.quitting = true
-		return g, tea.Quit
-	case "esc":
-		g.leaveMatch()
-		g.screen = scrDashboard
-		g.dash.Tab = tabPlay
-		g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
-		g.rememberTabFocus()
-	case "enter", " ":
-		switch g.resultSel {
-		case 0: // rematch, colours swapped
-			swapped := colourBlack
-			if g.seat == match.SeatBlack {
-				swapped = colourWhite
-			}
-			g.colour = swapped
-			g.leaveMatch()
-			return g, g.startMatchCmd()
-		case 1:
-			g.leaveMatch()
-			g.screen = scrDashboard
-			g.dash.Tab = tabGames
-			g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.archive"}
-			g.rememberTabFocus()
-		default:
-			g.leaveMatch()
-			g.screen = scrDashboard
-			g.dash.Tab = tabPlay
-			g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
-			g.rememberTabFocus()
-		}
-	}
-	return g, nil
+// incomingDrawOffer reports whether the opponent currently has an
+// outstanding draw offer on the table — the inline strip's whole condition,
+// and the only time board y/n mean anything.
+func (g *Game) incomingDrawOffer() bool {
+	return !g.snap.Over() && g.snap.Offer != nil && g.snap.Offer.From != g.seat
 }
 
 // play submits a move the input state machine produced.
@@ -587,8 +474,13 @@ func (g *Game) showError(err error) {
 	if err == nil {
 		return
 	}
+	// Player-safe copy only: never the raw error, which may carry a
+	// filesystem path, a SQL fragment or engine stderr (00-ux-vision,
+	// "Problem renders player-safe error copy... never raw SQL, filesystem
+	// paths, fingerprints or engine stderr").
 	g.errText = err.Error()
-	g.overlay = ovError
+	g.openDialog(dialogProblem, "PROBLEM", "Something went wrong. Your game state has not changed.",
+		g.currentFocusState())
 	g.deps.Log.Error("session error", "error", err)
 }
 
@@ -620,7 +512,7 @@ func max(a, b int) int {
 	return b
 }
 
-// View renders the current screen, with any overlay spliced over it.
+// View renders the current screen, with any open dialog composited over it.
 func (g *Game) View() tea.View {
 	w, h := g.termSize()
 	g.reg.Clear()
@@ -640,26 +532,27 @@ func (g *Game) View() tea.View {
 			body = view.RenderHelp(g.helpView(), g.appearance, w, h, g.reg)
 		}
 	case scrSetup:
-		body = view.RenderLobby(g.setupView(), g.appearance, w, h, g.reg)
+		g.initSetup()
+		body = view.RenderSetup(g.setupView(), g.appearance, w, h, g.reg)
 	case scrBoard:
 		body = view.RenderBoard(g.boardView(), g.appearance, w, h, g.reg)
 	case scrResult:
-		body = view.RenderLegacyResult(g.resultView(), g.appearance, w, h, g.reg)
+		body = view.RenderResult(g.resultView(), g.appearance, w, h, g.reg)
 	}
 
-	v := tea.NewView(g.compositeView(body))
+	// Register dialog controls after base screen controls so the dialog
+	// wins on overlap (00-ux-vision, "Overlays render last and therefore win
+	// overlap") — view.RenderDialog itself does not clear g.reg first, which
+	// is what keeps the base screen's own hitboxes intact underneath it.
+	if dv, ok := g.dialogView(); ok {
+		body = view.RenderDialog(dv, body, g.appearance, w, h, g.reg)
+	}
+
+	v := tea.NewView(body)
 	v.AltScreen = true
 	v.WindowTitle = "GAMBIT"
 	v.BackgroundColor = backgroundOf(g.appearance)
 	return v
-}
-
-func (g *Game) setupView() view.LobbyView {
-	return view.LobbyView{
-		Handle:   g.handle,
-		Modes:    g.setupRows(),
-		Selected: int(g.setupSel),
-	}
 }
 
 func (g *Game) boardView() view.BoardView {
@@ -686,14 +579,17 @@ func (g *Game) boardView() view.BoardView {
 	})
 }
 
+// offerText is the inline draw-offer strip's content (00-ux-vision, "Draw
+// offers are not modal gameplay blockers"): the offerer sees a waiting
+// notice, the other side sees Accept/Decline with their key shortcuts.
 func (g *Game) offerText() string {
-	if g.overlay == ovDrawOffer {
-		return "DRAW OFFERED — [Y]ES / [N]O"
+	if g.snap.Offer == nil {
+		return ""
 	}
-	if g.snap.Offer != nil && g.snap.Offer.From == g.seat {
+	if g.snap.Offer.From == g.seat {
 		return "DRAW OFFERED — WAITING"
 	}
-	return ""
+	return "DRAW OFFERED — [Y]ES ACCEPT · [N]O DECLINE"
 }
 
 func (g *Game) keybar() string {
@@ -703,20 +599,10 @@ func (g *Game) keybar() string {
 	if g.input.Mode == input.ModeTyping {
 		return "TYPING: " + g.input.Buffer + "_   ENTER SUBMIT · ESC CANCEL"
 	}
-	return boardKeybar
-}
-
-func (g *Game) resultView() view.LegacyResultView {
-	board := g.boardView()
-	board.Keybar = "↑↓ SELECT · ENTER · ESC DASHBOARD"
-	return view.LegacyResultView{
-		Board:    board,
-		Headline: resultHeadline(g.snap, g.seat),
-		Detail:   resultDetail(g.snap),
-		Record:   view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
-		Actions:  resultActions,
-		Selected: g.resultSel,
+	if g.incomingDrawOffer() {
+		return "y accept · n decline · " + boardKeybar
 	}
+	return boardKeybar
 }
 
 // backgroundOf gives the terminal the chrome's own ground colour, so the

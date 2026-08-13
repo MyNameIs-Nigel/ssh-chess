@@ -279,7 +279,7 @@ func (g *Game) handleDashboardKey(key string) (tea.Model, tea.Cmd) {
 		g.openHelp()
 		return g, nil
 	case "q":
-		g.overlay = ovDisconnectConfirm
+		g.openDisconnectDialog()
 		return g, nil
 	}
 	return g, nil
@@ -340,8 +340,8 @@ func clampTab(i int, dir focus.Direction) tabID {
 }
 
 // handleDashboardEscape is the doc's Help/`?` return rule; every other tab
-// has no dashboard-level escape target (an overlay swallows esc first, in
-// handleOverlayKey).
+// has no dashboard-level escape target (an open dialog swallows esc first,
+// in handleDialogKey).
 func (g *Game) handleDashboardEscape() (tea.Model, tea.Cmd) {
 	if g.dash.Tab != tabHelp {
 		return g, nil
@@ -394,19 +394,20 @@ func (g *Game) activate(id focus.ID) (tea.Model, tea.Cmd) {
 		return g, nil
 	case "content.playbot":
 		g.screen = scrSetup
-		g.setupSel = fieldLevel
+		g.initSetup()
+		g.setup.Focus = focus.State{Region: focus.RegionContent, Item: "setup.opponent"}
 		return g, nil
 	case "content.multiplayer":
-		g.overlay = ovLocked
+		g.openDialog(dialogLocked, "MULTIPLAYER — LOCKED", multiplayerLockedBody(), g.dash.Focus)
 		return g, nil
 	case "content.archive":
-		g.overlay = ovArchiveInfo
+		g.openDialog(dialogLocked, "ARCHIVE", archiveInfoBody(g.record), g.dash.Focus)
 		return g, nil
 	case "content.watch":
-		g.overlay = ovWatchLocked
+		g.openDialog(dialogLocked, "WATCH LIVE — LOCKED", watchLockedBody(), g.dash.Focus)
 		return g, nil
 	case "footer.disconnect":
-		g.overlay = ovDisconnectConfirm
+		g.openDisconnectDialog()
 		return g, nil
 	}
 	return g, nil

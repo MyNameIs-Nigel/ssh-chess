@@ -400,92 +400,87 @@ func totalHelpLines(sections []HelpSection) int {
 	return n
 }
 
-// RenderSetup draws the match setup flow: opponent, time control and colour
-// as groups of boxed choices, a plain-language summary, and Start.
+// setupFieldDefaults fills in a field control's id/title when the caller
+// left them zero-valued, so RenderSetup's totality test (a bare SetupView{})
+// still produces distinct, clickable boxes rather than four empty rectangles
+// sharing the empty-string id.
+func setupFieldDefaults(c component.Control, id focus.ID, title string) component.Control {
+	if c.ID == "" {
+		c.ID = id
+	}
+	if c.Title == "" {
+		c.Title = title
+	}
+	return c
+}
+
+// RenderSetup draws the match setup flow: four boxed summary fields —
+// Opponent, Time, Colour and Start — each showing its current value and a
+// plain-language description. At Comfortable width and above the four form
+// a two-column grid (Opponent/Time, Colour/Start); at Compact they stack in
+// the same reading order, per 00-ux-vision's "focus order... does not
+// change merely because a wide two-column grid reflows into one column."
 func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
-	return frame(a, "SETUP", w, h, func(inner, rows int) []string {
+	return frame(a, "PLAY / NEW BOT GAME", w, h, func(inner, rows int) []string {
 		x0, y0 := shellOrigin(w)
-		var out []string
-		y := y0
 
-		groups := []struct {
-			label string
-			items []SetupChoice
-		}{
-			{"OPPONENT", v.Opponent}, {"TIME CONTROL", v.TimeControl}, {"COLOUR", v.Colour},
-		}
-		for _, g := range groups {
-			if len(g.items) == 0 {
-				continue
-			}
-			out = append(out, a.Chrome.DimStyle().Render(g.label))
-			y++
-			choices := make([]AppearanceChoice, len(g.items))
-			for i, it := range g.items {
-				choices[i] = AppearanceChoice{ID: it.ID, Label: it.Title, Chosen: it.Chosen, Focused: it.Focused}
-			}
-			rowOut, _ := pillRow(a, choices, inner, x0, y, r)
-			out = append(out, rowOut...)
-			y += len(rowOut)
-			out = append(out, "")
-			y++
-		}
-
-		if v.Summary != "" {
-			out = append(out, a.Chrome.InkStyle().Render(v.Summary))
-			y++
-			out = append(out, "")
-			y++
-		}
-
-		start := v.Start
-		if start.ID == "" {
-			start.ID = "setup.start"
-		}
-		if start.Title == "" {
-			start.Title = "START"
-		}
+		start := setupFieldDefaults(v.Start, "setup.start", "START")
 		if start.Variant == component.Ordinary {
 			start.Variant = component.Primary
 		}
-		sh := 3
-		out = append(out, strings.Split(component.RenderControl(a.Chrome, start, inner, sh), "\n")...)
-		if r != nil {
-			r.AddRect(string(start.ID), x0, y, inner, sh, nil)
+		fields := []component.Control{
+			setupFieldDefaults(v.Opponent, "setup.opponent", "OPPONENT"),
+			setupFieldDefaults(v.TimeControl, "setup.time", "TIME"),
+			setupFieldDefaults(v.Colour, "setup.colour", "COLOUR"),
+			start,
 		}
 
-		out = padTo(out, rows-1)
-		out = append(out, hint(a, "arrows choose", "enter start", "esc back"))
+		grid, _ := cardGrid(a, focus.RegionContent, fields, inner, max(1, rows-1), x0, y0, r)
+		out := padTo(grid, rows-1)
+		out = append(out, hint(a, "arrows move", "left/right change", "enter choose", "esc back"))
 		return out
 	})
 }
 
-// RenderResult draws the redesigned game-over screen: the final board,
-// outcome/record, and boxed actions.
+// RenderResult draws the redesigned game-over screen: the final board at
+// redesign/06's real fit — the same ComputeBoardFit RenderGameplay derives
+// for a live board, so Result never shows a board size the player could not
+// have reached playing the game — plus outcome/record and boxed actions
+// beside it.
+//
+// The side panel here only ever needs to hold RECORD and up to three action
+// cards, far less demanding than a live gameplay panel's move list and both
+// player cards, so — unlike RenderGameplay — Result always composes
+// side-by-side; the frame's own MaxContentWidth cap keeps the panel well
+// under the width a card grid would ever reflow to two columns at, so the
+// three actions always read as one clear vertical list.
 func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
+	fit := ComputeBoardFit(a.Size, w, h)
 	return frame(a, "GAME OVER", w, h, func(inner, rows int) []string {
-		side := max(1, inner-BoardWidth-BoardGap)
 		out := []string{""}
 		out = append(out, centreText(a, a.Chrome.HeadingStyle().Render(a.Chrome.Headline(v.Headline)), inner))
 		out = append(out, centreText(a, a.Chrome.DimStyle().Render(v.Detail), inner))
 		out = append(out, "")
 
-		colRows := max(BoardHeight, rows-len(out)-1)
+		g := fit.Geometry
+		bw, bh := boardBlockSize(g)
+		side := max(1, inner-bw-BoardGap)
+		colRows := max(bh, rows-len(out)-1)
 
 		right := []string{
 			a.Chrome.DimStyle().Render("RECORD"),
 			a.Chrome.InkStyle().Render(formatRecord(a, v.Record)),
 			"",
 		}
-		actionRows := max(0, colRows-len(right))
+		actionRows := max(3, colRows-len(right))
 		x0, y0 := shellOrigin(w)
-		grid, _ := cardGrid(a, focus.RegionContent, v.Actions, side, actionRows, x0+BoardWidth+BoardGap, y0+len(out)+len(right), r)
+		grid, _ := cardGrid(a, focus.RegionContent, v.Actions, side, actionRows, x0+bw+BoardGap, y0+len(out)+len(right), r)
 		right = append(right, grid...)
 
-		board := padTo(boardBlock(v.Board, a), colRows)
-		out = append(out, joinColumns(a, board, padTo(right, colRows), BoardWidth, BoardGap)...)
+		board := centreRows(RenderBoardGrid(v.Board, a, g), colRows)
+		out = append(out, joinColumns(a, board, padTo(right, colRows), bw, BoardGap)...)
 
 		out = padTo(out, rows-1)
 		out = append(out, hint(a, "arrows choose", "enter select"))
@@ -493,17 +488,56 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 	})
 }
 
-// RenderDialog draws d as a modal composited over base — base is any already
-// rendered w-by-h screen, and the dialog wins overlap per 00-ux-vision's
-// "Overlays render last and therefore win overlap" rule.
-func RenderDialog(v DialogView, base string, a theme.Appearance, w, h int) string {
-	dw := min(w-4, 60)
-	dh := min(h-4, 12)
+// dialogSize picks a modal's panel size. A grid dialog (Columns > 1, the
+// setup choosers) is sized to fit every row of actions rather than the
+// fixed 12-row cap an ordinary confirmation uses, since six opponent levels
+// at two columns need three full rows plus their description text.
+func dialogSize(v DialogView, w, h int) (dw, dh int) {
+	dw = min(w-4, 60)
+	dh = min(h-4, 12)
+	if v.Columns > 1 && len(v.Actions) > 0 {
+		cols := min(v.Columns, len(v.Actions))
+		rowsN := (len(v.Actions) + cols - 1) / cols
+		bodyRows := 0
+		if v.Body != "" {
+			bodyRows = 2
+		}
+		dw = min(w-4, 84)
+		dh = min(h-2, rowsN*4+bodyRows+2)
+	}
 	if dw < 20 || dh < 6 {
 		dw, dh = w, h
 	}
-	d := component.Dialog{Title: v.Title, Body: v.Body, Variant: v.Variant, Actions: v.Actions}
-	panel := a.Chrome.Fold(component.RenderDialog(a.Chrome, d, dw, dh))
+	return dw, dh
+}
+
+// RenderDialog draws d as a modal composited over base — base is any already
+// rendered w-by-h screen, and the dialog wins overlap per 00-ux-vision's
+// "Overlays render last and therefore win overlap" rule.
+//
+// When reg is given, every action's complete box is registered as a hitbox
+// at its true screen position — the panel's own centred origin plus the
+// rect component.RenderDialog returned — so a click on a dialog action
+// resolves exactly like Enter on it (00-ux-vision, "Every visible action
+// also has a full-control mouse target"). Unlike every other Render*
+// function's reg parameter, this one deliberately does *not* clear the
+// registry first: base is already fully rendered and its own hitboxes are
+// already registered, and the doc requires dialog controls to be registered
+// *after* them so the dialog wins on overlap — clearing here would erase the
+// base screen's hitboxes out from under it.
+func RenderDialog(v DialogView, base string, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+	dw, dh := dialogSize(v, w, h)
+	d := component.Dialog{Title: v.Title, Body: v.Body, Variant: v.Variant, Actions: v.Actions, Columns: v.Columns}
+	rendered, rects := component.RenderDialog(a.Chrome, d, dw, dh)
+	panel := a.Chrome.Fold(rendered)
+
+	if len(reg) > 0 && reg[0] != nil {
+		x0 := max(0, (w-dw)/2)
+		y0 := max(0, (h-dh)/2)
+		for _, rect := range rects {
+			reg[0].AddRect(string(rect.ID), x0+rect.X, y0+rect.Y, rect.W, rect.H, nil)
+		}
+	}
 	return compositeCentered(base, panel, w, h)
 }
 

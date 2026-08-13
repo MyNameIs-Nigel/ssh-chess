@@ -18,24 +18,33 @@ import (
 // behaviour from drifting away from keyboard behaviour as either grows.
 
 func (g *Game) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
-	if g.overlay != ovNone {
-		// A click anywhere dismisses a dismissible overlay, and is swallowed
-		// by the ones that need an answer.
-		switch g.overlay {
-		case ovHelp, ovLocked, ovError, ovArchiveInfo, ovWatchLocked:
-			g.overlay = ovNone
-		}
-		return g, nil
-	}
-
 	mouse := msg.Mouse()
 	box, ok := g.reg.At(mouse.X, mouse.Y)
+
+	if g.dialog.Kind != dialogNone {
+		// While modal, ignore every base hit even if coordinates resolve —
+		// the dialog is the input authority (00-ux-vision, "Hitboxes and
+		// overlays"). Dialog boxes are registered after the base screen's own,
+		// so a real click on one always wins the lookup; this guard only
+		// matters for the part of the screen the dialog does not cover.
+		if !ok || !isDialogBoxID(box.ID) {
+			return g, nil
+		}
+		id := focus.ID(box.ID)
+		g.dialog.Focus = focus.State{Region: focus.RegionDialog, Item: id}
+		return g.activateDialog(id)
+	}
 	if !ok {
 		return g, nil
 	}
 
-	if g.screen == scrDashboard {
+	switch g.screen {
+	case scrDashboard:
 		return g.handleDashboardClick(box.ID)
+	case scrSetup:
+		return g.handleSetupClick(box.ID)
+	case scrResult:
+		return g.handleResultClick(box.ID)
 	}
 	if g.screen != scrBoard || !g.haveSnap {
 		return g, nil
@@ -48,13 +57,39 @@ func (g *Game) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 
 	next, mv, submitted := g.input.Click(sq, g.moveSource(), g.flipped)
 	g.input = next
-	if g.input.Mode == input.ModePromoting {
-		g.overlay = ovPromotion
+	switch {
+	case g.input.Mode == input.ModePromoting && g.dialog.Kind != dialogPromotion:
+		g.openDialog(dialogPromotion, "PROMOTE PAWN", "Choose a piece.", focus.State{})
+	case g.input.Mode != input.ModePromoting && g.dialog.Kind == dialogPromotion:
+		g.closeDialog()
 	}
 	if submitted {
 		g.play(mv)
 	}
 	return g, nil
+}
+
+// handleSetupClick is a left click on any setup hitbox: the field boxes
+// registered by RenderSetup's cardGrid, whose ids are exactly setup.go's
+// own focus.ID constants — mouse and keyboard converge on the same
+// activateSetup dispatcher.
+func (g *Game) handleSetupClick(boxID string) (tea.Model, tea.Cmd) {
+	if boxID == "" {
+		return g, nil
+	}
+	id := focus.ID(boxID)
+	g.setup.Focus = focus.State{Region: focus.RegionContent, Item: id}
+	return g.activateSetup(id)
+}
+
+// handleResultClick is a left click on a result action card.
+func (g *Game) handleResultClick(boxID string) (tea.Model, tea.Cmd) {
+	if boxID == "" {
+		return g, nil
+	}
+	id := focus.ID(boxID)
+	g.result.Focus = focus.State{Region: focus.RegionContent, Item: id}
+	return g.activateResult(id)
 }
 
 // handleDashboardClick is a left click on any dashboard hitbox. Mouse and

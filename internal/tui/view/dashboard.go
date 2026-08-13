@@ -17,9 +17,12 @@ import (
 // redesigned equivalent — direct entry lands on Play — and Archive is
 // folded into Games alongside Watch. internal/tui (the live Bubble Tea
 // model) never used this type or Render below; it calls the typed Render*
-// functions directly, which is what lets this enum change shape freely
-// while game.go keeps building the old TitleView/LobbyView/ArchiveView/
-// LegacyResultView/LegacyProfileView by hand.
+// functions directly, which is what lets this enum change shape freely.
+// game.go built the old TitleView/LobbyView/LegacyResultView/
+// LegacyProfileView by hand through phase2/05 and redesign/04; redesign/05
+// moved Setup and Result onto SetupView/ResultView, so only ArchiveView
+// (Phase 3/04's still-unbuilt archive table) and TitleView remain unused by
+// the live model today.
 type Screen string
 
 // The seven first-class screens.
@@ -210,34 +213,31 @@ type HelpView struct {
 	Offset int
 }
 
-// SetupChoice is one boxed option within a Setup group (an opponent level, a
-// time control or a colour).
-type SetupChoice struct {
-	ID      focus.ID
-	Title   string
-	Detail  string
-	Chosen  bool
-	Focused bool
-}
-
-// SetupView is the match setup flow: opponent, time control and colour as
-// groups of boxed choices, a plain-language summary, and Start. It has no
-// ShellView — like Board and Result, Setup is a focused flow rather than a
-// dashboard tab, so it carries no tab strip (00-ux-vision, "Gameplay
-// surfaces").
+// SetupView is the match setup flow: four boxed summary fields — Opponent,
+// Time, Colour and Start — each showing its current value and a
+// plain-language description, per redesign/05. It has no ShellView — like
+// Board and Result, Setup is a focused flow rather than a dashboard tab, so
+// it carries no tab strip (00-ux-vision, "Gameplay surfaces").
+//
+// Opponent, TimeControl and Colour are the field boxes on the summary
+// itself, not the full choice lists — Enter on one opens a chooser modal
+// (view.DialogView, built from the same content by internal/tui) with every
+// configured value as its own boxed choice. Redesign/03's earlier SetupView
+// showed every choice directly on the summary; that shape is superseded by
+// this one, which the doc's "four boxed fields... Enter always opens the
+// chooser except on Start" requires.
 type SetupView struct {
-	Opponent    []SetupChoice
-	TimeControl []SetupChoice
-	Colour      []SetupChoice
-	Summary     string
+	Opponent    component.Control
+	TimeControl component.Control
+	Colour      component.Control
 	Start       component.Control
 }
 
 // ResultView is the redesigned game-over screen: the final board, the
-// outcome, the player's record and boxed actions — Rematch, Review/Archive
-// and Dashboard, per 00-ux-vision. It supersedes LegacyResultView's
-// MenuItem-based actions; the two coexist because internal/tui still builds
-// a LegacyResultView directly (redesign/05 rewires it).
+// outcome, the player's record and semantic boxed actions —
+// result.rematch, result.archive and result.dashboard, per 00-ux-vision.
+// redesign/05 rewired the live Bubble Tea model onto this type in place of
+// the old LegacyResultView/MenuItem-based one.
 type ResultView struct {
 	Board    BoardView
 	Headline string
@@ -247,13 +247,19 @@ type ResultView struct {
 }
 
 // DialogView is a modal — help, confirmation, promotion, a locked
-// explanation or an error — composited over any suitable base screen. It is
-// a thin, orthogonal wrapper around component.Dialog: the gallery's -dialog
-// flag picks one of these and renders it on top of whatever -screen chose,
-// rather than every base screen owning its own dialog fields.
+// explanation, an error, or a setup chooser — composited over any suitable
+// base screen. It is a thin, orthogonal wrapper around component.Dialog: the
+// gallery's -dialog flag picks one of these and renders it on top of
+// whatever -screen chose, rather than every base screen owning its own
+// dialog fields.
+//
+// Columns is component.Dialog.Columns passed straight through: greater than
+// 1 (and less than len(Actions)) lays Actions out as a grid — the setup
+// choosers need this since six opponent levels do not read well as one row.
 type DialogView struct {
 	Title   string
 	Body    string
 	Variant component.Variant
 	Actions []component.Control
+	Columns int
 }

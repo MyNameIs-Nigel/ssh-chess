@@ -599,11 +599,12 @@ func TestPanelDropOrder(t *testing.T) {
 	}
 }
 
-// TestLegacyRenderersSurviveZeroValue keeps the Phase 1/2 renderers
-// internal/tui still calls directly — RenderTitle, RenderLobby,
-// RenderArchive, RenderLegacyResult and RenderLegacyProfile — to the same
-// totality bar as every redesigned renderer, even though they no longer
-// participate in Screens()/Render() or this package's per-screen golden
+// TestLegacyRenderersSurviveZeroValue keeps the Phase 1/2 renderers —
+// RenderTitle, RenderLobby, RenderArchive, RenderLegacyResult and
+// RenderLegacyProfile — to the same totality bar as every redesigned
+// renderer, even though none has a production caller left in internal/tui
+// (redesign/04 moved Profile, redesign/05 moved Setup and Result) and none
+// participates in Screens()/Render() or this package's per-screen golden
 // sweep (redesign/03 replaced that sweep's screen set; it did not touch
 // these five renderers' own contract).
 func TestLegacyRenderersSurviveZeroValue(t *testing.T) {

@@ -159,6 +159,10 @@ func keyMsg(k string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	case "backspace":
 		return tea.KeyPressMsg{Code: tea.KeyBackspace}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	}
 	r := []rune(k)[0]
 	return tea.KeyPressMsg{Code: r, Text: string(r)}
@@ -167,15 +171,7 @@ func keyMsg(k string) tea.KeyPressMsg {
 // startBotGame walks the flow from direct entry on Play to a live board.
 func (h *harness) startBotGame(level int, tcID string) {
 	h.t.Helper()
-	h.focusPlayBot()
-	h.key("enter") // activate(content.playbot) opens setup
-	if h.game.screen != scrSetup {
-		h.t.Fatalf("screen = %v, want setup", h.game.screen)
-	}
-	h.game.level = level
-	h.game.tcIndex = h.tcIndexOf(tcID)
-	h.game.colour = colourWhite
-	h.game.setupSel = fieldStart
+	h.setUpSetup(level, tcID)
 	h.sendRun(keyMsg("enter"))
 
 	if h.game.sub == nil {
@@ -185,6 +181,28 @@ func (h *harness) startBotGame(level int, tcID string) {
 		h.t.Fatalf("screen = %v, want board", h.game.screen)
 	}
 	h.pump() // the attach EventSync
+}
+
+// setUpSetup walks Play a Bot open and sets up state directly by stable
+// content id — level and tcID, not a slice index — leaving Start focused
+// and ready for an "enter" to begin the match.
+func (h *harness) setUpSetup(level int, tcID string) {
+	h.t.Helper()
+	h.focusPlayBot()
+	h.key("enter") // activate(content.playbot) opens setup
+	if h.game.screen != scrSetup {
+		h.t.Fatalf("screen = %v, want setup", h.game.screen)
+	}
+	if _, ok := h.cont.BotLevel(level); !ok {
+		h.t.Fatalf("no bot level %d", level)
+	}
+	if _, ok := h.cont.TimeControl(tcID); !ok {
+		h.t.Fatalf("no time control %q", tcID)
+	}
+	h.game.setup.OpponentID = level
+	h.game.setup.TimeControlID = tcID
+	h.game.setup.Colour = colourWhite
+	h.game.setup.Focus = focus.State{Region: focus.RegionContent, Item: "setup.start"}
 }
 
 // startScriptedGame walks the same flow but keeps the opponent's seat for the
@@ -197,15 +215,7 @@ func (h *harness) startBotGame(level int, tcID string) {
 // guarantee: it may already be mid-move.
 func (h *harness) startScriptedGame(tcID string) {
 	h.t.Helper()
-	h.focusPlayBot()
-	h.key("enter")
-	if h.game.screen != scrSetup {
-		h.t.Fatalf("screen = %v, want setup", h.game.screen)
-	}
-	h.game.level = 1
-	h.game.tcIndex = h.tcIndexOf(tcID)
-	h.game.colour = colourWhite
-	h.game.setupSel = fieldStart
+	h.setUpSetup(1, tcID)
 
 	_, cmd := h.game.Update(keyMsg("enter"))
 	if cmd == nil {
@@ -243,17 +253,6 @@ func (h *harness) focusPlayBot() {
 	h.game.screen = scrDashboard
 	h.game.dash.Tab = tabPlay
 	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
-}
-
-func (h *harness) tcIndexOf(id string) int {
-	h.t.Helper()
-	for i, tc := range h.cont.TimeControls {
-		if tc.ID == id {
-			return i
-		}
-	}
-	h.t.Fatalf("no time control %q", id)
-	return 0
 }
 
 // pump delivers one pending event to the model, the way the runtime would when
@@ -338,19 +337,34 @@ func (h *harness) awaitOver() {
 	h.t.Fatalf("the match never finished (ply %d)", h.game.snap.Ply())
 }
 
-// awaitOverlay pumps until the given overlay is showing.
-func (h *harness) awaitOverlay(want overlay) {
+// awaitDialog pumps until the given dialog is showing.
+func (h *harness) awaitDialog(want dialogKind) {
 	h.t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		if h.game.overlay == want {
+		if h.game.dialog.Kind == want {
 			return
 		}
 		if !h.pump() {
 			time.Sleep(time.Millisecond)
 		}
 	}
-	h.t.Fatalf("overlay = %v, want %v", h.game.overlay, want)
+	h.t.Fatalf("dialog = %v, want %v", h.game.dialog.Kind, want)
+}
+
+// awaitOffer pumps until the model's mirrored offer state matches want.
+func (h *harness) awaitOffer(want bool) {
+	h.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		if (h.game.snap.Offer != nil) == want {
+			return
+		}
+		if !h.pump() {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	h.t.Fatalf("offer present = %v, want %v", h.game.snap.Offer != nil, want)
 }
 
 // waitForTurn pumps until it is the player's move, the game is over, or the

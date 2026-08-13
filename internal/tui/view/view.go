@@ -294,11 +294,10 @@ type LobbyView struct {
 }
 
 // LegacyResultView is the Phase 1/2 game-over screen: a menu-item action
-// list rather than boxed component.Control actions. internal/tui (the live
-// Bubble Tea model) still builds one of these directly, so it stays exactly
-// as it was — redesign/03's boxed-action replacement is the new ResultView
-// in dashboard.go, reached only through the gallery's dispatcher until
-// redesign/05 rewires the live model onto it.
+// list rather than boxed component.Control actions. redesign/05 rewired the
+// live Bubble Tea model onto the boxed-action ResultView/RenderResult in
+// dashboard.go; this type is kept only for RenderLegacyResult's own
+// zero-value totality test, with no production caller left.
 type LegacyResultView struct {
 	Board    BoardView
 	Headline string // "CHECKMATE — YOU WIN"

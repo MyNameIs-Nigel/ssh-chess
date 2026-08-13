@@ -31,9 +31,9 @@ import (
 // can block.
 func (g *Game) startMatchCmd() tea.Cmd {
 	var (
-		level      = g.levelOrDefault()
-		tc         = g.timeControlOrDefault()
-		human      = g.seatFor(g.colour)
+		level      = g.setupLevel()
+		tc         = g.setupTimeControl()
+		human      = g.seatFor(g.setup.Colour)
 		mgr        = g.deps.Matches
 		fp         = g.sess.Identity.Fingerprint
 		nowMs      = g.nowMs()
@@ -144,6 +144,11 @@ func (g *Game) resumeCmd(id string) tea.Cmd {
 
 // matchStarted installs a freshly created or resumed match.
 func (g *Game) matchStarted(m matchStartedMsg) tea.Cmd {
+	// Starting only ever gates a fresh creation (beginStart/rematch), never a
+	// resume, but clearing it unconditionally here is harmless either way —
+	// the doc's step 5, "On error, clear Starting, remain on setup, restore
+	// Start focus and show a Problem dialog."
+	g.setup.Starting = false
 	if m.err != nil {
 		g.showError(m.err)
 		return nil

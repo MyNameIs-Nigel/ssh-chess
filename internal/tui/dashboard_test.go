@@ -67,8 +67,8 @@ func TestMouseTabClickSwitchesTabs(t *testing.T) {
 func TestMouseClickOnLockedControlOpensSameExplanationAsEnter(t *testing.T) {
 	h := newHarness(t)
 	h.click("content.multiplayer")
-	if h.game.overlay != ovLocked {
-		t.Fatalf("overlay = %v, want ovLocked", h.game.overlay)
+	if h.game.dialog.Kind != dialogLocked {
+		t.Fatalf("dialog = %v, want dialogLocked", h.game.dialog.Kind)
 	}
 }
 

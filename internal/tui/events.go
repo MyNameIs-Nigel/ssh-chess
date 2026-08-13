@@ -162,21 +162,21 @@ func (g *Game) replace(snap match.Snapshot) {
 	}
 }
 
-// applyOffer raises or lowers the draw-offer overlay.
+// applyOffer keeps the model's mirror of the outstanding offer in sync with
+// the actor's own, the same way EventClock's WhiteMs/BlackMs update the
+// cached snapshot without waiting for the next full replace() — the doc's
+// draw offer is an inline strip driven entirely by g.snap.Offer (see
+// game.go's offerText), not a dialog, so there is nothing else to raise or
+// lower here.
 func (g *Game) applyOffer(ev match.EventOffer) {
-	if ev.Kind != match.OfferDraw {
+	if ev.Kind != match.OfferDraw || !g.haveSnap {
 		return
 	}
-	switch {
-	case !ev.Active:
-		if g.overlay == ovDrawOffer {
-			g.overlay = ovNone
-		}
-	case ev.From != g.seat:
-		// Only the side being asked gets the overlay; the offerer already
-		// knows what they did.
-		g.overlay = ovDrawOffer
+	if !ev.Active {
+		g.snap.Offer = nil
+		return
 	}
+	g.snap.Offer = &match.OfferState{Kind: ev.Kind, From: ev.From}
 }
 
 // finish moves to the result screen once the match has a result — but only
@@ -191,11 +191,15 @@ func (g *Game) finish() {
 	g.stopDriver()
 	if g.screen == scrBoard {
 		g.screen = scrResult
-		g.resultSel = 0
+		g.initResult()
 	} else if g.screen == scrDashboard {
 		g.reconcileDashboardFocus()
 	}
-	if g.overlay == ovDrawOffer || g.overlay == ovResignConfirm || g.overlay == ovPromotion {
-		g.overlay = ovNone
+	// An asynchronous result may make Resign or Promotion obsolete mid-dialog
+	// (the doc's "an asynchronous match event may close an obsolete dialog...
+	// and must reconcile focus safely"); Help, Locked, Problem, Disconnect and
+	// a chooser are unaffected by a board result and stay open.
+	if g.dialog.Kind == dialogResign || g.dialog.Kind == dialogPromotion {
+		g.closeDialog()
 	}
 }

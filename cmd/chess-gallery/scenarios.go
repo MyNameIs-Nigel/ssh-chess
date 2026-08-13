@@ -82,17 +82,27 @@ func scenarios() []scenario {
 		})
 	}
 
-	// Every dialog over a realistic base.
+	// The incoming draw offer, as the inline board strip rather than a modal.
+	out = append(out, scenario{
+		Name: "board-draw-offer", Desc: "An incoming draw offer over the live board — an inline strip, not a modal",
+		Screen: view.ScreenBoard, Fixture: "draw-offer", Chrome: "ivory", Board: "ivory", Size: "auto",
+		Width: 100, Height: 30,
+	})
+
+	// Every dialog over a realistic base, including the three setup choosers
+	// composited over the setup screen they open from.
 	for _, d := range []struct {
 		kind, screen, fixture string
 	}{
 		{"gameplay-help", "board", "default"},
 		{"resign", "board", "default"},
-		{"draw", "board", "default"},
 		{"promotion", "board", "promotion"},
 		{"locked", "play", "fresh"},
 		{"error", "board", "default"},
 		{"disconnect", "help", "default"},
+		{"chooser-opponent", "setup", "setup-opponent-focus"},
+		{"chooser-time", "setup", "setup-time-focus"},
+		{"chooser-colour", "setup", "setup-colour-focus"},
 	} {
 		out = append(out, scenario{
 			Name: "dialog-" + d.kind, Desc: "The " + d.kind + " dialog over " + d.screen,

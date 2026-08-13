@@ -7,7 +7,7 @@
 │7          ♝︎     ♛︎     ♞︎           ♟︎                  2. Nf3      Nc6                             │
 │                                                      3. Bb5      a6                              │
 │                                                      4. Ba4      Nf6                             │
-│6                ♟︎ ┌ SOMETHING WENT WRONG ────────────────────────────────────┐                   │
+│6                ♟︎ ┌ PROBLEM ─────────────────────────────────────────────────┐                   │
 │                   │The connection to the match actor was lost while your move│                   │
 │                   │was in flight. Nothing has been changed on the board —    │                   │
 │5          ♟︎       │reconnect and the current position will still be there.   │                   │
@@ -15,9 +15,9 @@
 │                   │                                                          │                   │
 │4                  │                                                          │                   │
 │                   │                                                          │                   │
-│                   │                                                          │                   │
-│3                ♞︎ │                                                          │                   │
-│                   │                                                          │                   │
+│                   │┌ ▸ CLOSE ───────────────────────────────────────────────┐│                   │
+│3                ♞︎ ││                                                        ││                   │
+│                   │└────────────────────────────────────────────────────────┘│                   │
 │                   └──────────────────────────────────────────────────────────┘                   │
 │2    ♟︎     ♟︎     ♝︎                 ♟︎     ♟︎           17. Rad1     Qc7                             │
 │                                                     18. Bc2      g6                              │

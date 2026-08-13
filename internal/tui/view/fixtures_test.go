@@ -296,20 +296,21 @@ func helpFixture() HelpView {
 
 func setupFixture() SetupView {
 	return SetupView{
-		Opponent: []SetupChoice{
-			{ID: "setup.opponent.0", Title: "PAWN", Detail: "hangs pieces"},
-			{ID: "setup.opponent.2", Title: "BISHOP", Detail: "has a plan", Chosen: true, Focused: true},
+		Opponent: component.Control{
+			ID: "setup.opponent", Title: "OPPONENT",
+			Description: "BISHOP · LEVEL 3 — has a plan, occasionally a bad one",
+			Focused:     true,
 		},
-		TimeControl: []SetupChoice{
-			{ID: "setup.time.blitz", Title: "3+2 BLITZ", Chosen: true},
-			{ID: "setup.time.rapid", Title: "10+0 RAPID"},
+		TimeControl: component.Control{
+			ID: "setup.time", Title: "TIME", Description: "3+2 BLITZ — 3 minutes + 2 seconds per move",
 		},
-		Colour: []SetupChoice{
-			{ID: "setup.colour.white", Title: "WHITE", Chosen: true},
-			{ID: "setup.colour.black", Title: "BLACK"},
+		Colour: component.Control{
+			ID: "setup.colour", Title: "COLOUR", Description: "WHITE — you play the white pieces",
 		},
-		Summary: "BISHOP · 3+2 BLITZ · WHITE",
-		Start:   component.Control{ID: "setup.start", Title: "START"},
+		Start: component.Control{
+			ID: "setup.start", Title: "START",
+			Description: "BISHOP · 3+2 BLITZ · WHITE — a six-level bot, a real clock.",
+		},
 	}
 }
 
@@ -323,9 +324,9 @@ func resultFixture() ResultView {
 		Detail:   "by checkmate on move 31",
 		Record:   RecordLine{Wins: 12, Losses: 8, Draws: 3},
 		Actions: []component.Control{
-			{ID: "content.rematch", Title: "REMATCH", Variant: component.Primary, Focused: true},
-			{ID: "content.review", Title: "REVIEW", Locked: true},
-			{ID: "content.dashboard", Title: "DASHBOARD"},
+			{ID: "result.rematch", Title: "REMATCH", Variant: component.Primary, Focused: true},
+			{ID: "result.archive", Title: "ARCHIVE", Locked: true},
+			{ID: "result.dashboard", Title: "DASHBOARD"},
 		},
 	}
 }

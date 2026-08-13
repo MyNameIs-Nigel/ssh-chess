@@ -68,6 +68,10 @@ func fixtures() []fixture {
 			headline: "CHECKMATE — YOU WIN", detail: "by checkmate on move 31",
 		},
 		{
+			name: "draw-offer", desc: "An incoming draw offer, as an inline strip rather than a modal",
+			board: drawOfferBoard,
+		},
+		{
 			name: "fresh", desc: "No active match, zero archive games",
 			play: freshPlay, games: freshGames,
 		},
@@ -96,16 +100,16 @@ func fixtures() []fixture {
 			profile: saveFailedProfile,
 		},
 		{
-			name: "setup-opponent-focus", desc: "Setup, focus on an opponent-level choice",
-			setup: func() view.SetupView { return setupScenario("setup.opponent.2") },
+			name: "setup-opponent-focus", desc: "Setup, focus on the Opponent field",
+			setup: func() view.SetupView { return setupScenario("setup.opponent") },
 		},
 		{
-			name: "setup-time-focus", desc: "Setup, focus on a time-control choice",
-			setup: func() view.SetupView { return setupScenario("setup.time.blitz") },
+			name: "setup-time-focus", desc: "Setup, focus on the Time field",
+			setup: func() view.SetupView { return setupScenario("setup.time") },
 		},
 		{
-			name: "setup-colour-focus", desc: "Setup, focus on a colour choice",
-			setup: func() view.SetupView { return setupScenario("setup.colour.white") },
+			name: "setup-colour-focus", desc: "Setup, focus on the Colour field",
+			setup: func() view.SetupView { return setupScenario("setup.colour") },
 		},
 		{
 			name: "setup-start-focus", desc: "Setup, focus on Start with the full summary",
@@ -312,6 +316,19 @@ func mateBoard() view.BoardView {
 		Handle: "THUNDEROUS KNIGHT #9dm1", ClockMs: 0, Active: true, Connected: false,
 		Captured: []view.Piece{view.WhitePawn, view.WhiteKnight},
 	}
+	return v
+}
+
+// drawOfferBoard shows an opponent's incoming draw offer as the inline
+// warning/action strip 00-ux-vision and redesign/05 require in place of the
+// old modal draw-response overlay: it takes over the status line rather
+// than stealing input, and board focus stays on the square/notation state
+// (v.Cursor is unchanged from a normal live position).
+func drawOfferBoard() view.BoardView {
+	v := defaultBoard()
+	v.Status = ""
+	v.Offer = "DRAW OFFERED — [Y]ES ACCEPT · [N]O DECLINE"
+	v.Keybar = "y accept · n decline · arrows move · any move declines · ? help"
 	return v
 }
 
@@ -532,56 +549,115 @@ func longCopyHelp() view.HelpView {
 // --- Setup and Result: built directly by the scenario manifest ------------
 
 // botLevels mirrors the six bot strengths phase2/03 defines, for setup
-// scenarios: name, one-line blurb.
-var botLevels = []struct{ name, blurb string }{
-	{"PAWN", "hangs pieces"},
-	{"KNIGHT", "punishes free material"},
-	{"BISHOP", "has a plan, occasionally a bad one"},
-	{"ROOK", "solid club player"},
-	{"QUEEN", "you will need to be good"},
-	{"KING", "no"},
+// scenarios: level id (1-6, the stable content id — never a slice index,
+// per redesign/05's setup state rule), name, one-line blurb.
+var botLevels = []struct {
+	id          int
+	name, blurb string
+}{
+	{1, "PAWN", "hangs pieces"},
+	{2, "KNIGHT", "punishes free material"},
+	{3, "BISHOP", "has a plan, occasionally a bad one"},
+	{4, "ROOK", "solid club player"},
+	{5, "QUEEN", "you will need to be good"},
+	{6, "KING", "no"},
 }
 
-var setupTimeControls = []struct{ id, label string }{
-	{"bullet", "1+0 BULLET"},
-	{"blitz", "3+2 BLITZ"},
-	{"rapid", "10+0 RAPID"},
-	{"classical", "30+0 CLASSICAL"},
-	{"untimed", "UNTIMED"},
+var setupTimeControls = []struct{ id, label, blurb string }{
+	{"bullet", "1+0 BULLET", "1 minute, no increment"},
+	{"blitz", "3+2 BLITZ", "3 minutes + 2 seconds per move"},
+	{"rapid", "10+0 RAPID", "10 minutes, no increment"},
+	{"classical", "30+0 CLASSICAL", "30 minutes, no increment"},
+	{"untimed", "UNTIMED", "no clock — neither player can flag"},
 }
 
-var setupColours = []string{"WHITE", "BLACK", "RANDOM"}
+var setupColours = []struct{ id, label, blurb string }{
+	{"white", "WHITE", "you play the white pieces"},
+	{"black", "BLACK", "you play the black pieces"},
+	{"random", "RANDOM", "a seeded coin flip chooses your seat when Start is activated"},
+}
 
-// setupScenario builds the setup screen with every opponent level, time
-// control and colour choice present, focusing whichever id matches
-// focusedID — "setup.start" for the Start control, otherwise a choice id.
+// setupScenario builds the setup screen's four boxed summary fields —
+// Opponent, Time, Colour, Start — focusing whichever field name matches
+// focusedID ("setup.opponent", "setup.time", "setup.colour" or
+// "setup.start"). It always shows BISHOP/3+2 BLITZ/WHITE as the current
+// choice, matching the chooser scenarios below so a reviewer sees the same
+// selection on both the summary and any chooser opened over it.
 func setupScenario(focusedID string) view.SetupView {
-	v := view.SetupView{
-		Summary: "BISHOP · 3+2 BLITZ · WHITE — a six-level bot, a real clock.",
-		Start:   component.Control{ID: "setup.start", Title: "START", Variant: component.Primary},
+	field := func(id, title, desc string) component.Control {
+		c := component.Control{ID: focus.ID(id), Title: title, Description: desc, Focused: id == focusedID}
+		if c.Focused {
+			c.Meta = "LEFT/RIGHT CHANGE · ENTER CHOOSE"
+		}
+		return c
 	}
-	for i, lv := range botLevels {
-		id := focus.ID(fmt.Sprintf("setup.opponent.%d", i))
-		v.Opponent = append(v.Opponent, view.SetupChoice{
-			ID: id, Title: lv.name, Detail: lv.blurb, Chosen: i == 2, Focused: string(id) == focusedID,
-		})
+	start := field("setup.start", "START", "BISHOP · 3+2 BLITZ · WHITE — a six-level bot, a real clock.")
+	start.Variant = component.Primary
+	return view.SetupView{
+		Opponent:    field("setup.opponent", "OPPONENT", "BISHOP · LEVEL 3 — has a plan, occasionally a bad one"),
+		TimeControl: field("setup.time", "TIME", "3+2 BLITZ — 3 minutes + 2 seconds per move"),
+		Colour:      field("setup.colour", "COLOUR", "WHITE — you play the white pieces"),
+		Start:       start,
 	}
-	for i, tc := range setupTimeControls {
-		id := focus.ID("setup.time." + tc.id)
-		v.TimeControl = append(v.TimeControl, view.SetupChoice{
-			ID: id, Title: tc.label, Chosen: i == 1, Focused: string(id) == focusedID,
-		})
+}
+
+// chooserColumns is redesign/05's rule for a setup chooser's grid: three or
+// fewer choices read as one row, more than three (all six opponent levels,
+// all five time controls) split across two columns so the modal does not
+// need to grow past what a compact terminal can show.
+func chooserColumns(n int) int {
+	if n <= 3 {
+		return n
 	}
-	for i, c := range setupColours {
-		id := focus.ID("setup.colour." + strings.ToLower(c))
-		v.Colour = append(v.Colour, view.SetupChoice{
-			ID: id, Title: c, Chosen: i == 0, Focused: string(id) == focusedID,
-		})
+	return 2
+}
+
+// chooserScenario builds the modal choice grid for one setup field —
+// "opponent", "time" or "colour" — with the same current choice
+// setupScenario shows (BISHOP/3+2 BLITZ/WHITE), focusing whichever id
+// matches focusedID or the current choice when focusedID is "".
+func chooserScenario(subject, focusedID string) view.DialogView {
+	switch subject {
+	case "opponent":
+		actions := make([]component.Control, len(botLevels))
+		for i, lv := range botLevels {
+			id := fmt.Sprintf("dialog.opponent.%d", lv.id)
+			chosen := lv.id == 3
+			actions[i] = component.Control{
+				ID: focus.ID(id), Title: fmt.Sprintf("%s · LEVEL %d", lv.name, lv.id), Description: lv.blurb,
+				Chosen: chosen, Focused: id == focusedID || (focusedID == "" && chosen),
+			}
+		}
+		return view.DialogView{
+			Title: "CHOOSE OPPONENT", Variant: component.Ordinary, Actions: actions, Columns: chooserColumns(len(actions)),
+		}
+	case "time":
+		actions := make([]component.Control, len(setupTimeControls))
+		for i, tc := range setupTimeControls {
+			id := "dialog.time." + tc.id
+			chosen := tc.id == "blitz"
+			actions[i] = component.Control{
+				ID: focus.ID(id), Title: tc.label, Description: tc.blurb,
+				Chosen: chosen, Focused: id == focusedID || (focusedID == "" && chosen),
+			}
+		}
+		return view.DialogView{
+			Title: "CHOOSE TIME CONTROL", Variant: component.Ordinary, Actions: actions, Columns: chooserColumns(len(actions)),
+		}
+	default: // "colour"
+		actions := make([]component.Control, len(setupColours))
+		for i, c := range setupColours {
+			id := "dialog.colour." + c.id
+			chosen := c.id == "white"
+			actions[i] = component.Control{
+				ID: focus.ID(id), Title: c.label, Description: c.blurb,
+				Chosen: chosen, Focused: id == focusedID || (focusedID == "" && chosen),
+			}
+		}
+		return view.DialogView{
+			Title: "CHOOSE COLOUR", Variant: component.Ordinary, Actions: actions, Columns: chooserColumns(len(actions)),
+		}
 	}
-	if focusedID == "setup.start" {
-		v.Start.Focused = true
-	}
-	return v
 }
 
 // resultScenario builds the boxed-action Result screen for a win, a loss or
@@ -611,25 +687,36 @@ func resultScenario(kind string) view.ResultView {
 		Board: b, Headline: headline, Detail: detail,
 		Record: view.RecordLine{Wins: 12, Losses: 8, Draws: 3},
 		Actions: []component.Control{
-			{ID: "content.rematch", Title: "REMATCH", Description: "Same opponent, same clock.",
+			{ID: "result.rematch", Title: "REMATCH", Description: "Same opponent and time, colours swapped.",
 				Variant: component.Primary, Focused: true},
-			{ID: "content.review", Title: "REVIEW", Description: "Archive arrives in beta.", Locked: true},
-			{ID: "content.dashboard", Title: "DASHBOARD", Description: "Back to Play."},
+			{ID: "result.archive", Title: "ARCHIVE", Description: "Archive browsing arrives in beta.", Locked: true},
+			{ID: "result.dashboard", Title: "DASHBOARD", Description: "Back to Play."},
 		},
 	}
 }
 
 // --- Dialogs --------------------------------------------------------------
 
-// dialogKinds is every -dialog value besides "none".
-var dialogKinds = []string{"gameplay-help", "resign", "draw", "promotion", "locked", "error", "disconnect"}
+// dialogKinds is every -dialog value besides "none". "draw" is deliberately
+// absent: redesign/05 replaces the old modal draw-response overlay with an
+// inline warning/action strip on the board itself (see the "draw-offer"
+// board fixture and the "board.draw.accept"/"board.draw.decline" hitboxes
+// registerBoardHitboxes' caller adds), so there is no modal DialogView left
+// to preview for it.
+var dialogKinds = []string{
+	"gameplay-help", "resign", "promotion", "locked", "error", "disconnect",
+	"chooser-opponent", "chooser-time", "chooser-colour",
+}
 
-// dialogViewFor builds the DialogView for one -dialog kind. The eight kinds
-// together cover zero actions (error), one (gameplay-help, locked), two
-// (resign, draw, disconnect) and four (promotion), plus long body copy
-// (locked, error) — the coverage redesign/03 calls for.
+// dialogViewFor builds the DialogView for one -dialog kind.
 func dialogViewFor(kind string) (view.DialogView, bool) {
 	switch kind {
+	case "chooser-opponent":
+		return chooserScenario("opponent", ""), true
+	case "chooser-time":
+		return chooserScenario("time", ""), true
+	case "chooser-colour":
+		return chooserScenario("colour", ""), true
 	case "gameplay-help":
 		return view.DialogView{
 			Title: "GAMEPLAY HELP", Variant: component.Ordinary,
@@ -642,17 +729,8 @@ func dialogViewFor(kind string) (view.DialogView, bool) {
 			Title: "RESIGN?", Variant: component.Danger,
 			Body: "Your opponent will win. This cannot be undone.",
 			Actions: []component.Control{
-				{ID: "dialog.resign", Title: "RESIGN", Variant: component.Danger, Focused: true},
-				{ID: "dialog.cancel", Title: "CANCEL"},
-			},
-		}, true
-	case "draw":
-		return view.DialogView{
-			Title: "DRAW OFFERED", Variant: component.Warning,
-			Body: "THUNDEROUS KNIGHT #9dm1 has offered a draw.",
-			Actions: []component.Control{
-				{ID: "dialog.accept", Title: "ACCEPT", Variant: component.Primary, Focused: true},
-				{ID: "dialog.decline", Title: "DECLINE"},
+				{ID: "dialog.cancel", Title: "CANCEL", Focused: true},
+				{ID: "dialog.resign", Title: "RESIGN", Variant: component.Danger},
 			},
 		}, true
 	case "promotion":
@@ -677,18 +755,19 @@ func dialogViewFor(kind string) (view.DialogView, bool) {
 		}, true
 	case "error":
 		return view.DialogView{
-			Title: "SOMETHING WENT WRONG", Variant: component.Danger,
+			Title: "PROBLEM", Variant: component.Danger,
 			Body: "The connection to the match actor was lost while your move was in flight. " +
 				"Nothing has been changed on the board — reconnect and the current position " +
 				"will still be there.",
+			Actions: []component.Control{{ID: "dialog.close", Title: "CLOSE", Focused: true}},
 		}, true
 	case "disconnect":
 		return view.DialogView{
 			Title: "DISCONNECT?", Variant: component.Danger,
-			Body: "This ends your session and returns you to the arcade lobby.",
+			Body: "Disconnect? This game and its clock will continue. You can resume with the same SSH key.",
 			Actions: []component.Control{
-				{ID: "dialog.disconnect", Title: "DISCONNECT", Variant: component.Danger, Focused: true},
-				{ID: "dialog.cancel", Title: "CANCEL"},
+				{ID: "dialog.cancel", Title: "CANCEL", Focused: true},
+				{ID: "dialog.disconnect", Title: "DISCONNECT", Variant: component.Danger},
 			},
 		}, true
 	}
