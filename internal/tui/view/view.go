@@ -175,6 +175,63 @@ func NewBoardView() BoardView {
 	}
 }
 
+// GameplayMode is the flagship board screen's presentation mode.
+//
+// Only Live and Result are wired to production behavior in redesign/06;
+// Spectator and Playback exist as enum values Phase 3 wires to a real feed
+// and archive replay respectively — 00-ux-vision "Gameplay surfaces" and
+// this task's "Modes beyond live bot play". Gallery fixtures compose all
+// four through the same RenderGameplay this package's production RenderBoard
+// also calls, so nothing about the shared layout has to be reproduced when
+// Phase 3 lands the other two.
+type GameplayMode uint8
+
+const (
+	// ModeLive is an active player's own game: full square hitboxes,
+	// running derived clocks, move/status actions.
+	ModeLive GameplayMode = iota
+	// ModeSpectator is read-only: no move input, both player cards, a
+	// perspective indicator.
+	ModeSpectator
+	// ModePlayback is a read-only historical position with static recorded
+	// times and no running clock.
+	ModePlayback
+	// ModeResult is the final position: no running clocks; result actions
+	// (Rematch/Review/Dashboard) live outside this package.
+	ModeResult
+)
+
+// String names the mode, lowercase.
+func (m GameplayMode) String() string {
+	switch m {
+	case ModeSpectator:
+		return "spectator"
+	case ModePlayback:
+		return "playback"
+	case ModeResult:
+		return "result"
+	}
+	return "live"
+}
+
+// interactive reports whether the mode accepts move input and registers
+// square hitboxes for it. 00-ux-vision: "a spectator board must omit
+// move-submit activation even if hover/future inspect boxes exist" — every
+// non-live mode is read-only for this task, including Result, which has its
+// own boxed actions (redesign/05) rather than board clicks.
+func (m GameplayMode) interactive() bool { return m == ModeLive }
+
+// GameplayView is the flagship board screen's complete view model: the
+// board's own state plus the presentation mode the gameplay layout composes
+// it under. BoardView alone remains sufficient for RenderBoard, the wired
+// Live production entry point — GameplayView is what lets every mode share
+// exactly that same composition (RenderGameplay) rather than each needing
+// its own renderer.
+type GameplayView struct {
+	Board BoardView
+	Mode  GameplayMode
+}
+
 // RecordLine is a win/loss/draw tally.
 type RecordLine struct {
 	Wins, Losses, Draws int
@@ -236,8 +293,12 @@ type LobbyView struct {
 	Watchable []WatchRow
 }
 
-// ResultView is the game-over screen.
-type ResultView struct {
+// LegacyResultView is the Phase 1/2 game-over screen: a menu-item action
+// list rather than boxed component.Control actions. redesign/05 rewired the
+// live Bubble Tea model onto the boxed-action ResultView/RenderResult in
+// dashboard.go; this type is kept only for RenderLegacyResult's own
+// zero-value totality test, with no production caller left.
+type LegacyResultView struct {
 	Board    BoardView
 	Headline string // "CHECKMATE — YOU WIN"
 	Detail   string // "by checkmate on move 31"
@@ -254,11 +315,14 @@ type ArchiveView struct {
 	PGN         string
 }
 
-// ProfileView is the player's handle, record and lifetime stats.
+// LegacyProfileView is the Phase 1/2 profile screen: handle, record and
+// stats, with no Appearance section. internal/tui still builds one of these
+// directly, so it stays exactly as it was — redesign/03's Appearance-aware
+// replacement is the new ProfileView in dashboard.go.
 //
 // Deliberately thin: GAMBIT is unrated (00-concept-and-scope.md), so there is
 // no rating to show and inventing one would be filler.
-type ProfileView struct {
+type LegacyProfileView struct {
 	Handle string
 	Record RecordLine
 	Stats  []StatLine

@@ -3,6 +3,12 @@
 **Phase:** 3 · **Depends on:** phase2/02, phase2/05 · **Blocks:** phase3/01, phase3/03 ·
 **Parallel-safe with:** nothing (it is the first Phase 3 task)
 
+> **Phase 2.5 prerequisite:** Implement this only after redesign/07. Two-seat, presence, offer and
+> reconnect semantics below remain authoritative; visual layout follows redesign/05–06. Reconnect
+> to a live human match still lands directly on the board because its clock may be running. That
+> is intentionally different from a player's deliberate `esc` to the Play/Resume dashboard. See
+> [`../redesign/README.md`](../redesign/README.md).
+
 ## Goal
 
 Put a second person in the second seat.

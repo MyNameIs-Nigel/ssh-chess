@@ -13,8 +13,8 @@ import (
 const accountTimeout = 5 * time.Second
 
 // openAccount fills in everything about a session that comes from storage: the
-// player's handle, their theme, their record, and whether they have a game
-// waiting for them.
+// player's handle, their appearance, their record, and whether they have a
+// game waiting for them.
 //
 // None of it is fatal. A database that is briefly unavailable should cost a
 // player their resume card and their colour scheme, not their connection —
@@ -39,7 +39,9 @@ func (srv *Server) openAccount(ctx context.Context, state *sessionState, id iden
 		return
 	}
 
-	state.theme = srv.resolveTheme(dbCtx, id.Fingerprint)
+	resolved := srv.resolveAppearance(dbCtx, id.Fingerprint)
+	state.appearance = resolved.Appearance
+	state.pref = resolved.Preference
 
 	if rec, err := srv.deps.Store.Record(dbCtx, id.Fingerprint); err == nil {
 		state.record = rec

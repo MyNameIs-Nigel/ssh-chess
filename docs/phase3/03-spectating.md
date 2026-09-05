@@ -3,6 +3,11 @@
 **Phase:** 3 · **Depends on:** phase3/01, phase3/02 · **Blocks:** nothing ·
 **Parallel-safe with:** phase3/04
 
+> **Phase 2.5 prerequisite:** Implement this only after redesign/07. Watchability, privacy,
+> spectator limits and non-blocking subscriber behavior below remain authoritative. Replace the
+> old lobby/list visuals with the redesign's Watch surface under Games and its read-only gameplay
+> layout; see [`../redesign/README.md`](../redesign/README.md).
+
 ## Goal
 
 Let anyone in the lobby watch a live game, board updating as it is played.

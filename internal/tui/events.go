@@ -7,6 +7,7 @@ import (
 
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 )
 
@@ -148,33 +149,57 @@ func (g *Game) replace(snap match.Snapshot) {
 	if g.input.Selected >= 0 && snap.ToMove != g.seat.Color() {
 		g.input = input.New(g.input.Cursor)
 	}
+
+	// A resumed match's Resume control was not renderable until this first
+	// snapshot arrived. Claim it now — but only if the player has not moved
+	// focus since entry (docs/redesign/04: "An event must not steal focus
+	// after the player started navigating").
+	if g.awaitingResumeFocus {
+		g.awaitingResumeFocus = false
+		if !g.userMovedFocus && g.screen == scrDashboard && g.dash.Tab == tabPlay {
+			g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.resume"}
+		}
+	}
 }
 
-// applyOffer raises or lowers the draw-offer overlay.
+// applyOffer keeps the model's mirror of the outstanding offer in sync with
+// the actor's own, the same way EventClock's WhiteMs/BlackMs update the
+// cached snapshot without waiting for the next full replace() — the doc's
+// draw offer is an inline strip driven entirely by g.snap.Offer (see
+// game.go's offerText), not a dialog, so there is nothing else to raise or
+// lower here.
 func (g *Game) applyOffer(ev match.EventOffer) {
-	if ev.Kind != match.OfferDraw {
+	if ev.Kind != match.OfferDraw || !g.haveSnap {
 		return
 	}
-	switch {
-	case !ev.Active:
-		if g.overlay == ovDrawOffer {
-			g.overlay = ovNone
-		}
-	case ev.From != g.seat:
-		// Only the side being asked gets the overlay; the offerer already
-		// knows what they did.
-		g.overlay = ovDrawOffer
+	if !ev.Active {
+		g.snap.Offer = nil
+		return
 	}
+	g.snap.Offer = &match.OfferState{Kind: ev.Kind, From: ev.From}
 }
 
-// finish moves to the result screen once the match has a result.
+// finish moves to the result screen once the match has a result — but only
+// if the player is actually looking at the board. A player watching the
+// clock tick down from the dashboard is not yanked onto a result screen out
+// from under them; Resume simply disappears from Play (resumeAvailable
+// already excludes a finished snap.Over() match) and dashboard focus
+// reconciles onto whatever is now nearest, which is "surfacing the result
+// without leaving a dead action" without a special-cased banner
+// (docs/redesign/04, "Play page").
 func (g *Game) finish() {
 	g.stopDriver()
 	if g.screen == scrBoard {
 		g.screen = scrResult
-		g.resultSel = 0
+		g.initResult()
+	} else if g.screen == scrDashboard {
+		g.reconcileDashboardFocus()
 	}
-	if g.overlay == ovDrawOffer || g.overlay == ovResignConfirm || g.overlay == ovPromotion {
-		g.overlay = ovNone
+	// An asynchronous result may make Resign or Promotion obsolete mid-dialog
+	// (the doc's "an asynchronous match event may close an obsolete dialog...
+	// and must reconcile focus safely"); Help, Locked, Problem, Disconnect and
+	// a chooser are unaffected by a board result and stay open.
+	if g.dialog.Kind == dialogResign || g.dialog.Kind == dialogPromotion {
+		g.closeDialog()
 	}
 }

@@ -12,7 +12,7 @@ package version
 
 // Version is the game's current release. GAMBIT is in alpha; phase3's beta
 // cutover bumps this to 2.0.0.
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 // Channel is the human-readable release channel derived from Version's
 // leading component.

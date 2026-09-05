@@ -9,7 +9,7 @@ import (
 
 // Ellipsis is the truncation marker, kept inside the theme so ASCII-only
 // output never smuggles a U+2026 through.
-func (t Theme) Ellipsis() string {
+func (t ChromeTheme) Ellipsis() string {
 	if t.ASCIIOnly {
 		return "~"
 	}
@@ -23,7 +23,7 @@ func (t Theme) Ellipsis() string {
 // Style.Width(), which word-wraps instead of cutting and would spill a long
 // row onto extra lines with no border down the side of them. Width-correct
 // cutting of styled text is exactly what x/ansi exists for.
-func (t Theme) PadRow(row string, w int) string {
+func (t ChromeTheme) PadRow(row string, w int) string {
 	if w <= 0 {
 		return ""
 	}
@@ -37,7 +37,7 @@ func (t Theme) PadRow(row string, w int) string {
 }
 
 // Rule draws a horizontal separator w columns wide.
-func (t Theme) Rule(w int, accent Color) string {
+func (t ChromeTheme) Rule(w int, accent Color) string {
 	if w <= 0 {
 		return ""
 	}
@@ -53,7 +53,7 @@ func (t Theme) Rule(w int, accent Color) string {
 // internal/tui/view depends on that being exact.
 //
 // An empty accent falls back to the theme's own accent colour.
-func Panel(t Theme, title string, w, h int, body string, accent Color) string {
+func Panel(t ChromeTheme, title string, w, h int, body string, accent Color) string {
 	if w < 4 || h < 3 {
 		return body
 	}
@@ -79,7 +79,7 @@ func Panel(t Theme, title string, w, h int, body string, accent Color) string {
 	return strings.Join(out, "\n")
 }
 
-func panelTop(t Theme, title string, w int, accent Color) string {
+func panelTop(t ChromeTheme, title string, w int, accent Color) string {
 	b := t.Border
 	border := t.FgBg(accent, t.Panel)
 	if title == "" {

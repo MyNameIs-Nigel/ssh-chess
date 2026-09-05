@@ -3,6 +3,12 @@
 **Phase:** 2 · **Depends on:** phase1/02, phase1/04, phase2/02, phase2/03, phase2/04 ·
 **Blocks:** phase3/02 · **Parallel-safe with:** phase2/03, phase2/06
 
+> **Phase 2.5 precedence:** Preserve the single root model, subscriber-driver loop, event re-arm,
+> snapshot replacement, derived clocks, match creation/resume and actor-authoritative behavior.
+> Redesign/04–06 supersede the title/lobby/setup/result/theme presentation. A deliberate `esc`
+> returns to Play/Resume; Phase 3 reconnect to a live human match still lands directly on its
+> board. See [`../redesign/README.md`](../redesign/README.md).
+
 ## Goal
 
 Wire it all together into a game a person can sit down and play: title → lobby → pick a bot and a

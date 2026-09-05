@@ -39,6 +39,8 @@ func testConfig(t *testing.T) config.Config {
 		DefaultSlot:         "default",
 		AutosaveInterval:    10 * time.Second,
 		Theme:               "phosphor",
+		BoardTheme:          "match",
+		BoardSize:           "auto",
 	}
 }
 

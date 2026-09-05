@@ -58,7 +58,7 @@ func squareIsLight(sq int) bool { return (FileOf(sq)+RankOf(sq))%2 == 1 }
 // coordinate. A flipped board that leaks into move handling is the classic
 // bug in a terminal chess client, and the mapping living in exactly one place
 // is what prevents it.
-func boardBlock(v BoardView, t theme.Theme) []string {
+func boardBlock(v BoardView, a theme.Appearance) []string {
 	rows := make([]string, 0, BoardHeight)
 
 	for dr := 0; dr < 8; dr++ {
@@ -67,26 +67,26 @@ func boardBlock(v BoardView, t theme.Theme) []string {
 			rank = dr
 		}
 		var b strings.Builder
-		b.WriteString(t.DimStyle().Render(fmt.Sprintf("%d", rank+1)))
-		b.WriteString(t.Fill(1))
+		b.WriteString(a.Chrome.DimStyle().Render(fmt.Sprintf("%d", rank+1)))
+		b.WriteString(a.Chrome.Fill(1))
 		for dc := 0; dc < 8; dc++ {
 			file := dc
 			if v.Flipped {
 				file = 7 - dc
 			}
-			b.WriteString(renderCell(v, t, SquareIndex(file, rank)))
+			b.WriteString(renderCell(v, a, SquareIndex(file, rank)))
 		}
 		rows = append(rows, b.String())
 	}
 
 	var legend strings.Builder
-	legend.WriteString(t.Fill(RankGutter))
+	legend.WriteString(a.Chrome.Fill(RankGutter))
 	for dc := 0; dc < 8; dc++ {
 		file := dc
 		if v.Flipped {
 			file = 7 - dc
 		}
-		legend.WriteString(t.DimStyle().Render(" " + string(files[file]) + " "))
+		legend.WriteString(a.Chrome.DimStyle().Render(" " + string(files[file]) + " "))
 	}
 	rows = append(rows, legend.String())
 
@@ -164,55 +164,55 @@ func markers(st squareState, light bool) (string, string) {
 	return ":", ":"
 }
 
-// stateColor is the background a tinted theme paints for a state.
-func stateColor(t theme.Theme, st squareState, light bool) theme.Color {
+// stateColor is the background a tinted board paints for a state.
+func stateColor(a theme.Appearance, st squareState, light bool) theme.Color {
 	switch st {
 	case stateCheck:
-		return t.CheckSquare
+		return a.Board.CheckSquare
 	case stateSelected:
-		return t.Selected
+		return a.Board.Selected
 	case stateLegal:
-		return t.LegalMove
+		return a.Board.LegalMove
 	case stateLastMove:
-		return t.LastMove
+		return a.Board.LastMove
 	}
 	if light {
-		return t.LightSquare
+		return a.Board.LightSquare
 	}
-	return t.DarkSquare
+	return a.Board.DarkSquare
 }
 
 // renderCell draws one square: three display columns, always.
 //
 // The six-level precedence is check > selected > legal destination > last move
 // > cursor > base square, resolved by stateOf. How that precedence is
-// *expressed* is the theme's SquareStyle: a background colour for tinted
-// themes, frame characters for the others. The cursor is a reverse-video
-// overlay in every theme, which is the one emphasis available with colour
+// *expressed* is the resolved SquareStyle: a background colour for tinted
+// boards, frame characters for the others. The cursor is a reverse-video
+// overlay regardless, which is the one emphasis available with colour
 // switched off, so it never costs you the highlight underneath.
-func renderCell(v BoardView, t theme.Theme, sq int) string {
+func renderCell(v BoardView, a theme.Appearance, sq int) string {
 	p := v.Board[sq].Piece
 	light := squareIsLight(sq)
 	st, cursor := stateOf(v, sq)
 
-	glyph := t.Pieces.Empty
-	fg := t.Dim
+	glyph := a.Board.Pieces.Empty
+	fg := a.Chrome.Dim
 	empty := p.IsEmpty()
 	if !empty {
 		white := p.Color() == White
-		glyph = t.Piece(int(p.Type()), white)
-		fg = t.PieceColor(white)
+		glyph = a.Piece(int(p.Type()), white)
+		fg = a.PieceColor(white)
 	} else if st == stateLegal {
 		// An empty legal destination shows a dot, so where you may go reads at
 		// a glance rather than only as a tint.
-		glyph = t.Glyph("dot")
-		fg = t.LegalMove
+		glyph = a.Chrome.Glyph("dot")
+		fg = a.Board.LegalMove
 	}
 
 	// The reverse attribute is threaded into each style rather than wrapped
 	// around the finished cell: lipgloss ends every styled run with a full SGR
 	// reset, so an outer reverse would be cancelled by the first inner one.
-	switch t.Squares {
+	switch a.SquareStyle() {
 	case theme.SquareBracketed:
 		// Frame characters, not colour, carry every state — so the board
 		// survives a terminal with no colour at all.
@@ -225,33 +225,33 @@ func renderCell(v BoardView, t theme.Theme, sq int) string {
 		if empty && st == stateBase && light {
 			glyph = " "
 		}
-		body := t.Fg(fg).Reverse(cursor).Render(glyph)
+		body := a.BoardFg(fg).Reverse(cursor).Render(glyph)
 		if st == stateBase {
 			pad := lipgloss.NewStyle().Reverse(cursor).Render(" ")
 			return pad + body + pad
 		}
 		l, r := markers(st, light)
-		frame := t.Fg(stateAccent(t, st)).Reverse(cursor)
+		frame := a.BoardFg(stateAccent(a, st)).Reverse(cursor)
 		return frame.Render(l) + body + frame.Render(r)
 
 	default:
-		return t.FgBg(fg, stateColor(t, st, light)).Reverse(cursor).Render(" " + glyph + " ")
+		return a.BoardFgBg(fg, stateColor(a, st, light)).Reverse(cursor).Render(" " + glyph + " ")
 	}
 }
 
-// stateAccent is the ink a background-free theme uses for a state's frame.
-func stateAccent(t theme.Theme, st squareState) theme.Color {
+// stateAccent is the ink a background-free board uses for a state's frame.
+func stateAccent(a theme.Appearance, st squareState) theme.Color {
 	switch st {
 	case stateCheck:
-		return t.CheckSquare
+		return a.Board.CheckSquare
 	case stateSelected:
-		return t.Selected
+		return a.Board.Selected
 	case stateLegal:
-		return t.LegalMove
+		return a.Board.LegalMove
 	case stateLastMove:
-		return t.LastMove
+		return a.Board.LastMove
 	}
-	return t.Dim
+	return a.Chrome.Dim
 }
 
 // registerSquares records a click region for every square of the board.
@@ -319,44 +319,55 @@ func boardOrigin(w, colRows int) (x, y int) {
 	return pad + 1, 2 + max(0, colRows-BoardHeight)/2
 }
 
+// boardOriginFor is boardOrigin generalised to any geometry's own board
+// block height, for the scalable side-by-side gameplay layout — the x
+// formula is identical (the board always sits at the panel's left edge
+// regardless of geometry), only the height a short colRows centres against
+// changes.
+func boardOriginFor(g BoardGeometry, w, colRows int) (x, y int) {
+	x, _ = shellOrigin(w)
+	_, bh := boardBlockSize(g)
+	return x, 2 + max(0, colRows-bh)/2
+}
+
 // playerCard renders one side's two-row identity block.
-func playerCard(t theme.Theme, side Color, c PlayerCard, w int, showTray bool) []string {
-	head := presence(t, c.Connected) + t.Fill(1) + t.AccentStyle().Render(side.String())
-	clock := clockStyle(t, c.ClockMs, c.Untimed, c.Active)
+func playerCard(a theme.Appearance, side Color, c PlayerCard, w int, showTray bool) []string {
+	head := presence(a, c.Connected) + a.Chrome.Fill(1) + a.Chrome.AccentStyle().Render(side.String())
+	clock := clockStyle(a, c.ClockMs, c.Untimed, c.Active)
 	if c.Active {
-		clock = t.AccentStyle().Render(t.Glyph("arrow")) + t.Fill(1) + clock
+		clock = a.Chrome.AccentStyle().Render(a.Chrome.Glyph("arrow")) + a.Chrome.Fill(1) + clock
 	} else {
-		clock = t.Fill(2) + clock
+		clock = a.Chrome.Fill(2) + clock
 	}
 
 	handle := c.Handle
 	if handle == "" {
 		handle = "—"
-		if t.ASCIIOnly {
+		if a.ASCIIOnly() {
 			handle = "-"
 		}
 	}
 	tray := ""
 	if showTray {
-		tray = capturedTray(t, c.Captured)
+		tray = capturedTray(a, c.Captured)
 	}
 
 	return []string{
-		spread(t, head, clock, w),
-		spread(t, t.Fill(2)+t.InkStyle().Render(handle), tray, w),
+		spread(a, head, clock, w),
+		spread(a, a.Chrome.Fill(2)+a.Chrome.InkStyle().Render(handle), tray, w),
 	}
 }
 
 // spread puts left at the start of a w-wide row and right at its end.
-func spread(t theme.Theme, left, right string, w int) string {
+func spread(a theme.Appearance, left, right string, w int) string {
 	lw, rw := lipgloss.Width(left), lipgloss.Width(right)
 	if rw == 0 {
-		return t.PadRow(left, w)
+		return a.Chrome.PadRow(left, w)
 	}
 	if lw+1+rw > w {
-		return t.PadRow(left+t.Fill(1)+right, w)
+		return a.Chrome.PadRow(left+a.Chrome.Fill(1)+right, w)
 	}
-	return left + t.Fill(w-lw-rw) + right
+	return left + a.Chrome.Fill(w-lw-rw) + right
 }
 
 // moveListRows renders the move list, two plies per numbered row, pinned to
@@ -365,7 +376,7 @@ func spread(t theme.Theme, left, right string, w int) string {
 //
 // phase1/04 adds scrollback and its "↓ N MORE" affordance; the pinning rule
 // stays.
-func moveListRows(t theme.Theme, moves []MovePair, w, rows int) []string {
+func moveListRows(a theme.Appearance, moves []MovePair, w, rows int) []string {
 	if rows <= 0 {
 		return nil
 	}
@@ -376,12 +387,12 @@ func moveListRows(t theme.Theme, moves []MovePair, w, rows int) []string {
 		start = len(moves) - rows
 	}
 	if start > 0 {
-		out = append(out, t.DimStyle().Render(fmt.Sprintf("%s %d earlier", t.Glyph("dash"), start)))
+		out = append(out, a.Chrome.DimStyle().Render(fmt.Sprintf("%s %d earlier", a.Chrome.Glyph("dash"), start)))
 		start++
 	}
 	for _, m := range moves[start:] {
 		row := fmt.Sprintf("%3d. %-8s %-8s", m.Number, m.White, m.Black)
-		out = append(out, t.PadRow(t.InkStyle().Render(row), w))
+		out = append(out, a.Chrome.PadRow(a.Chrome.InkStyle().Render(row), w))
 		if len(out) == rows {
 			break
 		}
@@ -397,7 +408,7 @@ func moveListRows(t theme.Theme, moves []MovePair, w, rows int) []string {
 // and the status line are never dropped, however narrow the terminal gets;
 // trays and the spectator count are, and the caller decides that from the
 // terminal width rather than this panel's own.
-func sidePanel(v BoardView, t theme.Theme, w, rows int, showTray, showSpectators bool) []string {
+func sidePanel(v BoardView, a theme.Appearance, w, rows int, showTray, showSpectators bool) []string {
 	topSide, botSide := Black, White
 	topCard, botCard := v.Black, v.White
 	if v.Flipped {
@@ -405,13 +416,13 @@ func sidePanel(v BoardView, t theme.Theme, w, rows int, showTray, showSpectators
 		topCard, botCard = v.White, v.Black
 	}
 
-	head := playerCard(t, topSide, topCard, w, showTray)
-	foot := playerCard(t, botSide, botCard, w, showTray)
+	head := playerCard(a, topSide, topCard, w, showTray)
+	foot := playerCard(a, botSide, botCard, w, showTray)
 
-	meta := t.DimStyle().Render(v.TimeControl)
+	meta := a.Chrome.DimStyle().Render(v.TimeControl)
 	if v.Spectators > 0 && showSpectators {
-		meta = spread(t, meta,
-			t.DimStyle().Render(fmt.Sprintf("%d watching", v.Spectators)), w)
+		meta = spread(a, meta,
+			a.Chrome.DimStyle().Render(fmt.Sprintf("%d watching", v.Spectators)), w)
 	}
 
 	// 2 card rows top, 1 rule, 1 meta, 1 rule, 2 card rows bottom.
@@ -422,10 +433,10 @@ func sidePanel(v BoardView, t theme.Theme, w, rows int, showTray, showSpectators
 
 	out := make([]string, 0, rows)
 	out = append(out, head...)
-	out = append(out, t.Rule(w, t.Dim))
-	out = append(out, padTo(moveListRows(t, v.Moves, w, listRows), listRows)...)
+	out = append(out, a.Chrome.Rule(w, a.Chrome.Dim))
+	out = append(out, padTo(moveListRows(a, v.Moves, w, listRows), listRows)...)
 	out = append(out, meta)
-	out = append(out, t.Rule(w, t.Dim))
+	out = append(out, a.Chrome.Rule(w, a.Chrome.Dim))
 	out = append(out, foot...)
 	return padTo(out, rows)
 }

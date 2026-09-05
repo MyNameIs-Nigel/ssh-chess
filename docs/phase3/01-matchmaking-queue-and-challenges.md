@@ -3,6 +3,12 @@
 **Phase:** 3 · **Depends on:** phase3/02 · **Blocks:** phase3/03 ·
 **Parallel-safe with:** phase3/04
 
+> **Phase 2.5 prerequisite:** Implement this only after redesign/07. Queue ordering, challenge
+> codes and `internal/queue` ownership below remain authoritative; visual lobby/queue sketches do
+> not. Unlock and extend the Multiplayer control in the redesign's Play surface using its
+> component/focus contract instead of adding a second navigation system. See
+> [`../redesign/README.md`](../redesign/README.md).
+
 ## Goal
 
 Get two strangers onto the same board, and give two friends a way to skip the queue.
@@ -27,7 +33,8 @@ calls `Manager.Create` exactly as `phase2/05` does for bot games.
 ## Deliverables
 
 - `internal/queue/` — `queue.go`, `challenge.go`, `queue_test.go`, `challenge_test.go`
-- `internal/tui/` — the queue screen, the challenge screen, and unlocking the lobby menu item
+- `internal/tui/` — queue/challenge flows behind Play → Multiplayer, using the redesign's
+  component/focus contract
 - `internal/app/app.go` — construct the queue, register its shutdown hook
 
 ## Spec
@@ -129,17 +136,15 @@ func (c *Challenges) Accept(ctx context.Context, code string, e Entry) (matchID 
 The screens: a create screen showing the code big enough to read out loud over a call, and an
 accept screen with a 6-character input that is case-insensitive and ignores spaces and hyphens.
 
-### Unlocking the lobby
+### Unlocking Multiplayer
 
-`phase2/05` rendered `MULTIPLAYER 🔒` from a single constant. Flip it, delete `ovLocked`, and the
-menu item now opens a submenu:
+Phase 2.5 renders a locked Multiplayer control under Play. Replace its locked explanation with a
+nested flow containing boxed Quick Match, Create Challenge and Accept Code actions. Queue depth is
+a real badge sourced from `Depth`, not fixture copy. Preserve the redesign's focus restoration,
+responsive layout and keyboard/mouse semantic-action parity.
 
-```
-    QUICK MATCH      Queue for a game · 2 waiting
-    CHALLENGE        Create a code for a friend
-    ACCEPT CODE      Enter a friend's code
-    WATCH            3 games in progress
-```
+Watch remains under Games and is unlocked by `phase3/03`; do not duplicate it in Multiplayer.
+There is no return to the Phase 2 lobby row menu.
 
 Also bump `internal/version` to `2.0.0` / `"beta"`. The router reads that off the SSH banner live,
 which moves GAMBIT out of the alpha channel and retires the lobby's alpha-warning gate for it —
@@ -163,6 +168,8 @@ no `games.toml` edit and no router deploy required.
 - [ ] An expired code, an unknown code and an already-accepted code all return the same error text.
 - [ ] Codes contain no `0`, `O`, `1`, `I` or `l`.
 - [ ] More than 5 outstanding challenges per fingerprint is refused.
+- [ ] Play → Multiplayer exposes boxed Quick Match, Create Challenge and Accept Code actions;
+      Games → Watch remains owned by phase3/03 and no lobby row submenu returns.
 - [ ] `go list -deps ./internal/match` does **not** contain `internal/queue` — the dependency runs
       one way only.
 - [ ] `internal/version.Version == "2.0.0"` and `Channel == "beta"`; a raw TCP dial reads

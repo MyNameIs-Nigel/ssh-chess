@@ -10,17 +10,24 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-func TestTitleToLobby(t *testing.T) {
+// TestDirectEntryLandsOnPlay: the live PRESS ANY KEY title gate is gone —
+// docs/redesign/04's first acceptance criterion is that the very first
+// frame is Play, with no keypress required to reach it.
+func TestDirectEntryLandsOnPlay(t *testing.T) {
 	h := newHarness(t)
-	if h.game.screen != scrTitle {
-		t.Fatalf("screen = %v, want title", h.game.screen)
+	if h.game.screen != scrDashboard {
+		t.Fatalf("screen = %v, want the dashboard", h.game.screen)
 	}
-	h.key("x")
-	if h.game.screen != scrLobby {
-		t.Errorf("any key on the title screen must reach the lobby, got %v", h.game.screen)
+	if h.game.dash.Tab != tabPlay {
+		t.Fatalf("tab = %v, want Play", h.game.dash.Tab)
+	}
+	if h.game.dash.Focus.Item != "content.playbot" {
+		t.Errorf("initial focus = %q, want content.playbot (no resumable match)", h.game.dash.Focus.Item)
 	}
 }
 
@@ -253,8 +260,11 @@ func TestEscapeFromALiveBoardKeepsTheMatchRunning(t *testing.T) {
 	h.waitForTurn()
 
 	h.key("esc")
-	if h.game.screen != scrLobby {
-		t.Fatalf("screen = %v, want lobby", h.game.screen)
+	if h.game.screen != scrDashboard {
+		t.Fatalf("screen = %v, want the dashboard", h.game.screen)
+	}
+	if h.game.dash.Tab != tabPlay {
+		t.Fatalf("tab = %v, want Play", h.game.dash.Tab)
 	}
 	if h.game.sub == nil {
 		t.Fatal("leaving the board must not detach from the match")
@@ -285,13 +295,12 @@ func TestEscapeFromALiveBoardKeepsTheMatchRunning(t *testing.T) {
 			got, before-10_000)
 	}
 
-	// And RESUME is the first row, selected.
-	items, actions := h.game.lobbyRows()
-	if len(items) == 0 || items[0].Label != "RESUME" {
-		t.Fatalf("first lobby row = %+v, want RESUME", items[0])
+	// And Resume is the focused control.
+	if h.game.dash.Focus.Item != "content.resume" {
+		t.Fatalf("focus = %q, want content.resume", h.game.dash.Focus.Item)
 	}
-	if actions[0] != actResume || h.game.lobbySel != 0 {
-		t.Errorf("RESUME is not the selected row (sel %d)", h.game.lobbySel)
+	if !h.game.resumeAvailable() {
+		t.Fatal("resumeAvailable() must be true with the match still attached")
 	}
 	h.key("enter")
 	if h.game.screen != scrBoard {
@@ -299,38 +308,55 @@ func TestEscapeFromALiveBoardKeepsTheMatchRunning(t *testing.T) {
 	}
 }
 
+// TestMultiplayerIsVisibleAndLocked: Multiplayer remains focusable and
+// explains itself on activation rather than silently ignoring Enter.
 func TestMultiplayerIsVisibleAndLocked(t *testing.T) {
 	h := newHarness(t)
-	h.key("x")
-
-	items, actions := h.game.lobbyRows()
-	idx := -1
-	for i, item := range items {
-		if item.Label == "MULTIPLAYER" {
-			idx = i
-		}
-	}
-	if idx < 0 {
-		t.Fatal("MULTIPLAYER is not on the lobby menu; it must be visible")
-	}
-	if !items[idx].Locked || items[idx].LockNote == "" {
-		t.Errorf("MULTIPLAYER = %+v, want it locked with a note", items[idx])
-	}
-	if actions[idx] != actMultiplayer {
-		t.Fatal("the action list is out of step with the menu")
+	v := h.game.playView()
+	if !v.Multi.Locked || v.Multi.Meta == "" {
+		t.Fatalf("Multi = %+v, want it locked with a note", v.Multi)
 	}
 
-	h.game.lobbySel = idx
+	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.multiplayer"}
 	h.key("enter")
-	if h.game.overlay != ovLocked {
-		t.Fatalf("overlay = %v, want ovLocked — a menu item that ignores you reads as a bug", h.game.overlay)
+	if h.game.dialog.Kind != dialogLocked {
+		t.Fatalf("dialog = %v, want dialogLocked — a control that ignores you reads as a bug", h.game.dialog.Kind)
 	}
 	h.key("z")
-	if h.game.overlay != ovNone {
-		t.Error("the locked overlay must dismiss on any key")
+	if h.game.dialog.Kind != dialogNone {
+		t.Error("the locked dialog must dismiss on any key")
 	}
-	if h.game.screen != scrLobby {
-		t.Errorf("screen = %v, want to still be on the lobby", h.game.screen)
+	if h.game.screen != scrDashboard || h.game.dash.Tab != tabPlay {
+		t.Errorf("screen/tab = %v/%v, want to still be on Play", h.game.screen, h.game.dash.Tab)
+	}
+}
+
+// TestGamesArchiveAndWatchExplainThemselves covers the Games page's honest
+// states: Archive is an unlocked placeholder, Watch is locked, and both
+// explain on activation rather than doing nothing.
+func TestGamesArchiveAndWatchExplainThemselves(t *testing.T) {
+	h := newHarness(t)
+	_ = h.game.gotoTab(tabGames)
+
+	v := h.game.gamesView()
+	if v.Archive.Locked {
+		t.Error("Archive must not be marked Locked — it is an honest placeholder, not a gate")
+	}
+	if !v.Watch.Locked || v.Watch.Meta == "" {
+		t.Fatalf("Watch = %+v, want it locked with a note", v.Watch)
+	}
+
+	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.archive"}
+	h.key("enter")
+	if h.game.dialog.Kind != dialogLocked {
+		t.Fatalf("dialog = %v, want dialogLocked (archive info)", h.game.dialog.Kind)
+	}
+	h.key("z")
+
+	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.watch"}
+	h.key("enter")
+	if h.game.dialog.Kind != dialogLocked {
+		t.Fatalf("dialog = %v, want dialogLocked (watch)", h.game.dialog.Kind)
 	}
 }
 
@@ -340,13 +366,19 @@ func TestResignRequiresConfirmation(t *testing.T) {
 	h.waitForTurn()
 
 	h.key("r")
-	if h.game.overlay != ovResignConfirm {
-		t.Fatalf("overlay = %v, want the confirmation", h.game.overlay)
+	if h.game.dialog.Kind != dialogResign {
+		t.Fatalf("dialog = %v, want the resign confirmation", h.game.dialog.Kind)
+	}
+	if h.game.dialog.Focus.Item != "dialog.cancel" {
+		t.Errorf("resign dialog focus = %q, want dialog.cancel focused by default", h.game.dialog.Focus.Item)
 	}
 	h.key("n")
 	h.pumpFor(100 * time.Millisecond)
 	if h.game.snap.Over() {
 		t.Fatal("declining the confirmation resigned the game anyway")
+	}
+	if h.game.dialog.Kind != dialogNone {
+		t.Errorf("dialog = %v, want closed after Cancel", h.game.dialog.Kind)
 	}
 
 	h.key("r")
@@ -363,20 +395,54 @@ func TestResignRequiresConfirmation(t *testing.T) {
 	}
 }
 
-func TestDrawOfferOverlayAppearsAndIsClearedByAMove(t *testing.T) {
+// TestResignEscapeNeverConfirms: Escape chooses the safe/cancel action,
+// never the destructive one.
+func TestResignEscapeNeverConfirms(t *testing.T) {
 	h := newHarness(t)
 	h.startScriptedGame("blitz-3-2")
 	h.waitForTurn()
 
-	// The opponent offers.
+	h.key("r")
+	h.key("esc")
+	h.pumpFor(100 * time.Millisecond)
+	if h.game.snap.Over() {
+		t.Fatal("Escape on the resign confirmation resigned the game")
+	}
+	if h.game.dialog.Kind != dialogNone {
+		t.Errorf("dialog = %v, want closed after Escape", h.game.dialog.Kind)
+	}
+}
+
+// TestDrawOfferIsAnInlineStripNotAModal: redesign/05 replaces the old modal
+// draw-response overlay with an inline warning/action strip — the offer
+// does not steal board focus (no dialog opens), and y/n on the board answer
+// it directly.
+func TestDrawOfferIsAnInlineStripNotAModal(t *testing.T) {
+	h := newHarness(t)
+	h.startScriptedGame("blitz-3-2")
+	h.waitForTurn()
+
+	// The opponent offers, via a synthetic match event exactly as
+	// docs/redesign/05's "Implement and test the view/input seam with a
+	// synthetic event" calls for.
 	h.opponentOffersDraw()
-	h.awaitOverlay(ovDrawOffer)
+	h.awaitOffer(true)
+
+	if h.game.dialog.Kind != dialogNone {
+		t.Fatalf("dialog = %v, want none — a draw offer must not be modal", h.game.dialog.Kind)
+	}
+	if h.game.input.Mode != input.ModeCursor {
+		t.Fatalf("input mode = %v, want unchanged cursor mode — board focus stays on the square state", h.game.input.Mode)
+	}
+	if got := h.game.offerText(); got == "" {
+		t.Fatal("the inline offer strip carries no text")
+	}
 
 	// Declining takes it down and does not draw the game.
 	h.key("n")
 	h.pumpFor(300 * time.Millisecond)
-	if h.game.overlay != ovNone {
-		t.Errorf("overlay = %v after declining", h.game.overlay)
+	if h.game.snap.Offer != nil {
+		t.Errorf("offer = %+v, want cleared after declining", h.game.snap.Offer)
 	}
 	if h.game.snap.Over() {
 		t.Error("declining a draw ended the game")
@@ -384,7 +450,8 @@ func TestDrawOfferOverlayAppearsAndIsClearedByAMove(t *testing.T) {
 }
 
 // TestADrawOfferIsClearedByTheNextMove: an offer is about the position it was
-// made in, and a move makes that position history.
+// made in, and a move makes that position history — the implicit-decline
+// rule holds even though the offer was never a modal to begin with.
 //
 // A fresh harness rather than a second offer in the one above, because the
 // actor rate-limits a player to one offer per ten plies — which is itself
@@ -395,10 +462,9 @@ func TestADrawOfferIsClearedByTheNextMove(t *testing.T) {
 	h.waitForTurn()
 
 	h.opponentOffersDraw()
-	h.awaitOverlay(ovDrawOffer)
+	h.awaitOffer(true)
 
 	// The player ignores it and moves instead.
-	h.game.overlay = ovNone
 	before := h.game.snap.Ply()
 	h.playUCI("e2e4")
 	h.awaitPly(before + 1)
@@ -430,14 +496,13 @@ func (h *harness) opponentOffersDraw() {
 // TestIdleKicksOnMenusButNotInAGame.
 func TestIdleKicksOnMenusButNotInAGame(t *testing.T) {
 	h := newHarness(t)
-	h.key("x") // lobby
 
 	if h.game.idleExpired() {
-		t.Fatal("a player who just pressed a key is not idle")
+		t.Fatal("a player who just connected is not idle")
 	}
 	h.clock.advance(31 * time.Minute)
 	if !h.game.idleExpired() {
-		t.Error("an idle player on the lobby must be kicked")
+		t.Error("an idle player on the dashboard must be kicked")
 	}
 
 	// In a live game they are not: their clock is the pressure, and a second
@@ -447,6 +512,19 @@ func TestIdleKicksOnMenusButNotInAGame(t *testing.T) {
 	if h.game.idleExpired() {
 		t.Error("a player in a live match must not be idle-kicked")
 	}
+
+	// Nor are they merely because they stepped back to the dashboard: the
+	// exemption follows the attached match, not the board screen
+	// (docs/redesign/04, "Back and idle behavior").
+	h.key("esc")
+	if h.game.screen != scrDashboard {
+		t.Fatalf("screen = %v, want the dashboard", h.game.screen)
+	}
+	h.clock.advance(31 * time.Minute)
+	if h.game.idleExpired() {
+		t.Error("a player viewing Resume on the dashboard must not be idle-kicked")
+	}
+	h.key("enter") // back to the board, RESUME is focused
 
 	// Once the game is over the ordinary rule applies again.
 	h.key("r")
@@ -499,17 +577,56 @@ func TestRejectedMoveIsReportedNotApplied(t *testing.T) {
 	}
 }
 
-func TestQuitKeys(t *testing.T) {
-	for _, key := range []string{"q", "ctrl+c"} {
-		h := newHarness(t)
-		h.key("x")
-		_, cmd := h.game.Update(keyMsgFor(key))
-		if cmd == nil {
-			t.Errorf("%s produced no command; expected a quit", key)
-		}
-		if !h.game.quitting {
-			t.Errorf("%s did not set quitting", key)
-		}
+// TestCtrlCQuitsImmediately: ctrl+c remains an immediate transport-level
+// escape, unlike dashboard `q` below.
+func TestCtrlCQuitsImmediately(t *testing.T) {
+	h := newHarness(t)
+	_, cmd := h.game.Update(keyMsgFor("ctrl+c"))
+	if cmd == nil {
+		t.Error("ctrl+c produced no command; expected a quit")
+	}
+	if !h.game.quitting {
+		t.Error("ctrl+c did not set quitting")
+	}
+}
+
+// TestDashboardQRoutesThroughDisconnectConfirm: docs/redesign/04 — dashboard
+// `q` must not quit invisibly out from under a running Resume clock, so it
+// opens the same confirmation Help's Disconnect control does, and only
+// confirming actually quits.
+func TestDashboardQRoutesThroughDisconnectConfirm(t *testing.T) {
+	h := newHarness(t)
+	h.key("q")
+	if h.game.dialog.Kind != dialogDisconnect {
+		t.Fatalf("dialog = %v, want dialogDisconnect", h.game.dialog.Kind)
+	}
+	if h.game.dialog.Focus.Item != "dialog.cancel" {
+		t.Errorf("disconnect dialog focus = %q, want dialog.cancel focused by default", h.game.dialog.Focus.Item)
+	}
+	if h.game.quitting {
+		t.Fatal("q must not quit before confirmation")
+	}
+	h.key("n")
+	if h.game.dialog.Kind != dialogNone || h.game.quitting {
+		t.Fatal("declining the confirmation must not quit")
+	}
+
+	h.key("q")
+	h.key("y")
+	if !h.game.quitting {
+		t.Error("confirming disconnect did not set quitting")
+	}
+}
+
+// TestHelpDisconnectRoutesThroughTheSameConfirmation: Help's boxed
+// Disconnect control and dashboard `q` are the same confirmation, not two.
+func TestHelpDisconnectRoutesThroughTheSameConfirmation(t *testing.T) {
+	h := newHarness(t)
+	h.game.dash.Tab = tabHelp
+	h.game.dash.Focus = focus.State{Region: focus.RegionFooter, Item: "footer.disconnect"}
+	h.key("enter")
+	if h.game.dialog.Kind != dialogDisconnect {
+		t.Fatalf("dialog = %v, want dialogDisconnect", h.game.dialog.Kind)
 	}
 }
 
@@ -524,19 +641,39 @@ func TestViewRendersEveryScreenWithoutPanicking(t *testing.T) {
 	h := newHarness(t)
 	h.startScriptedGame("blitz-3-2")
 
-	for _, s := range []screen{scrTitle, scrLobby, scrSetup, scrBoard, scrResult, scrArchive, scrProfile} {
+	for _, s := range []screen{scrDashboard, scrSetup, scrBoard, scrResult} {
 		h.game.screen = s
+		if s == scrDashboard {
+			for _, tb := range tabOrder {
+				h.game.dash.Tab = tb
+				if strings.TrimSpace(renderOf(h.game.View())) == "" {
+					t.Errorf("dashboard tab %v rendered nothing", tb)
+				}
+			}
+			continue
+		}
 		if strings.TrimSpace(renderOf(h.game.View())) == "" {
 			t.Errorf("screen %v rendered nothing", s)
 		}
 	}
-	for _, o := range []overlay{ovHelp, ovResignConfirm, ovDrawOffer, ovPromotion, ovLocked, ovError} {
+	for _, k := range []dialogKind{
+		dialogGameplayHelp, dialogResign, dialogPromotion, dialogLocked, dialogProblem, dialogDisconnect,
+	} {
 		h.game.screen = scrBoard
-		h.game.overlay = o
+		h.game.openDialog(k, "TITLE", "body copy", focus.State{})
 		h.game.errText = "something went wrong"
 		if strings.TrimSpace(renderOf(h.game.View())) == "" {
-			t.Errorf("overlay %v rendered nothing", o)
+			t.Errorf("dialog %v rendered nothing", k)
 		}
+	}
+
+	// The chooser is Setup's own dialog kind, with a Subject — exercise it
+	// separately so the loop above does not need to special-case it.
+	h.game.screen = scrSetup
+	h.game.initSetup()
+	h.game.openOpponentChooser()
+	if strings.TrimSpace(renderOf(h.game.View())) == "" {
+		t.Error("the opponent chooser rendered nothing")
 	}
 }
 
@@ -545,86 +682,193 @@ func renderOf(v tea.View) string { return v.Content }
 
 // ---- themes -----------------------------------------------------------
 
-// TestChangingTheThemeTakesEffectImmediatelyEverywhere. The model holds one
-// theme and hands it to every renderer, so a change has to be visible on the
-// next frame of any screen — not on the next connection. A player cycling
-// through five themes is looking at the screen while they do it.
-func TestChangingTheThemeTakesEffectImmediatelyEverywhere(t *testing.T) {
-	h := newHarness(t)
-	h.key("x") // title → lobby
-	before := h.game.theme.Name
+// focusChromePill puts dashboard focus on the Profile tab's currently-chosen
+// Chrome pill, the way arriving on Profile for the first time does.
+func (h *harness) focusChromePill() {
+	h.t.Helper()
+	h.game.screen = scrDashboard
+	h.game.dash.Tab = tabProfile
+	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: currentChromeID(h.game.appearance)}
+}
 
-	h.game.screen = scrProfile
-	h.sendRun(keyMsg("right")) // next theme, and persist it
-	after := h.game.theme.Name
+// TestChangingTheChromeTakesEffectImmediatelyEverywhere. The model holds one
+// appearance and hands it to every renderer, so a change has to be visible
+// on the next frame of any screen — not on the next connection. A player
+// cycling through five chrome themes is looking at the screen while they
+// do it.
+func TestChangingTheChromeTakesEffectImmediatelyEverywhere(t *testing.T) {
+	h := newHarness(t)
+	before := h.game.appearance.Chrome.Name
+
+	h.focusChromePill()
+	h.sendRun(keyMsg("right")) // next chrome theme, and persist it
+	after := h.game.appearance.Chrome.Name
 
 	if after == before {
-		t.Fatalf("cycling the theme left it on %q", after)
+		t.Fatalf("cycling the chrome left it on %q", after)
 	}
-	if !strings.Contains(renderOf(h.game.View()), after) {
+	if !strings.Contains(renderOf(h.game.View()), strings.ToUpper(after)) {
 		t.Errorf("the profile screen still names a theme other than %q", after)
 	}
 
-	// Every screen visited afterwards renders in the new theme, with no
-	// reconnect: the model carries the theme, the screens do not cache one.
-	for _, s := range []screen{scrTitle, scrLobby, scrSetup, scrArchive, scrProfile} {
-		h.game.screen = s
-		if h.game.theme.Name != after {
-			t.Fatalf("screen %v reverted the theme to %q", s, h.game.theme.Name)
+	// Every tab visited afterwards renders in the new chrome, with no
+	// reconnect: the model carries the appearance, the pages do not cache one.
+	for _, tb := range tabOrder {
+		h.game.dash.Tab = tb
+		if h.game.appearance.Chrome.Name != after {
+			t.Fatalf("tab %v reverted the chrome to %q", tb, h.game.appearance.Chrome.Name)
 		}
 		if strings.TrimSpace(renderOf(h.game.View())) == "" {
-			t.Errorf("screen %v rendered nothing after the theme changed", s)
+			t.Errorf("tab %v rendered nothing after the chrome changed", tb)
 		}
 	}
 
 	// And a live board too, which is the screen a player is most likely to be
 	// looking at when they go hunting for a readable palette.
-	h.game.screen = scrProfile
-	h.key("esc") // back to the lobby the way a player leaves the profile
-	if h.game.screen != scrLobby {
-		t.Fatalf("esc from the profile went to %v, want the lobby", h.game.screen)
-	}
-	h.game.lobbySel = 0
+	h.game.dash.Tab = tabProfile
+	h.key("esc") // esc from Profile has no dashboard-level target; leave via Play
+	h.focusPlayBot()
 	h.startScriptedGame("blitz-3-2")
-	if h.game.theme.Name != after {
-		t.Errorf("starting a match reset the theme to %q, want %q", h.game.theme.Name, after)
+	if h.game.appearance.Chrome.Name != after {
+		t.Errorf("starting a match reset the chrome to %q, want %q", h.game.appearance.Chrome.Name, after)
 	}
 }
 
-// TestCyclingTheThemeWritesItToTheStore is the other half: the in-session
+// TestCyclingTheChromeWritesItToTheStore is the other half: the in-session
 // change above is worthless if the next connection forgets it. The server's
 // own tests cover reading it back (internal/server/account_test.go); this one
 // covers the write actually happening from a keystroke.
-func TestCyclingTheThemeWritesItToTheStore(t *testing.T) {
+func TestCyclingTheChromeWritesItToTheStore(t *testing.T) {
 	h := newHarness(t)
-	h.key("x")
-	h.game.screen = scrProfile
+	h.focusChromePill()
 
 	h.sendRun(keyMsg("right"))
-	chosen := h.game.theme.Name
+	chosen := h.game.appearance.Chrome.Name
 
-	stored, err := h.store.Theme(h.t.Context(), testFP)
+	stored, err := h.store.Appearance(h.t.Context(), testFP)
 	if err != nil {
-		t.Fatalf("read the stored theme: %v", err)
+		t.Fatalf("read the stored appearance: %v", err)
 	}
-	if stored != chosen {
-		t.Errorf("stored theme = %q, want the chosen %q", stored, chosen)
+	if stored.Chrome != chosen {
+		t.Errorf("stored chrome = %q, want the chosen %q", stored.Chrome, chosen)
 	}
 }
 
-// TestCyclingTheThemeWithoutAStoreStillWorks — the write is fire-and-forget on
-// purpose. A store that is down costs the player persistence, not the ability
-// to change colours.
-func TestCyclingTheThemeWithoutAStoreStillWorks(t *testing.T) {
+// TestCyclingTheChromeWithoutAStoreStillWorks — the write is fire-and-forget
+// on purpose. A store that is down costs the player persistence, not the
+// ability to change colours.
+func TestCyclingTheChromeWithoutAStoreStillWorks(t *testing.T) {
 	h := newHarness(t)
 	h.game.deps.Store = nil
-	h.key("x")
-	h.game.screen = scrProfile
+	h.focusChromePill()
 
-	before := h.game.theme.Name
+	before := h.game.appearance.Chrome.Name
 	h.sendRun(keyMsg("right"))
-	if h.game.theme.Name == before {
-		t.Errorf("the theme did not change with no store attached (still %q)", before)
+	if h.game.appearance.Chrome.Name == before {
+		t.Errorf("the chrome did not change with no store attached (still %q)", before)
+	}
+}
+
+// TestChromeBoardAndSizeAreIndependent: changing one Appearance group must
+// not silently rewrite either of the others (00-ux-vision, "Appearance is
+// composable").
+func TestChromeBoardAndSizeAreIndependent(t *testing.T) {
+	h := newHarness(t)
+	beforeBoard := h.game.appearance.Board.Name
+	beforeSize := h.game.appearance.Size
+
+	h.focusChromePill()
+	h.sendRun(keyMsg("right"))
+
+	if h.game.appearance.Board.Name != beforeBoard {
+		t.Errorf("cycling chrome changed board to %q, want unchanged %q", h.game.appearance.Board.Name, beforeBoard)
+	}
+	if h.game.appearance.Size != beforeSize {
+		t.Errorf("cycling chrome changed size to %v, want unchanged %v", h.game.appearance.Size, beforeSize)
+	}
+}
+
+// TestRapidAppearanceCyclingCoalescesAndPersistsTheLatestValue is the doc's
+// acceptance criterion verbatim: rapidly cycling 20 values produces
+// serialized writes (never two concurrent) and leaves the final value in the
+// database after reconnect.
+//
+// It drives the coalescing algorithm deterministically rather than racing a
+// real goroutine against the clock: the first change's save command is held
+// (not run) while 19 more changes land on top of it — none of those may
+// start a second command — and only then is the held command run and its
+// completion fed back, which per the algorithm must start exactly one more
+// save carrying the final value.
+func TestRapidAppearanceCyclingCoalescesAndPersistsTheLatestValue(t *testing.T) {
+	h := newHarness(t)
+	h.focusChromePill()
+
+	_, firstCmd := h.game.Update(keyMsg("right"))
+	if firstCmd == nil {
+		t.Fatal("the first change did not start a save")
+	}
+	if !h.game.saveInFlight {
+		t.Fatal("saveInFlight must be true once a save has started")
+	}
+
+	for i := 0; i < 19; i++ {
+		_, cmd := h.game.Update(keyMsg("right"))
+		if cmd != nil {
+			t.Fatalf("change %d started a second concurrent save", i+2)
+		}
+	}
+	final := h.game.appearance.Chrome.Name
+
+	msg := firstCmd()
+	saved, ok := msg.(appearanceSavedMsg)
+	if !ok {
+		t.Fatalf("save command returned %T, want appearanceSavedMsg", msg)
+	}
+	_, secondCmd := h.game.Update(saved)
+	if secondCmd == nil {
+		t.Fatal("completion did not start the follow-up save for the latest value")
+	}
+	msg2 := secondCmd()
+	saved2, ok := msg2.(appearanceSavedMsg)
+	if !ok {
+		t.Fatalf("follow-up save returned %T, want appearanceSavedMsg", msg2)
+	}
+	if saved2.pref.Chrome != final {
+		t.Fatalf("follow-up save wrote %q, want the latest %q", saved2.pref.Chrome, final)
+	}
+	if _, cmd := h.game.Update(saved2); cmd != nil {
+		t.Error("after catching up, completion started an unnecessary third save")
+	}
+
+	stored, err := h.store.Appearance(h.t.Context(), testFP)
+	if err != nil {
+		t.Fatalf("read the stored appearance: %v", err)
+	}
+	if stored.Chrome != final {
+		t.Errorf("stored chrome = %q, want the final in-memory choice %q", stored.Chrome, final)
+	}
+}
+
+// TestFailedAppearanceSaveKeepsThePreviewAndWarns: a failed save leaves the
+// preview in place and surfaces a non-blocking warning that a later
+// successful save clears.
+func TestFailedAppearanceSaveKeepsThePreviewAndWarns(t *testing.T) {
+	h := newHarness(t)
+	_ = h.store.Close() // every subsequent SetAppearance now fails
+	h.focusChromePill()
+
+	before := h.game.appearance.Chrome.Name
+	h.sendRun(keyMsg("right"))
+	after := h.game.appearance.Chrome.Name
+
+	if after == before {
+		t.Fatal("the preview must still change even though the save will fail")
+	}
+	if !h.game.saveWarn {
+		t.Error("a failed save must raise the non-modal warning")
+	}
+	if h.game.appearance.Chrome.Name != after {
+		t.Error("a failed save must not revert the preview")
 	}
 }
 
@@ -654,14 +898,15 @@ func (h *harness) reconnect() {
 		h.t.Fatal("the manager offered no unfinished match to reconnect to")
 	}
 
-	th, _ := theme.ByName("ivory")
+	chrome, _ := theme.ChromeByName("ivory")
+	board, _ := theme.BoardByName("ivory")
 	h.game = NewGame(Session{
-		Identity: identity.SessionIdentity{Fingerprint: testFP, Slot: "default"},
-		Handle:   "IRON BISHOP #7fq3",
-		Theme:    th,
-		Width:    testWide,
-		Height:   testTall,
-		ResumeID: resumeID,
+		Identity:   identity.SessionIdentity{Fingerprint: testFP, Slot: "default"},
+		Handle:     "IRON BISHOP #7fq3",
+		Appearance: theme.Appearance{Chrome: chrome, Board: board, Size: theme.SizeAuto},
+		Width:      testWide,
+		Height:     testTall,
+		ResumeID:   resumeID,
 	}, Deps{
 		Matches:     h.mgr,
 		Store:       h.store,
@@ -741,14 +986,15 @@ func TestReconnectingLandsOnTheRightPositionAndClock(t *testing.T) {
 	h.reconnect()
 	elapsed := time.Since(t0).Milliseconds()
 
-	// A new session opens on the title screen, exactly like any other; one key
-	// gets to the lobby, where the card is waiting.
-	if h.game.screen != scrTitle {
-		t.Errorf("a reconnected session opened on %v, want the title screen", h.game.screen)
+	// A new session opens directly on Play, exactly like any other — direct
+	// entry, no title gate — and lands with Resume already focused because
+	// matchStarted's resumed branch claims it once the first snapshot
+	// arrives (docs/redesign/04, "Phase 2 reconnect... lands on Play/Resume").
+	if h.game.screen != scrDashboard {
+		t.Errorf("a reconnected session opened on %v, want the dashboard", h.game.screen)
 	}
-	h.key("x")
-	if h.game.screen != scrLobby {
-		t.Fatalf("screen after reconnect = %v, want the lobby with a resume card", h.game.screen)
+	if h.game.dash.Tab != tabPlay {
+		t.Fatalf("tab after reconnect = %v, want Play", h.game.dash.Tab)
 	}
 
 	card := h.game.resumeCardNow()
@@ -762,9 +1008,8 @@ func TestReconnectingLandsOnTheRightPositionAndClock(t *testing.T) {
 	if !card.YourMove {
 		t.Error("the card says it is not your move, but it is")
 	}
-	items, actions := h.game.lobbyRows()
-	if len(items) == 0 || items[0].Label != "RESUME" || actions[0] != actResume {
-		t.Fatalf("RESUME is not the first lobby row after a reconnect (got %+v)", items)
+	if h.game.dash.Focus.Item != "content.resume" {
+		t.Fatalf("focus after reconnect = %q, want content.resume", h.game.dash.Focus.Item)
 	}
 
 	// Then the board behind it.

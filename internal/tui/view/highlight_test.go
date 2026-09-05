@@ -9,7 +9,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
-	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
 // TestHighlightPrecedence walks the documented order, highest first. Each case
@@ -89,15 +88,15 @@ func TestCursorIsAnOverlay(t *testing.T) {
 	// And it shows up in the render as reverse video, in every theme. The
 	// attribute is merged into a combined SGR ("\x1b[7;38;2;...m"), so the
 	// check is on the parameter list rather than on a literal "\x1b[7m".
-	for _, th := range theme.All() {
-		cell := renderCell(v, th, 60)
+	for _, a := range testAppearances() {
+		cell := renderCell(v, a, 60)
 		if !hasSGRParam(cell, "7") {
-			t.Errorf("%s: cursor cell has no reverse video: %q", th.Name, cell)
+			t.Errorf("%s: cursor cell has no reverse video: %q", a.Chrome.Name, cell)
 		}
 		// And the square underneath still shows its own highlight.
-		plain := renderCell(NewBoardView(), th, 60)
+		plain := renderCell(NewBoardView(), a, 60)
 		if cell == plain {
-			t.Errorf("%s: cursor cell is indistinguishable from a plain square", th.Name)
+			t.Errorf("%s: cursor cell is indistinguishable from a plain square", a.Chrome.Name)
 		}
 	}
 }
@@ -119,7 +118,7 @@ func hasSGRParam(s, want string) bool {
 // contract for the highlight system: with ansi.Strip applied, every state must
 // still be tellable apart by its frame characters alone.
 func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
-	th, _ := theme.ByName("brutalist")
+	a := appearanceByName(t, "brutalist")
 	const sq = 28 // e4, a light square
 	const dark = 27
 
@@ -137,7 +136,7 @@ func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
 		v := NewBoardView()
 		v.Board[sq].Piece = WhiteKnight
 		build(&v)
-		cell := ansi.Strip(renderCell(v, th, sq))
+		cell := ansi.Strip(renderCell(v, a, sq))
 		if other, dup := seen[cell]; dup {
 			t.Fatalf("%q and %q both render as %q with colour stripped", name, other, cell)
 		}
@@ -150,8 +149,8 @@ func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
 	// The base light and base dark squares must also differ from each other,
 	// or the board loses its checker pattern entirely.
 	v := NewBoardView()
-	light := ansi.Strip(renderCell(v, th, sq))
-	darkCell := ansi.Strip(renderCell(v, th, dark))
+	light := ansi.Strip(renderCell(v, a, sq))
+	darkCell := ansi.Strip(renderCell(v, a, dark))
 	if light == darkCell {
 		t.Fatalf("light and dark base squares both render as %q", light)
 	}
@@ -160,12 +159,12 @@ func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
 // TestEmptyLegalDestinationShowsADot: where you may move should read at a
 // glance, not only as a tint.
 func TestEmptyLegalDestinationShowsADot(t *testing.T) {
-	th := theme.Default()
+	a := defaultAppearance()
 	v := NewBoardView()
 	v.LegalTo = []int{28}
 
-	cell := ansi.Strip(renderCell(v, th, 28))
-	if !strings.Contains(cell, th.Glyph("dot")) {
+	cell := ansi.Strip(renderCell(v, a, 28))
+	if !strings.Contains(cell, a.Chrome.Glyph("dot")) {
 		t.Fatalf("empty legal destination = %q, want a dot glyph", cell)
 	}
 }
@@ -173,13 +172,13 @@ func TestEmptyLegalDestinationShowsADot(t *testing.T) {
 // TestEveryCellIsThreeColumns is the arithmetic the whole board layout rests
 // on, swept across every theme and every highlight state.
 func TestEveryCellIsThreeColumns(t *testing.T) {
-	for _, th := range theme.All() {
+	for _, a := range testAppearances() {
 		for _, variant := range boardVariants() {
 			for sq := 0; sq < 64; sq++ {
-				cell := renderCell(variant, th, sq)
+				cell := renderCell(variant, a, sq)
 				if got := lipgloss.Width(cell); got != CellWidth {
 					t.Fatalf("%s square %s is %d columns, want %d: %q",
-						th.Name, SquareName(sq), got, CellWidth, ansi.Strip(cell))
+						a.Chrome.Name, SquareName(sq), got, CellWidth, ansi.Strip(cell))
 				}
 			}
 		}
@@ -196,7 +195,7 @@ func TestHitboxesMatchWhatWasDrawn(t *testing.T) {
 			v.Flipped = flipped
 
 			reg := hitbox.New()
-			out := RenderBoard(v, theme.Default(), size.w, size.h, reg)
+			out := RenderBoard(v, defaultAppearance(), size.w, size.h, reg)
 
 			if reg.Len() != 64 {
 				t.Fatalf("registered %d boxes, want 64", reg.Len())
@@ -226,7 +225,7 @@ func TestHitboxesAreRebuiltEachFrame(t *testing.T) {
 	reg := hitbox.New()
 	reg.Add(hitbox.Box{X: 0, Y: 0, W: 200, H: 200, ID: "stale"})
 
-	RenderBoard(midgameBoard(), theme.Default(), 100, 30, reg)
+	RenderBoard(midgameBoard(), defaultAppearance(), 100, 30, reg)
 
 	if reg.Len() != 64 {
 		t.Fatalf("registry holds %d boxes after a render, want exactly the 64 squares", reg.Len())
@@ -240,8 +239,8 @@ func TestHitboxesAreRebuiltEachFrame(t *testing.T) {
 
 func TestRenderWithoutRegistryDoesNotPanic(t *testing.T) {
 	// The gallery passes nothing at all; the TUI may pass an explicit nil.
-	RenderBoard(midgameBoard(), theme.Default(), 100, 30)
-	RenderBoard(midgameBoard(), theme.Default(), 100, 30, nil)
+	RenderBoard(midgameBoard(), defaultAppearance(), 100, 30)
+	RenderBoard(midgameBoard(), defaultAppearance(), 100, 30, nil)
 }
 
 func topRank(flipped bool) byte {

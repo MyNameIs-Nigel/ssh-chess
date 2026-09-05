@@ -1,14 +1,18 @@
 package theme
 
-// The five themes. Each is a complete visual identity rather than a hue
-// rotation — a player picking between them should feel like they picked a
-// different program.
+// The five identities, each registered once into the chrome registry and
+// once into the board registry. Each is a complete visual identity rather
+// than a hue rotation — a player picking between them should feel like they
+// picked a different program.
 //
 // Palettes are unexported <name>C consts grouped per theme, so retuning one
-// is a one-line diff and no colour is ever spelled out at a use site.
+// is a one-line diff and no colour is ever spelled out at a use site. Chrome
+// and board fields draw from the same const block because the two
+// registries start with identical visual ingredients per name — but they are
+// independent slices from here on, and selecting one never writes the other.
 
-// solidPieces is the Unicode alphabet shared by every non-ASCII theme, in
-// K Q R B N P order. Both colours use it; the tint distinguishes them.
+// solidPieces is the Unicode alphabet shared by every non-ASCII board theme,
+// in K Q R B N P order. Both colours use it; the tint distinguishes them.
 //
 // Every glyph carries a trailing U+FE0E (text presentation selector). Chess
 // symbols are not emoji, but several terminal fonts fall back to a colour
@@ -22,7 +26,7 @@ package theme
 var solidPieces = [6]string{"♚︎", "♛︎", "♜︎", "♝︎", "♞︎", "♟︎"}
 
 // letterPieces is the FEN alphabet: uppercase for White, lowercased for Black
-// by Theme.Piece.
+// by Appearance.Piece.
 var letterPieces = [6]string{"K", "Q", "R", "B", "N", "P"}
 
 // ── phosphor ────────────────────────────────────────────────────────────────
@@ -126,7 +130,7 @@ const (
 )
 
 func init() {
-	register(Theme{
+	registerChrome(ChromeTheme{
 		Name:        "phosphor",
 		Description: "Fleet house style — navy ground, cyan phosphor glow",
 		Bg:          phosphorBgC,
@@ -137,6 +141,15 @@ func init() {
 		Warn:        phosphorWarnC,
 		Danger:      phosphorDangerC,
 		Good:        phosphorGoodC,
+		Selected:    phosphorSelC,
+		Border: BorderSet{
+			TL: "┏", TR: "┓", BL: "┗", BR: "┛", H: "━", V: "┃",
+			TitleOpen: "◆ ", TitleClose: " ",
+		},
+	})
+	registerBoard(BoardTheme{
+		Name:        "phosphor",
+		Description: "Fleet house style — navy ground, cyan phosphor glow",
 		LightSquare: phosphorLightSqC,
 		DarkSquare:  phosphorDarkSqC,
 		LightPiece:  phosphorLightPC,
@@ -145,15 +158,11 @@ func init() {
 		LegalMove:   phosphorLegalC,
 		LastMove:    phosphorLastC,
 		CheckSquare: phosphorCheckC,
-		Border: BorderSet{
-			TL: "┏", TR: "┓", BL: "┗", BR: "┛", H: "━", V: "┃",
-			TitleOpen: "◆ ", TitleClose: " ",
-		},
-		Pieces:  PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: "·"},
-		Squares: SquareTinted,
+		Pieces:      PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: "·"},
+		Squares:     SquareTinted,
 	})
 
-	register(Theme{
+	registerChrome(ChromeTheme{
 		Name:        "ivory",
 		Description: "Light ground, walnut ink, notation-forward tournament look",
 		Bg:          ivoryBgC,
@@ -164,6 +173,15 @@ func init() {
 		Warn:        ivoryWarnC,
 		Danger:      ivoryDangerC,
 		Good:        ivoryGoodC,
+		Selected:    ivorySelC,
+		Border: BorderSet{
+			TL: "┌", TR: "┐", BL: "└", BR: "┘", H: "─", V: "│",
+			TitleOpen: " ", TitleClose: " ",
+		},
+	})
+	registerBoard(BoardTheme{
+		Name:        "ivory",
+		Description: "Light ground, walnut ink, notation-forward tournament look",
 		LightSquare: ivoryLightSqC,
 		DarkSquare:  ivoryDarkSqC,
 		LightPiece:  ivoryLightPC,
@@ -172,30 +190,36 @@ func init() {
 		LegalMove:   ivoryLegalC,
 		LastMove:    ivoryLastC,
 		CheckSquare: ivoryCheckC,
-		Border: BorderSet{
-			TL: "┌", TR: "┐", BL: "└", BR: "┘", H: "─", V: "│",
-			TitleOpen: " ", TitleClose: " ",
-		},
-		Pieces:  PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: " "},
-		Squares: SquareTinted,
+		Pieces:      PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: " "},
+		Squares:     SquareTinted,
 	})
 
-	register(Theme{
+	registerChrome(ChromeTheme{
 		Name:        "brutalist",
 		Description: "ASCII only, no colour beyond bold/dim/reverse",
 		ASCIIOnly:   true,
-		// Every colour token is deliberately unset. Theme.Fg short-circuits on
-		// ASCIIOnly anyway, so these are belt and braces: even a renderer that
-		// reached past Fg into lipgloss could not tint this theme.
+		// Every colour token is deliberately unset. ChromeTheme.Fg
+		// short-circuits on ASCIIOnly anyway, so these are belt and braces:
+		// even a renderer that reached past Fg into lipgloss could not tint
+		// this theme.
 		Border: BorderSet{
 			TL: "+", TR: "+", BL: "+", BR: "+", H: "-", V: "|",
 			TitleOpen: "[ ", TitleClose: " ]",
 		},
+	})
+	registerBoard(BoardTheme{
+		Name:        "brutalist",
+		Description: "ASCII only, no colour beyond bold/dim/reverse",
+		// Every colour token is deliberately unset, and Pieces carries no
+		// Solid alphabet, so Appearance.Piece falls back to letters for this
+		// board even under a non-ASCII chrome (redesign/02: "Brutalist also
+		// remains a selectable board theme ... under a different chrome
+		// theme").
 		Pieces:  PieceSet{Letter: letterPieces, Empty: "."},
 		Squares: SquareBracketed,
 	})
 
-	register(Theme{
+	registerChrome(ChromeTheme{
 		Name:        "neon",
 		Description: "Arcade cabinet — magenta and cyan on near-black",
 		Bg:          neonBgC,
@@ -206,6 +230,16 @@ func init() {
 		Warn:        neonWarnC,
 		Danger:      neonDangerC,
 		Good:        neonGoodC,
+		Selected:    neonSelC,
+		Border: BorderSet{
+			TL: "╔", TR: "╗", BL: "╚", BR: "╝", H: "═", V: "║",
+			TitleOpen: "« ", TitleClose: " »",
+		},
+		SpacedHeadings: true,
+	})
+	registerBoard(BoardTheme{
+		Name:        "neon",
+		Description: "Arcade cabinet — magenta and cyan on near-black",
 		LightSquare: neonLightSqC,
 		DarkSquare:  neonDarkSqC,
 		LightPiece:  neonLightPC,
@@ -214,16 +248,11 @@ func init() {
 		LegalMove:   neonLegalC,
 		LastMove:    neonLastC,
 		CheckSquare: neonCheckC,
-		Border: BorderSet{
-			TL: "╔", TR: "╗", BL: "╚", BR: "╝", H: "═", V: "║",
-			TitleOpen: "« ", TitleClose: " »",
-		},
-		Pieces:         PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: "·"},
-		Squares:        SquareTinted,
-		SpacedHeadings: true,
+		Pieces:      PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: "·"},
+		Squares:     SquareTinted,
 	})
 
-	register(Theme{
+	registerChrome(ChromeTheme{
 		Name:        "parchment",
 		Description: "Aged manuscript — sepia on brown, ornamental corners",
 		Bg:          parchmentBgC,
@@ -234,6 +263,15 @@ func init() {
 		Warn:        parchmentWarnC,
 		Danger:      parchmentDangerC,
 		Good:        parchmentGoodC,
+		Selected:    parchmentSelC,
+		Border: BorderSet{
+			TL: "╭", TR: "╮", BL: "╰", BR: "╯", H: "─", V: "│",
+			TitleOpen: "❧ ", TitleClose: " ",
+		},
+	})
+	registerBoard(BoardTheme{
+		Name:        "parchment",
+		Description: "Aged manuscript — sepia on brown, ornamental corners",
 		LightSquare: parchmentLightSqC,
 		DarkSquare:  parchmentDarkSqC,
 		LightPiece:  parchmentLightPC,
@@ -242,11 +280,7 @@ func init() {
 		LegalMove:   parchmentLegalC,
 		LastMove:    parchmentLastC,
 		CheckSquare: parchmentCheckC,
-		Border: BorderSet{
-			TL: "╭", TR: "╮", BL: "╰", BR: "╯", H: "─", V: "│",
-			TitleOpen: "❧ ", TitleClose: " ",
-		},
-		Pieces:  PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: "·"},
-		Squares: SquareDotted,
+		Pieces:      PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: "·"},
+		Squares:     SquareDotted,
 	})
 }

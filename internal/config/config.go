@@ -34,6 +34,8 @@ type Config struct {
 	DataDir             string
 	ProxyKeysPath       string
 	Theme               string
+	BoardTheme          string
+	BoardSize           string
 	DevMode             bool
 	MatchStaleAfter     time.Duration
 
@@ -70,6 +72,8 @@ func Load() (Config, error) {
 		LogFormat:     envOr("CHESS_LOG_FORMAT", "text"),
 		DBPath:        envOr("CHESS_DB_PATH", "var/chess.db"),
 		Theme:         envOr("CHESS_THEME", "ivory"),
+		BoardTheme:    envOr("CHESS_BOARD_THEME", "match"),
+		BoardSize:     envOr("CHESS_BOARD_SIZE", "auto"),
 		StockfishPath: envOr("CHESS_STOCKFISH_PATH", "/usr/local/bin/stockfish"),
 		DataDir:       os.Getenv("CHESS_DATA_DIR"),
 		ProxyKeysPath: os.Getenv("CHESS_PROXY_KEYS_PATH"),
@@ -154,12 +158,22 @@ func Load() (Config, error) {
 	if cfg.MatchStaleAfter < time.Minute {
 		return Config{}, fmt.Errorf("CHESS_MATCH_STALE_AFTER must be at least 1m")
 	}
-	if _, ok := theme.ByName(cfg.Theme); !ok {
+	if _, ok := theme.ChromeByName(cfg.Theme); !ok {
 		// Fail fast with the valid names rather than falling back to the
 		// default: silently ignoring a typo in CHESS_THEME would leave an
 		// operator staring at a game that does not look the way they asked.
 		return Config{}, fmt.Errorf("CHESS_THEME must be one of %s, got %q",
-			strings.Join(theme.SortedNames(), ", "), cfg.Theme)
+			strings.Join(theme.ChromeSortedNames(), ", "), cfg.Theme)
+	}
+	if cfg.BoardTheme != "match" {
+		if _, ok := theme.BoardByName(cfg.BoardTheme); !ok {
+			return Config{}, fmt.Errorf("CHESS_BOARD_THEME must be match or one of %s, got %q",
+				strings.Join(theme.BoardSortedNames(), ", "), cfg.BoardTheme)
+		}
+	}
+	if _, ok := theme.ParseBoardSize(cfg.BoardSize); !ok {
+		return Config{}, fmt.Errorf("CHESS_BOARD_SIZE must be one of %s, got %q",
+			strings.Join(theme.BoardSizeNames(), ", "), cfg.BoardSize)
 	}
 	slot := identity.SanitizeSlot(cfg.DefaultSlot)
 	if slot == "" {

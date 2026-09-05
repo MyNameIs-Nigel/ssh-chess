@@ -9,42 +9,94 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func TestRegistry(t *testing.T) {
-	all := All()
-	if len(all) != 5 {
-		t.Fatalf("All() returned %d themes, want 5", len(all))
+// appearances zips ChromeAll and BoardAll by index into the five combined
+// identities used throughout this package's own tests — the two registries
+// are independent, but they share the same five names in the same
+// registration order.
+func appearances() []Appearance {
+	chromes, boards := ChromeAll(), BoardAll()
+	out := make([]Appearance, len(chromes))
+	for i := range chromes {
+		out[i] = Appearance{Chrome: chromes[i], Board: boards[i], Size: SizeAuto}
 	}
-	if got := Default().Name; got != "ivory" {
-		t.Fatalf("Default().Name = %q, want ivory — the high-contrast tournament look every "+
+	return out
+}
+
+func appearanceByName(name string) (Appearance, bool) {
+	c, ok := ChromeByName(name)
+	if !ok {
+		return Appearance{}, false
+	}
+	b, ok := BoardByName(name)
+	if !ok {
+		return Appearance{}, false
+	}
+	return Appearance{Chrome: c, Board: b, Size: SizeAuto}, true
+}
+
+func defaultAppearance() Appearance {
+	return Appearance{Chrome: DefaultChrome(), Board: DefaultBoard(), Size: SizeAuto}
+}
+
+func TestRegistry(t *testing.T) {
+	chromes, boards := ChromeAll(), BoardAll()
+	if len(chromes) != 5 {
+		t.Fatalf("ChromeAll() returned %d themes, want 5", len(chromes))
+	}
+	if len(boards) != 5 {
+		t.Fatalf("BoardAll() returned %d themes, want 5", len(boards))
+	}
+	if got := DefaultChrome().Name; got != "ivory" {
+		t.Fatalf("DefaultChrome().Name = %q, want ivory — the high-contrast tournament look every "+
 			"player can read regardless of their own terminal's colour scheme", got)
+	}
+	if got := DefaultBoard().Name; got != "ivory" {
+		t.Fatalf("DefaultBoard().Name = %q, want ivory", got)
 	}
 
 	want := []string{"phosphor", "ivory", "brutalist", "neon", "parchment"}
-	if got := Names(); strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("Names() = %v, want %v (registration order is display order)", got, want)
+	if got := ChromeNames(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("ChromeNames() = %v, want %v (registration order is display order)", got, want)
+	}
+	if got := BoardNames(); strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("BoardNames() = %v, want %v (registration order is display order)", got, want)
 	}
 
 	for _, name := range want {
-		th, ok := ByName(name)
+		th, ok := ChromeByName(name)
 		if !ok {
-			t.Fatalf("ByName(%q) not found", name)
+			t.Fatalf("ChromeByName(%q) not found", name)
 		}
 		if th.Name != name {
-			t.Errorf("ByName(%q).Name = %q", name, th.Name)
+			t.Errorf("ChromeByName(%q).Name = %q", name, th.Name)
 		}
 		if th.Description == "" {
-			t.Errorf("%s has no description — it is the gallery's discovery surface", name)
+			t.Errorf("chrome %s has no description — it is the gallery's discovery surface", name)
 		}
 		if th.Border.H == "" || th.Border.V == "" || th.Border.TL == "" {
-			t.Errorf("%s has an incomplete border set", name)
+			t.Errorf("chrome %s has an incomplete border set", name)
 		}
-		if th.Pieces.Letter[0] == "" {
-			t.Errorf("%s has no letter pieces — every theme needs the ASCII fallback", name)
+
+		bd, ok := BoardByName(name)
+		if !ok {
+			t.Fatalf("BoardByName(%q) not found", name)
+		}
+		if bd.Name != name {
+			t.Errorf("BoardByName(%q).Name = %q", name, bd.Name)
+		}
+		if bd.Description == "" {
+			t.Errorf("board %s has no description", name)
+		}
+		if bd.Pieces.Letter[0] == "" {
+			t.Errorf("board %s has no letter pieces — every board needs the ASCII fallback", name)
 		}
 	}
 
-	if _, ok := ByName("nope"); ok {
-		t.Error("ByName found an unregistered theme")
+	if _, ok := ChromeByName("nope"); ok {
+		t.Error("ChromeByName found an unregistered theme")
+	}
+	if _, ok := BoardByName("nope"); ok {
+		t.Error("BoardByName found an unregistered theme")
 	}
 }
 
@@ -53,38 +105,38 @@ func TestRegistry(t *testing.T) {
 // glyphs, and a double-width rune silently shears a whole frame.
 func TestAllGlyphsAreOneColumn(t *testing.T) {
 	names := []string{"lock", "on", "off", "dot", "check", "cross", "arrow", "down", "star", "dash", "unknown"}
-	for _, th := range All() {
+	for _, a := range appearances() {
 		for _, n := range names {
-			g := th.Glyph(n)
+			g := a.Chrome.Glyph(n)
 			if w := lipgloss.Width(g); w != 1 {
-				t.Errorf("%s.Glyph(%q) = %q is %d columns, want 1", th.Name, n, g, w)
+				t.Errorf("%s.Glyph(%q) = %q is %d columns, want 1", a.Chrome.Name, n, g, w)
 			}
 		}
 		for i := 0; i < 6; i++ {
 			for _, white := range []bool{true, false} {
-				p := th.Piece(i, white)
+				p := a.Piece(i, white)
 				if w := lipgloss.Width(p); w != 1 {
-					t.Errorf("%s.Piece(%d, %v) = %q is %d columns, want 1", th.Name, i, white, p, w)
+					t.Errorf("%s.Piece(%d, %v) = %q is %d columns, want 1", a.Board.Name, i, white, p, w)
 				}
 			}
 		}
-		if w := lipgloss.Width(th.Pieces.Empty); w != 1 {
-			t.Errorf("%s empty glyph %q is %d columns, want 1", th.Name, th.Pieces.Empty, w)
+		if w := lipgloss.Width(a.Board.Pieces.Empty); w != 1 {
+			t.Errorf("%s empty glyph %q is %d columns, want 1", a.Board.Name, a.Board.Pieces.Empty, w)
 		}
-		for _, part := range []string{th.Border.TL, th.Border.TR, th.Border.BL, th.Border.BR, th.Border.H, th.Border.V} {
+		for _, part := range []string{a.Chrome.Border.TL, a.Chrome.Border.TR, a.Chrome.Border.BL, a.Chrome.Border.BR, a.Chrome.Border.H, a.Chrome.Border.V} {
 			if w := lipgloss.Width(part); w != 1 {
-				t.Errorf("%s border part %q is %d columns, want 1", th.Name, part, w)
+				t.Errorf("%s border part %q is %d columns, want 1", a.Chrome.Name, part, w)
 			}
 		}
 	}
 }
 
 func TestPieceOutOfRangeDoesNotPanic(t *testing.T) {
-	th := Default()
-	if got := th.Piece(-1, true); got != th.Pieces.Empty {
+	a := defaultAppearance()
+	if got := a.Piece(-1, true); got != a.Board.Pieces.Empty {
 		t.Errorf("Piece(-1) = %q, want the empty glyph", got)
 	}
-	if got := th.Piece(99, true); got != th.Pieces.Empty {
+	if got := a.Piece(99, true); got != a.Board.Pieces.Empty {
 		t.Errorf("Piece(99) = %q, want the empty glyph", got)
 	}
 }
@@ -92,17 +144,17 @@ func TestPieceOutOfRangeDoesNotPanic(t *testing.T) {
 // TestASCIIThemeUsesFENCase: with no colour available, uppercase-vs-lowercase
 // is the only thing left to tell the two sides apart.
 func TestASCIIThemeUsesFENCase(t *testing.T) {
-	th, _ := ByName("brutalist")
-	if got := th.Piece(int(0), true); got != "K" {
+	a, _ := appearanceByName("brutalist")
+	if got := a.Piece(0, true); got != "K" {
 		t.Errorf("white king = %q, want K", got)
 	}
-	if got := th.Piece(int(0), false); got != "k" {
+	if got := a.Piece(0, false); got != "k" {
 		t.Errorf("black king = %q, want k", got)
 	}
 }
 
 func TestASCIIThemeEmitsNoColour(t *testing.T) {
-	th, _ := ByName("brutalist")
+	th, _ := ChromeByName("brutalist")
 	for _, s := range []string{
 		th.Fg("#ff0000").Render("x"),
 		th.FgBg("#ff0000", "#00ff00").Render("x"),
@@ -116,12 +168,55 @@ func TestASCIIThemeEmitsNoColour(t *testing.T) {
 	}
 }
 
+// TestBrutalistChromeForcesASCIIBoardRegardlessOfStoredBoard is the
+// compatibility-dominance contract: a non-ASCII board theme combined with
+// Brutalist chrome must still suppress board colour and Unicode glyphs.
+func TestBrutalistChromeForcesASCIIBoardRegardlessOfStoredBoard(t *testing.T) {
+	brutalistChrome, _ := ChromeByName("brutalist")
+	ivoryBoard, _ := BoardByName("ivory")
+	a := Appearance{Chrome: brutalistChrome, Board: ivoryBoard, Size: SizeAuto}
+
+	if got := a.SquareStyle(); got != SquareBracketed {
+		t.Fatalf("SquareStyle() = %v, want SquareBracketed under an ASCII-only chrome", got)
+	}
+	if got := a.Piece(0, true); got != "K" {
+		t.Errorf("Piece(king, white) = %q, want the letter fallback K", got)
+	}
+	if s := a.BoardFg(ivoryBoard.LightPiece).Render("x"); strings.Contains(s, "38;2") {
+		t.Errorf("BoardFg emitted colour under an ASCII-only chrome: %q", s)
+	}
+	if s := a.BoardFgBg(ivoryBoard.LightPiece, ivoryBoard.LightSquare).Render("x"); strings.Contains(s, "48;2") {
+		t.Errorf("BoardFgBg emitted a background colour under an ASCII-only chrome: %q", s)
+	}
+	// The board's own name is retained, not overwritten — the whole point of
+	// keeping Board and Chrome independent.
+	if a.Board.Name != "ivory" {
+		t.Errorf("Board.Name = %q, want ivory to be retained", a.Board.Name)
+	}
+}
+
+// TestBrutalistBoardIsBracketedUnderAnyChrome: the Brutalist board choice
+// keeps its bracketed presentation even paired with a non-ASCII chrome — only
+// the board is plain, not the whole frame.
+func TestBrutalistBoardIsBracketedUnderAnyChrome(t *testing.T) {
+	ivoryChrome, _ := ChromeByName("ivory")
+	brutalistBoard, _ := BoardByName("brutalist")
+	a := Appearance{Chrome: ivoryChrome, Board: brutalistBoard, Size: SizeAuto}
+
+	if a.ASCIIOnly() {
+		t.Fatal("ivory chrome must not report ASCIIOnly")
+	}
+	if got := a.SquareStyle(); got != SquareBracketed {
+		t.Fatalf("SquareStyle() = %v, want SquareBracketed from the stored board choice", got)
+	}
+}
+
 func TestFold(t *testing.T) {
-	ascii, _ := ByName("brutalist")
-	unicodeTheme := Default()
+	ascii, _ := ChromeByName("brutalist")
+	unicodeChrome := DefaultChrome()
 
 	in := "a — b · c … d → e ↑ ↓ ● ○ ★ ✓ ✕ ⚿ “q” ‘r’"
-	if got := unicodeTheme.Fold(in); got != in {
+	if got := unicodeChrome.Fold(in); got != in {
 		t.Fatalf("a non-ASCII theme must not fold: %q", got)
 	}
 
@@ -144,11 +239,11 @@ func TestFold(t *testing.T) {
 }
 
 func TestHeadline(t *testing.T) {
-	neon, _ := ByName("neon")
+	neon, _ := ChromeByName("neon")
 	if got := neon.Headline("GAMBIT"); got != "G A M B I T" {
 		t.Fatalf("neon headline = %q", got)
 	}
-	if got := Default().Headline("GAMBIT"); got != "GAMBIT" {
+	if got := DefaultChrome().Headline("GAMBIT"); got != "GAMBIT" {
 		t.Fatalf("default theme headline = %q, want it left alone", got)
 	}
 	if got := neon.Headline(""); got != "" {
@@ -157,7 +252,7 @@ func TestHeadline(t *testing.T) {
 }
 
 func TestPadRow(t *testing.T) {
-	th := Default()
+	th := DefaultChrome()
 	// The fill is now an SGR background span for a colour theme (see Fill),
 	// not plain spaces — strip it to check the text, and check separately
 	// that it really did paint something.
@@ -176,7 +271,7 @@ func TestPadRow(t *testing.T) {
 	if got := th.PadRow("abc", 0); got != "" {
 		t.Fatalf("PadRow to zero = %q", got)
 	}
-	ascii, _ := ByName("brutalist")
+	ascii, _ := ChromeByName("brutalist")
 	if got := ascii.PadRow("abcdefghij", 5); strings.Contains(got, "…") {
 		t.Fatalf("ASCII PadRow used a Unicode ellipsis: %q", got)
 	}
@@ -188,7 +283,7 @@ func TestPadRow(t *testing.T) {
 // TestPanelIsExactlyTheSizeAsked: every layout in internal/tui/view depends on
 // Panel returning the rectangle it was asked for, whatever the body was.
 func TestPanelIsExactlyTheSizeAsked(t *testing.T) {
-	for _, th := range All() {
+	for _, th := range ChromeAll() {
 		for _, body := range []string{
 			"",
 			"one line",
@@ -214,7 +309,7 @@ func TestPanelIsExactlyTheSizeAsked(t *testing.T) {
 }
 
 func TestPanelTruncatesLongBodyRows(t *testing.T) {
-	th := Default()
+	th := DefaultChrome()
 	got := Panel(th, "T", 20, 3, strings.Repeat("x", 100), "")
 	if !strings.Contains(got, "…") {
 		t.Fatalf("an over-long body row was not truncated with an ellipsis:\n%s", got)
@@ -222,7 +317,7 @@ func TestPanelTruncatesLongBodyRows(t *testing.T) {
 }
 
 func TestPanelTruncatesLongTitles(t *testing.T) {
-	th := Default()
+	th := DefaultChrome()
 	got := Panel(th, strings.Repeat("TITLE ", 40), 20, 3, "", "")
 	for i, line := range strings.Split(got, "\n") {
 		if w := lipgloss.Width(line); w != 20 {
@@ -232,7 +327,7 @@ func TestPanelTruncatesLongTitles(t *testing.T) {
 }
 
 func TestPanelDegradesBelowMinimumSize(t *testing.T) {
-	th := Default()
+	th := DefaultChrome()
 	if got := Panel(th, "T", 3, 3, "body", ""); got != "body" {
 		t.Fatalf("Panel too narrow = %q, want the body back unchanged", got)
 	}
@@ -242,7 +337,7 @@ func TestPanelDegradesBelowMinimumSize(t *testing.T) {
 }
 
 func TestRule(t *testing.T) {
-	th := Default()
+	th := DefaultChrome()
 	if got := lipgloss.Width(th.Rule(10, "")); got != 10 {
 		t.Fatalf("Rule(10) is %d columns", got)
 	}
@@ -252,13 +347,49 @@ func TestRule(t *testing.T) {
 }
 
 func TestSortedNamesIsStableForErrorMessages(t *testing.T) {
-	got := SortedNames()
+	got := ChromeSortedNames()
 	want := []string{"brutalist", "ivory", "neon", "parchment", "phosphor"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("SortedNames() = %v, want %v", got, want)
+		t.Fatalf("ChromeSortedNames() = %v, want %v", got, want)
 	}
-	// Names() must not be perturbed by SortedNames sorting a shared slice.
-	if Names()[0] != "phosphor" {
-		t.Fatal("SortedNames mutated the registry order")
+	// ChromeNames() must not be perturbed by ChromeSortedNames sorting a
+	// shared slice.
+	if ChromeNames()[0] != "phosphor" {
+		t.Fatal("ChromeSortedNames mutated the registry order")
+	}
+
+	gotBoard := BoardSortedNames()
+	if strings.Join(gotBoard, ",") != strings.Join(want, ",") {
+		t.Fatalf("BoardSortedNames() = %v, want %v", gotBoard, want)
+	}
+	if BoardNames()[0] != "phosphor" {
+		t.Fatal("BoardSortedNames mutated the registry order")
+	}
+}
+
+func TestParseBoardSize(t *testing.T) {
+	cases := []struct {
+		in   string
+		want BoardSize
+		ok   bool
+	}{
+		{"auto", SizeAuto, true},
+		{"compact", SizeCompact, true},
+		{"standard", SizeStandard, true},
+		{"large", SizeLarge, true},
+		{"huge", SizeAuto, false},
+		{"", SizeAuto, false},
+	}
+	for _, c := range cases {
+		got, ok := ParseBoardSize(c.in)
+		if got != c.want || ok != c.ok {
+			t.Errorf("ParseBoardSize(%q) = (%v, %v), want (%v, %v)", c.in, got, ok, c.want, c.ok)
+		}
+	}
+	if got := SizeCompact.String(); got != "compact" {
+		t.Errorf("SizeCompact.String() = %q", got)
+	}
+	if got := BoardSize(99).String(); got != "auto" {
+		t.Errorf("an unknown size stringifies to %q, want the auto fallback", got)
 	}
 }

@@ -3,6 +3,11 @@
 **Phase:** 3 · **Depends on:** phase2/01, phase2/04 · **Blocks:** nothing ·
 **Parallel-safe with:** phase3/01, phase3/03
 
+> **Phase 2.5 prerequisite:** Implement this only after redesign/07. Archive queries, replay,
+> pagination and PGN semantics below remain authoritative; the fixed screen sketch does not. Put
+> Archive under Games and use the redesign's responsive table, playback and gameplay component
+> contracts. See [`../redesign/README.md`](../redesign/README.md).
+
 ## Goal
 
 Let a player look back at their finished games, step through one move by move, and get standard

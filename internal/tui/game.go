@@ -29,11 +29,11 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
-	"github.com/mynameis-nigel/ssh-chess/internal/version"
 )
 
 // Model is the Bubble Tea model interface, aliased so internal/server never
@@ -70,9 +70,14 @@ type Deps struct {
 type Session struct {
 	Identity identity.SessionIdentity
 	Handle   string
-	Theme    theme.Theme
-	Width    int
-	Height   int
+	// Appearance is the composed, already-resolved chrome/board/size a
+	// session renders with. Preference is the literal preference it was
+	// resolved from — the model needs it to write back an atomic
+	// SetAppearance when only one field of it changes in memory.
+	Appearance theme.Appearance
+	Preference store.AppearancePreference
+	Width      int
+	Height     int
 	// ResumeID is an unfinished match this player is in, or "".
 	ResumeID string
 	Record   store.Record
@@ -84,24 +89,32 @@ type Game struct {
 	deps Deps
 	sess Session
 
-	handle string
-	theme  theme.Theme
+	handle     string
+	appearance theme.Appearance
+	pref       store.AppearancePreference
 
 	width, height int
 	screen        screen
-	overlay       overlay
+	dialog        dialogState
 	errText       string
 
-	// Lobby. The resume card is not a field: it is derived from the live
-	// snapshot on every render by resumeCardNow, so its clock keeps running.
-	lobbySel int
-	record   store.Record
+	// Dashboard. The resume card is not a field: it is derived from the
+	// live snapshot on every render by resumeCardNow, so its clock keeps
+	// running even when nothing else about the model changes.
+	dash                dashboardState
+	tabFocus            map[tabID]focus.State
+	userMovedFocus      bool
+	helpViaQuestion     bool
+	awaitingResumeFocus bool
+	record              store.Record
+
+	// Appearance saves: docs/redesign/04's serialized/coalesced write. See
+	// appearance.go.
+	saveInFlight bool
+	saveWarn     bool
 
 	// Setup.
-	setupSel setupField
-	level    int
-	tcIndex  int
-	colour   colourChoice
+	setup setupState
 
 	// The live match.
 	matchID   string
@@ -118,10 +131,7 @@ type Game struct {
 	botCancel context.CancelFunc
 
 	// Result.
-	resultSel int
-
-	// Profile.
-	themeIndex int
+	result resultState
 
 	reg       *hitbox.Registry
 	lastInput time.Time
@@ -140,23 +150,26 @@ func NewGame(sess Session, deps Deps) *Game {
 		deps.CoinFlip = func() bool { return time.Now().UnixNano()%2 == 0 }
 	}
 	g := &Game{
-		deps:     deps,
-		sess:     sess,
-		handle:   sess.Handle,
-		theme:    sess.Theme,
-		width:    sess.Width,
-		height:   sess.Height,
-		screen:   scrTitle,
-		level:    3,
-		tcIndex:  0,
-		colour:   colourWhite,
-		record:   sess.Record,
-		input:    input.New(28), // e4, the middle of the board
-		reg:      hitbox.New(),
-		matchID:  "",
-		setupSel: fieldLevel,
+		deps:       deps,
+		sess:       sess,
+		handle:     sess.Handle,
+		appearance: sess.Appearance,
+		pref:       sess.Preference,
+		width:      sess.Width,
+		height:     sess.Height,
+		screen:     scrDashboard,
+		record:     sess.Record,
+		input:      input.New(28), // e4, the middle of the board
+		reg:        hitbox.New(),
+		matchID:    "",
+		tabFocus:   make(map[tabID]focus.State),
 	}
-	g.themeIndex = themeIndexOf(sess.Theme)
+	// Direct entry (docs/redesign/00-ux-vision, "The live PRESS ANY KEY title
+	// gate is removed"): a new session lands on PLAY with Play a Bot focused.
+	// If a resumable match is attached, matchStarted's resumed branch moves
+	// focus to Resume once it is actually ready — never before, and never if
+	// the player has already moved focus by then.
+	g.dash = dashboardState{Tab: tabPlay, Focus: focus.State{Region: focus.RegionContent, Item: "content.playbot"}}
 	g.lastInput = deps.Now()
 	return g
 }
@@ -218,6 +231,9 @@ func (g *Game) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case matchStartedMsg:
 		return g, g.matchStarted(m)
 
+	case appearanceSavedMsg:
+		return g, g.appearanceSaved(m)
+
 	case errMsg:
 		g.showError(m.err)
 		return g, nil
@@ -233,7 +249,7 @@ func (g *Game) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return g, nil
 }
 
-// handleKey dispatches a key press: overlays first, then the screen.
+// handleKey dispatches a key press: an open dialog first, then the screen.
 func (g *Game) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 
@@ -241,141 +257,22 @@ func (g *Game) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		g.quitting = true
 		return g, tea.Quit
 	}
-	if g.overlay != ovNone {
-		return g.handleOverlayKey(key)
+	if g.dialog.Kind != dialogNone {
+		return g.handleDialogKey(key)
 	}
 
 	switch g.screen {
-	case scrTitle:
-		g.screen = scrLobby
-		return g, nil
-	case scrLobby:
-		return g.handleLobbyKey(key)
+	case scrDashboard:
+		return g.handleDashboardKey(key)
 	case scrSetup:
+		g.initSetup()
 		return g.handleSetupKey(key)
 	case scrBoard:
 		return g.handleBoardKey(msg, key)
 	case scrResult:
 		return g.handleResultKey(key)
-	case scrArchive, scrProfile:
-		return g.handleSimpleScreenKey(key)
 	}
 	return g, nil
-}
-
-func (g *Game) handleOverlayKey(key string) (tea.Model, tea.Cmd) {
-	switch g.overlay {
-	case ovResignConfirm:
-		switch key {
-		case "y", "Y":
-			g.overlay = ovNone
-			g.submit(match.IntentResign{})
-		case "n", "N", "esc", "q":
-			g.overlay = ovNone
-		}
-		return g, nil
-	case ovDrawOffer:
-		switch key {
-		case "y", "Y":
-			g.overlay = ovNone
-			g.submit(match.IntentRespondDraw{Accept: true})
-		case "n", "N", "esc":
-			g.overlay = ovNone
-			g.submit(match.IntentRespondDraw{Accept: false})
-		}
-		return g, nil
-	case ovPromotion:
-		// phase1/04's state machine owns the promotion choice; this overlay
-		// only says what the keys are.
-		return g.handleBoardKey(tea.KeyPressMsg{}, key)
-	default:
-		// Help, locked and error all dismiss on any key.
-		g.overlay = ovNone
-		return g, nil
-	}
-}
-
-func (g *Game) handleLobbyKey(key string) (tea.Model, tea.Cmd) {
-	items, actions := g.lobbyRows()
-	switch key {
-	case "up", "k":
-		g.lobbySel = wrap(g.lobbySel-1, len(items))
-	case "down", "j":
-		g.lobbySel = wrap(g.lobbySel+1, len(items))
-	case "q":
-		g.quitting = true
-		return g, tea.Quit
-	case "?":
-		g.overlay = ovHelp
-	case "enter", " ":
-		if g.lobbySel < 0 || g.lobbySel >= len(actions) {
-			return g, nil
-		}
-		return g.doLobbyAction(actions[g.lobbySel])
-	}
-	return g, nil
-}
-
-func (g *Game) doLobbyAction(a lobbyAction) (tea.Model, tea.Cmd) {
-	switch a {
-	case actResume:
-		if g.sub != nil && g.haveSnap {
-			g.screen = scrBoard
-		}
-	case actPlayBot:
-		g.screen = scrSetup
-		g.setupSel = fieldLevel
-	case actMultiplayer:
-		// Not silently unselectable: a menu item that ignores you reads as a
-		// bug. Phase 3 deletes this overlay and the Locked flag together.
-		g.overlay = ovLocked
-	case actArchive:
-		g.screen = scrArchive
-	case actProfile:
-		g.screen = scrProfile
-	case actQuit:
-		g.quitting = true
-		return g, tea.Quit
-	}
-	return g, nil
-}
-
-func (g *Game) handleSetupKey(key string) (tea.Model, tea.Cmd) {
-	rows := g.setupRows()
-	switch key {
-	case "esc":
-		g.screen = scrLobby
-	case "q":
-		g.quitting = true
-		return g, tea.Quit
-	case "?":
-		g.overlay = ovHelp
-	case "up", "k":
-		g.setupSel = setupField(wrap(int(g.setupSel)-1, len(rows)))
-	case "down", "j":
-		g.setupSel = setupField(wrap(int(g.setupSel)+1, len(rows)))
-	case "left", "h":
-		g.cycleSetup(-1)
-	case "right", "l":
-		g.cycleSetup(1)
-	case "enter", " ":
-		if g.setupSel == fieldStart {
-			return g, g.startMatchCmd()
-		}
-		g.cycleSetup(1)
-	}
-	return g, nil
-}
-
-func (g *Game) cycleSetup(d int) {
-	switch g.setupSel {
-	case fieldLevel:
-		g.level = wrap(g.level-1+d, content.BotLevelCount) + 1
-	case fieldTimeControl:
-		g.tcIndex = wrap(g.tcIndex+d, len(g.deps.Content.TimeControls))
-	case fieldColour:
-		g.colour = colourChoice(wrap(int(g.colour)+d, 3))
-	}
 }
 
 func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.Cmd) {
@@ -390,14 +287,14 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 	if g.input.Mode != input.ModeTyping && g.input.Mode != input.ModePromoting {
 		switch key {
 		case "?":
-			g.overlay = ovHelp
+			g.openHelpDialog()
 			return g, nil
 		case "f":
 			g.flipped = !g.flipped
 			return g, nil
 		case "r":
 			if !g.snap.Over() {
-				g.overlay = ovResignConfirm
+				g.openDialog(dialogResign, "RESIGN?", "Your opponent will win. This cannot be undone.", focus.State{})
 			}
 			return g, nil
 		case "d":
@@ -405,12 +302,27 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 				g.submit(match.IntentOfferDraw{})
 			}
 			return g, nil
+		case "y", "Y":
+			// An incoming offer is an inline strip, not a modal (00-ux-vision,
+			// "Draw offers are not modal gameplay blockers") — y/n only mean
+			// something while one is actually outstanding against this seat.
+			if g.incomingDrawOffer() {
+				g.submit(match.IntentRespondDraw{Accept: true})
+				return g, nil
+			}
+		case "n", "N":
+			if g.incomingDrawOffer() {
+				g.submit(match.IntentRespondDraw{Accept: false})
+				return g, nil
+			}
 		case "esc":
 			// Leaving the board does not leave the match: the clock keeps
-			// running and the lobby shows the resume card. Landing on RESUME
-			// is the point — it is why they are looking at the lobby.
-			g.screen = scrLobby
-			g.lobbySel = 0
+			// running and Play shows the Resume card. Landing on RESUME is
+			// the point — it is why they are looking at the dashboard.
+			g.screen = scrDashboard
+			g.dash.Tab = tabPlay
+			g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.resume"}
+			g.rememberTabFocus()
 			return g, nil
 		case "q":
 			g.quitting = true
@@ -424,9 +336,11 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 	}
 	next, mv, submitted := g.input.Handle(k, src, g.flipped)
 	g.input = next
-	g.overlay = ovNone
-	if g.input.Mode == input.ModePromoting {
-		g.overlay = ovPromotion
+	switch {
+	case g.input.Mode == input.ModePromoting && g.dialog.Kind != dialogPromotion:
+		g.openDialog(dialogPromotion, "PROMOTE PAWN", "Choose a piece.", focus.State{})
+	case g.input.Mode != input.ModePromoting && g.dialog.Kind == dialogPromotion:
+		g.closeDialog()
 	}
 	if submitted {
 		g.play(mv)
@@ -434,100 +348,11 @@ func (g *Game) handleBoardKey(msg tea.KeyPressMsg, key string) (tea.Model, tea.C
 	return g, nil
 }
 
-func (g *Game) handleResultKey(key string) (tea.Model, tea.Cmd) {
-	switch key {
-	case "up", "k":
-		g.resultSel = wrap(g.resultSel-1, len(resultActions))
-	case "down", "j":
-		g.resultSel = wrap(g.resultSel+1, len(resultActions))
-	case "?":
-		g.overlay = ovHelp
-	case "q":
-		g.quitting = true
-		return g, tea.Quit
-	case "esc":
-		g.leaveMatch()
-		g.screen = scrLobby
-	case "enter", " ":
-		switch g.resultSel {
-		case 0: // rematch, colours swapped
-			swapped := colourBlack
-			if g.seat == match.SeatBlack {
-				swapped = colourWhite
-			}
-			g.colour = swapped
-			g.leaveMatch()
-			return g, g.startMatchCmd()
-		case 1:
-			g.leaveMatch()
-			g.screen = scrArchive
-		default:
-			g.leaveMatch()
-			g.screen = scrLobby
-		}
-	}
-	return g, nil
-}
-
-func (g *Game) handleSimpleScreenKey(key string) (tea.Model, tea.Cmd) {
-	if g.screen == scrProfile {
-		switch key {
-		case "left", "h":
-			return g, g.cycleTheme(-1)
-		case "right", "l", "enter", " ":
-			return g, g.cycleTheme(1)
-		}
-	}
-	switch key {
-	case "q":
-		g.quitting = true
-		return g, tea.Quit
-	case "?":
-		g.overlay = ovHelp
-	case "esc", "enter", " ", "backspace":
-		g.screen = scrLobby
-	}
-	return g, nil
-}
-
-// cycleTheme changes the theme now and remembers it for next time.
-//
-// Both halves come from the same keypress, and they are deliberately not
-// coupled: the re-render is immediate because every screen from here on reads
-// g.theme, and the store write is fire-and-forget because blocking a keystroke
-// on a database round trip for a cosmetic preference is worse than losing the
-// preference.
-func (g *Game) cycleTheme(d int) tea.Cmd {
-	all := theme.All()
-	if len(all) == 0 {
-		return nil
-	}
-	g.themeIndex = wrap(g.themeIndex+d, len(all))
-	g.theme = all[g.themeIndex]
-	name := g.theme.Name
-	fp := g.sess.Identity.Fingerprint
-	st := g.deps.Store
-	log := g.deps.Log
-	if st == nil || fp == "" {
-		return nil
-	}
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
-		defer cancel()
-		if err := st.SetTheme(ctx, fp, name); err != nil {
-			log.Error("could not save theme preference", "theme", name, "error", err)
-		}
-		return nil
-	}
-}
-
-func themeIndexOf(t theme.Theme) int {
-	for i, candidate := range theme.All() {
-		if candidate.Name == t.Name {
-			return i
-		}
-	}
-	return 0
+// incomingDrawOffer reports whether the opponent currently has an
+// outstanding draw offer on the table — the inline strip's whole condition,
+// and the only time board y/n mean anything.
+func (g *Game) incomingDrawOffer() bool {
+	return !g.snap.Over() && g.snap.Offer != nil && g.snap.Offer.From != g.seat
 }
 
 // play submits a move the input state machine produced.
@@ -635,8 +460,11 @@ func (g *Game) idleExpired() bool {
 	}
 	// Never kick a player out of a live game. Their clock is running; that is
 	// the pressure, and adding a second one would only take games away from
-	// people who are thinking.
-	if g.screen == scrBoard && g.haveSnap && !g.snap.Over() {
+	// people who are thinking. The exemption follows attached match state,
+	// not which screen is on top — a live match stays exempt even while its
+	// Resume control is merely visible on the dashboard (docs/redesign/04,
+	// "Back and idle behavior").
+	if g.resumeAvailable() {
 		return false
 	}
 	return g.now().Sub(g.lastInput) >= g.deps.IdleTimeout
@@ -646,8 +474,13 @@ func (g *Game) showError(err error) {
 	if err == nil {
 		return
 	}
+	// Player-safe copy only: never the raw error, which may carry a
+	// filesystem path, a SQL fragment or engine stderr (00-ux-vision,
+	// "Problem renders player-safe error copy... never raw SQL, filesystem
+	// paths, fingerprints or engine stderr").
 	g.errText = err.Error()
-	g.overlay = ovError
+	g.openDialog(dialogProblem, "PROBLEM", "Something went wrong. Your game state has not changed.",
+		g.currentFocusState())
 	g.deps.Log.Error("session error", "error", err)
 }
 
@@ -679,63 +512,47 @@ func max(a, b int) int {
 	return b
 }
 
-// View renders the current screen, with any overlay spliced over it.
+// View renders the current screen, with any open dialog composited over it.
 func (g *Game) View() tea.View {
 	w, h := g.termSize()
 	g.reg.Clear()
 
 	var body string
 	switch g.screen {
-	case scrTitle:
-		body = view.RenderTitle(g.titleView(), g.theme, w, h, g.reg)
-	case scrLobby:
-		body = view.RenderLobby(g.lobbyView(), g.theme, w, h, g.reg)
+	case scrDashboard:
+		g.reconcileDashboardFocus()
+		switch g.dash.Tab {
+		case tabPlay:
+			body = view.RenderPlay(g.playView(), g.appearance, w, h, g.reg)
+		case tabGames:
+			body = view.RenderGames(g.gamesView(), g.appearance, w, h, g.reg)
+		case tabProfile:
+			body = view.RenderProfile(g.profileView(), g.appearance, w, h, g.reg)
+		case tabHelp:
+			body = view.RenderHelp(g.helpView(), g.appearance, w, h, g.reg)
+		}
 	case scrSetup:
-		body = view.RenderLobby(g.setupView(), g.theme, w, h, g.reg)
+		g.initSetup()
+		body = view.RenderSetup(g.setupView(), g.appearance, w, h, g.reg)
 	case scrBoard:
-		body = view.RenderBoard(g.boardView(), g.theme, w, h, g.reg)
+		body = view.RenderBoard(g.boardView(), g.appearance, w, h, g.reg)
 	case scrResult:
-		body = view.RenderResult(g.resultView(), g.theme, w, h, g.reg)
-	case scrArchive:
-		body = view.RenderArchive(g.archiveView(), g.theme, w, h, g.reg)
-	case scrProfile:
-		body = view.RenderProfile(g.profileView(), g.theme, w, h, g.reg)
+		body = view.RenderResult(g.resultView(), g.appearance, w, h, g.reg)
 	}
 
-	v := tea.NewView(g.compositeView(body))
+	// Register dialog controls after base screen controls so the dialog
+	// wins on overlap (00-ux-vision, "Overlays render last and therefore win
+	// overlap") — view.RenderDialog itself does not clear g.reg first, which
+	// is what keeps the base screen's own hitboxes intact underneath it.
+	if dv, ok := g.dialogView(); ok {
+		body = view.RenderDialog(dv, body, g.appearance, w, h, g.reg)
+	}
+
+	v := tea.NewView(body)
 	v.AltScreen = true
 	v.WindowTitle = "GAMBIT"
-	v.BackgroundColor = backgroundOf(g.theme)
+	v.BackgroundColor = backgroundOf(g.appearance)
 	return v
-}
-
-func (g *Game) titleView() view.TitleView {
-	return view.TitleView{
-		Version:  version.Version,
-		Channel:  version.Channel,
-		Tagline:  "Bots or humans. Real clocks.",
-		Handle:   g.handle,
-		Menu:     []view.MenuItem{{Label: "PRESS ANY KEY", Hint: "to begin"}},
-		Selected: 0,
-	}
-}
-
-func (g *Game) lobbyView() view.LobbyView {
-	items, _ := g.lobbyRows()
-	return view.LobbyView{
-		Handle:   g.handle,
-		Modes:    items,
-		Selected: g.lobbySel,
-		Resume:   g.resumeCardNow(),
-	}
-}
-
-func (g *Game) setupView() view.LobbyView {
-	return view.LobbyView{
-		Handle:   g.handle,
-		Modes:    g.setupRows(),
-		Selected: int(g.setupSel),
-	}
 }
 
 func (g *Game) boardView() view.BoardView {
@@ -762,14 +579,17 @@ func (g *Game) boardView() view.BoardView {
 	})
 }
 
+// offerText is the inline draw-offer strip's content (00-ux-vision, "Draw
+// offers are not modal gameplay blockers"): the offerer sees a waiting
+// notice, the other side sees Accept/Decline with their key shortcuts.
 func (g *Game) offerText() string {
-	if g.overlay == ovDrawOffer {
-		return "DRAW OFFERED — [Y]ES / [N]O"
+	if g.snap.Offer == nil {
+		return ""
 	}
-	if g.snap.Offer != nil && g.snap.Offer.From == g.seat {
+	if g.snap.Offer.From == g.seat {
 		return "DRAW OFFERED — WAITING"
 	}
-	return ""
+	return "DRAW OFFERED — [Y]ES ACCEPT · [N]O DECLINE"
 }
 
 func (g *Game) keybar() string {
@@ -779,50 +599,19 @@ func (g *Game) keybar() string {
 	if g.input.Mode == input.ModeTyping {
 		return "TYPING: " + g.input.Buffer + "_   ENTER SUBMIT · ESC CANCEL"
 	}
+	if g.incomingDrawOffer() {
+		return "y accept · n decline · " + boardKeybar
+	}
 	return boardKeybar
 }
 
-func (g *Game) resultView() view.ResultView {
-	board := g.boardView()
-	board.Keybar = "↑↓ SELECT · ENTER · ESC LOBBY"
-	return view.ResultView{
-		Board:    board,
-		Headline: resultHeadline(g.snap, g.seat),
-		Detail:   resultDetail(g.snap),
-		Record:   view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
-		Actions:  resultActions,
-		Selected: g.resultSel,
-	}
-}
-
-func (g *Game) archiveView() view.ArchiveView {
-	return view.ArchiveView{
-		Rows:     nil,
-		Selected: 0,
-		Page:     1,
-		Pages:    1,
-		PGN: "The archive arrives in beta.\n\n" +
-			"Finished games are already being kept — every match is stored as\n" +
-			"its move list, so nothing needs migrating when the screen lands.\n\n" +
-			"Press ESC to go back.",
-	}
-}
-
-func (g *Game) profileView() view.ProfileView {
-	return view.ProfileView{
-		Handle: g.handle,
-		Record: view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
-		Stats:  g.profileRows(),
-		Since:  "",
-	}
-}
-
-// backgroundOf gives the terminal the theme's own ground colour, so the frame
-// does not sit on whatever the player's terminal happens to be. ASCII-only
-// themes deliberately get nothing: they are meant to inherit.
-func backgroundOf(t theme.Theme) color.Color {
-	if t.ASCIIOnly || t.Bg == "" {
+// backgroundOf gives the terminal the chrome's own ground colour, so the
+// frame does not sit on whatever the player's terminal happens to be.
+// ASCII-only chrome themes deliberately get nothing: they are meant to
+// inherit.
+func backgroundOf(a theme.Appearance) color.Color {
+	if a.ASCIIOnly() || a.Chrome.Bg == "" {
 		return nil
 	}
-	return lipgloss.Color(string(t.Bg))
+	return lipgloss.Color(string(a.Chrome.Bg))
 }

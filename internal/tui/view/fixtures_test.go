@@ -1,8 +1,12 @@
 package view
 
-// Fixtures shared by the tests in this package. cmd/chess-gallery (phase1/03)
-// has its own, richer set — these exist to exercise the renderers, not to
-// look good.
+import (
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
+)
+
+// Fixtures shared by the tests in this package. cmd/chess-gallery has its
+// own, richer set — these exist to exercise the renderers, not to look good.
 
 func startingBoard() BoardView {
 	v := NewBoardView()
@@ -58,140 +62,6 @@ func midgameBoard() BoardView {
 	return v
 }
 
-func titleFixture() TitleView {
-	return TitleView{
-		Version: "1.0.0",
-		Channel: "alpha",
-		Tagline: "Bots or humans. Real clocks.",
-		Handle:  "IRON BISHOP #7fq3",
-		Menu: []MenuItem{
-			{Label: "PLAY", Hint: "pick an opponent"},
-			{Label: "ARCHIVE", Hint: "your finished games"},
-			{Label: "PROFILE", Hint: "handle and record"},
-			{Label: "QUIT", Hint: "disconnect"},
-		},
-		Selected: 0,
-	}
-}
-
-func lobbyFixture() LobbyView {
-	return LobbyView{
-		Handle: "IRON BISHOP #7fq3",
-		Modes: []MenuItem{
-			{Label: "PLAY A BOT", Hint: "six levels"},
-			{Label: "MULTIPLAYER", Locked: true, LockNote: "arrives in beta"},
-			{Label: "ARCHIVE", Hint: "past games"},
-			{Label: "PROFILE", Hint: "your record"},
-		},
-		Selected: 0,
-		Resume: &ResumeCard{
-			Opponent: "ROOK", TimeControl: "3+2", Move: 14,
-			ClockMs: 131000, YourMove: true,
-		},
-		Watchable: []WatchRow{
-			{White: "STONE ROOK #2kp8", Black: "SWIFT PAWN #b41c", TimeControl: "3+2", Move: 21, Spectators: 2},
-			{White: "GRIM KNIGHT #77aa", Black: "PALE QUEEN #0c3d", TimeControl: "10+0", Move: 8, Spectators: 1},
-		},
-	}
-}
-
-func resultFixture() ResultView {
-	b := midgameBoard()
-	b.Status = ""
-	b.CheckAt = 60
-	return ResultView{
-		Board:    b,
-		Headline: "CHECKMATE — YOU WIN",
-		Detail:   "by checkmate on move 31",
-		Record:   RecordLine{Wins: 12, Losses: 8, Draws: 3},
-		Actions: []MenuItem{
-			{Label: "REMATCH", Hint: "same level, same clock"},
-			{Label: "ARCHIVE", Hint: "review the game"},
-			{Label: "LOBBY", Hint: "back to the menu"},
-		},
-		Selected: 0,
-	}
-}
-
-func archiveFixture() ArchiveView {
-	return ArchiveView{
-		Rows: []ArchiveRow{
-			{ID: "#0142", Opponent: "BISHOP", TimeControl: "3+2", Result: "1-0", Termination: "checkmate", Moves: 31, Age: "2d ago"},
-			{ID: "#0141", Opponent: "ROOK", TimeControl: "1+0", Result: "0-1", Termination: "time", Moves: 44, Age: "2d ago"},
-			{ID: "#0140", Opponent: "KNIGHT", TimeControl: "10+0", Result: "1/2-1/2", Termination: "stalemate", Moves: 88, Age: "5d ago"},
-			{ID: "#0139", Opponent: "PALE QUEEN #0c3d", TimeControl: "5+3", Result: "*", Termination: "abandoned", Moves: 12, Age: "1w ago"},
-		},
-		Selected: 0,
-		Page:     1,
-		Pages:    4,
-		PGN: `[Event "GAMBIT"]
-[Site "play.ssharcade.dev"]
-[Date "2026.08.06"]
-[White "IRON BISHOP #7fq3"]
-[Black "BISHOP"]
-[Result "1-0"]
-[TimeControl "180+2"]
-
-1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6
-8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 11. c4 c6 12. cxb5 axb5 1-0`,
-	}
-}
-
-func profileFixture() ProfileView {
-	return ProfileView{
-		Handle: "IRON BISHOP #7fq3",
-		Record: RecordLine{Wins: 12, Losses: 8, Draws: 3},
-		Since:  "2026-06-14",
-		Stats: []StatLine{
-			{Label: "GAMES", Value: "23"},
-			{Label: "FAVOURITE TIME CONTROL", Value: "3+2 BLITZ"},
-			{Label: "LONGEST GAME", Value: "88 moves"},
-			{Label: "FASTEST MATE", Value: "11 moves"},
-			{Label: "TOTAL MOVES", Value: "1,204"},
-		},
-	}
-}
-
-// fixtureFor pairs each screen with a view struct, for the table-driven tests
-// that sweep every screen against every theme.
-func fixtureFor(s Screen) any {
-	switch s {
-	case ScreenTitle:
-		return titleFixture()
-	case ScreenLobby:
-		return lobbyFixture()
-	case ScreenBoard:
-		return midgameBoard()
-	case ScreenResult:
-		return resultFixture()
-	case ScreenArchive:
-		return archiveFixture()
-	case ScreenProfile:
-		return profileFixture()
-	}
-	return nil
-}
-
-// zeroFor pairs each screen with its zero-valued view struct. Every renderer
-// must survive one.
-func zeroFor(s Screen) any {
-	switch s {
-	case ScreenTitle:
-		return TitleView{}
-	case ScreenLobby:
-		return LobbyView{}
-	case ScreenBoard:
-		return BoardView{}
-	case ScreenResult:
-		return ResultView{}
-	case ScreenArchive:
-		return ArchiveView{}
-	case ScreenProfile:
-		return ProfileView{}
-	}
-	return nil
-}
-
 // selectionBoard is the midgame with a piece picked up: a selection, its legal
 // destinations, a last move and the cursor, so one render exercises the whole
 // highlight precedence at once.
@@ -234,4 +104,273 @@ func boardVariants() map[string]BoardView {
 		"check":     checkBoard(),
 		"tray":      trayBoard(),
 	}
+}
+
+// --- Legacy fixtures: LegacyResultView/LegacyProfileView plus the Phase
+// 1/2 Title/Lobby/Archive screens, still built directly by internal/tui. ---
+
+func titleFixture() TitleView {
+	return TitleView{
+		Version: "1.0.0",
+		Channel: "alpha",
+		Tagline: "Bots or humans. Real clocks.",
+		Handle:  "IRON BISHOP #7fq3",
+		Menu: []MenuItem{
+			{Label: "PLAY", Hint: "pick an opponent"},
+			{Label: "ARCHIVE", Hint: "your finished games"},
+			{Label: "PROFILE", Hint: "handle and record"},
+			{Label: "QUIT", Hint: "disconnect"},
+		},
+		Selected: 0,
+	}
+}
+
+func lobbyFixture() LobbyView {
+	return LobbyView{
+		Handle: "IRON BISHOP #7fq3",
+		Modes: []MenuItem{
+			{Label: "PLAY A BOT", Hint: "six levels"},
+			{Label: "MULTIPLAYER", Locked: true, LockNote: "arrives in beta"},
+			{Label: "ARCHIVE", Hint: "past games"},
+			{Label: "PROFILE", Hint: "your record"},
+		},
+		Selected: 0,
+		Resume: &ResumeCard{
+			Opponent: "ROOK", TimeControl: "3+2", Move: 14,
+			ClockMs: 131000, YourMove: true,
+		},
+		Watchable: []WatchRow{
+			{White: "STONE ROOK #2kp8", Black: "SWIFT PAWN #b41c", TimeControl: "3+2", Move: 21, Spectators: 2},
+			{White: "GRIM KNIGHT #77aa", Black: "PALE QUEEN #0c3d", TimeControl: "10+0", Move: 8, Spectators: 1},
+		},
+	}
+}
+
+func archiveFixture() ArchiveView {
+	return ArchiveView{
+		Rows: []ArchiveRow{
+			{ID: "#0142", Opponent: "BISHOP", TimeControl: "3+2", Result: "1-0", Termination: "checkmate", Moves: 31, Age: "2d ago"},
+			{ID: "#0141", Opponent: "ROOK", TimeControl: "1+0", Result: "0-1", Termination: "time", Moves: 44, Age: "2d ago"},
+			{ID: "#0140", Opponent: "KNIGHT", TimeControl: "10+0", Result: "1/2-1/2", Termination: "stalemate", Moves: 88, Age: "5d ago"},
+			{ID: "#0139", Opponent: "PALE QUEEN #0c3d", TimeControl: "5+3", Result: "*", Termination: "abandoned", Moves: 12, Age: "1w ago"},
+		},
+		Selected: 0,
+		Page:     1,
+		Pages:    4,
+		PGN: `[Event "GAMBIT"]
+[Site "play.ssharcade.dev"]
+[Date "2026.08.06"]
+[White "IRON BISHOP #7fq3"]
+[Black "BISHOP"]
+[Result "1-0"]
+[TimeControl "180+2"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6
+8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 11. c4 c6 12. cxb5 axb5 1-0`,
+	}
+}
+
+func legacyProfileFixture() LegacyProfileView {
+	return LegacyProfileView{
+		Handle: "IRON BISHOP #7fq3",
+		Record: RecordLine{Wins: 12, Losses: 8, Draws: 3},
+		Since:  "2026-06-14",
+		Stats: []StatLine{
+			{Label: "GAMES", Value: "23"},
+			{Label: "FAVOURITE TIME CONTROL", Value: "3+2 BLITZ"},
+			{Label: "LONGEST GAME", Value: "88 moves"},
+			{Label: "FASTEST MATE", Value: "11 moves"},
+			{Label: "TOTAL MOVES", Value: "1,204"},
+		},
+	}
+}
+
+func legacyResultFixture() LegacyResultView {
+	b := midgameBoard()
+	b.Status = ""
+	b.CheckAt = 60
+	return LegacyResultView{
+		Board:    b,
+		Headline: "CHECKMATE — YOU WIN",
+		Detail:   "by checkmate on move 31",
+		Record:   RecordLine{Wins: 12, Losses: 8, Draws: 3},
+		Actions: []MenuItem{
+			{Label: "REMATCH", Hint: "same level, same clock"},
+			{Label: "ARCHIVE", Hint: "review the game"},
+			{Label: "LOBBY", Hint: "back to the menu"},
+		},
+		Selected: 0,
+	}
+}
+
+// --- redesign/03 fixtures: the first-class Play/Games/Profile/Help/Setup
+// and boxed-action Result screens. ---
+
+func testShell(active Screen, focused focus.State) ShellView {
+	return ShellView{
+		Handle: "IRON BISHOP #7fq3", Version: "1.0.0", Channel: "alpha",
+		Tabs: []component.Tab{
+			{ID: "tabs.play", Label: "PLAY", Active: active == ScreenPlay},
+			{ID: "tabs.games", Label: "GAMES", Active: active == ScreenGames},
+			{ID: "tabs.profile", Label: "PROFILE", Active: active == ScreenProfile},
+			{ID: "tabs.help", Label: "HELP", Active: active == ScreenHelp},
+		},
+		Focus: focused,
+		Hints: []component.KeyHint{
+			{Key: "tab", Label: "next region"}, {Key: "enter", Label: "select"}, {Key: "?", Label: "help"},
+		},
+	}
+}
+
+func playFixture() PlayView {
+	return PlayView{
+		Shell: testShell(ScreenPlay, focus.State{Region: focus.RegionContent, Item: "content.resume"}),
+		Resume: &ResumeCard{
+			Opponent: "THUNDEROUS KNIGHT #9dm1", TimeControl: "3+2 BLITZ",
+			Move: 27, ClockMs: 9400, YourMove: true,
+		},
+		PlayBot: component.Control{
+			ID: "content.playbot", Title: "PLAY A BOT",
+			Description: "Six strengths and five time controls.",
+		},
+		Multi: component.Control{
+			ID: "content.multiplayer", Title: "MULTIPLAYER",
+			Description: "Queue or challenge a friend.", Locked: true, Meta: "arrives in beta",
+		},
+	}
+}
+
+func gamesFixture() GamesView {
+	return GamesView{
+		Shell: testShell(ScreenGames, focus.State{Region: focus.RegionContent, Item: "content.archive"}),
+		Archive: component.Control{
+			ID: "content.archive", Title: "ARCHIVE", Description: "23 finished games.", Focused: true,
+		},
+		Watch: component.Control{
+			ID: "content.watch", Title: "WATCH LIVE", Description: "Spectate a live game.",
+			Locked: true, Meta: "arrives in beta",
+		},
+	}
+}
+
+func profileFixture() ProfileView {
+	return ProfileView{
+		Shell:  testShell(ScreenProfile, focus.State{Region: focus.RegionContent, Item: "appearance.chrome.ivory"}),
+		Handle: "IRON BISHOP #7fq3",
+		Since:  "2026-06-14",
+		Record: RecordLine{Wins: 12, Losses: 8, Draws: 3},
+		Stats: []StatLine{
+			{Label: "GAMES", Value: "23"},
+			{Label: "FAVOURITE TIME CONTROL", Value: "3+2 BLITZ"},
+		},
+		Chrome: []AppearanceChoice{
+			{ID: "appearance.chrome.phosphor", Label: "PHOSPHOR"},
+			{ID: "appearance.chrome.ivory", Label: "IVORY", Chosen: true, Focused: true},
+			{ID: "appearance.chrome.brutalist", Label: "BRUTALIST"},
+		},
+		Board: []AppearanceChoice{
+			{ID: "appearance.board.ivory", Label: "IVORY", Chosen: true},
+			{ID: "appearance.board.parchment", Label: "PARCHMENT"},
+		},
+		Size: []AppearanceChoice{
+			{ID: "appearance.size.auto", Label: "AUTO", Chosen: true},
+			{ID: "appearance.size.large", Label: "LARGE"},
+		},
+		RequestedSize: "AUTO", EffectiveSize: "STANDARD",
+	}
+}
+
+func helpFixture() HelpView {
+	return HelpView{
+		Shell: testShell(ScreenHelp, focus.State{Region: focus.RegionFooter, Item: "footer.disconnect"}),
+		Sections: []HelpSection{
+			{Title: "DASHBOARD NAVIGATION", Lines: []string{"tab moves between regions", "enter activates"}},
+			{Title: "GAMEPLAY", Lines: []string{"arrows move the cursor", "type a move and press enter"}},
+		},
+		Version: "1.0.0", Channel: "alpha",
+		Disconnect: component.Control{
+			ID: "footer.disconnect", Title: "DISCONNECT", Variant: component.Danger, Focused: true,
+		},
+	}
+}
+
+func setupFixture() SetupView {
+	return SetupView{
+		Opponent: component.Control{
+			ID: "setup.opponent", Title: "OPPONENT",
+			Description: "BISHOP · LEVEL 3 — has a plan, occasionally a bad one",
+			Focused:     true,
+		},
+		TimeControl: component.Control{
+			ID: "setup.time", Title: "TIME", Description: "3+2 BLITZ — 3 minutes + 2 seconds per move",
+		},
+		Colour: component.Control{
+			ID: "setup.colour", Title: "COLOUR", Description: "WHITE — you play the white pieces",
+		},
+		Start: component.Control{
+			ID: "setup.start", Title: "START",
+			Description: "BISHOP · 3+2 BLITZ · WHITE — a six-level bot, a real clock.",
+		},
+	}
+}
+
+func resultFixture() ResultView {
+	b := midgameBoard()
+	b.Status = ""
+	b.CheckAt = 60
+	return ResultView{
+		Board:    b,
+		Headline: "CHECKMATE — YOU WIN",
+		Detail:   "by checkmate on move 31",
+		Record:   RecordLine{Wins: 12, Losses: 8, Draws: 3},
+		Actions: []component.Control{
+			{ID: "result.rematch", Title: "REMATCH", Variant: component.Primary, Focused: true},
+			{ID: "result.archive", Title: "ARCHIVE", Locked: true},
+			{ID: "result.dashboard", Title: "DASHBOARD"},
+		},
+	}
+}
+
+// fixtureFor pairs each first-class screen with a view struct, for the
+// table-driven tests that sweep every screen against every appearance.
+func fixtureFor(s Screen) any {
+	switch s {
+	case ScreenPlay:
+		return playFixture()
+	case ScreenGames:
+		return gamesFixture()
+	case ScreenProfile:
+		return profileFixture()
+	case ScreenHelp:
+		return helpFixture()
+	case ScreenSetup:
+		return setupFixture()
+	case ScreenBoard:
+		return midgameBoard()
+	case ScreenResult:
+		return resultFixture()
+	}
+	return nil
+}
+
+// zeroFor pairs each screen with its zero-valued view struct. Every renderer
+// must survive one.
+func zeroFor(s Screen) any {
+	switch s {
+	case ScreenPlay:
+		return PlayView{}
+	case ScreenGames:
+		return GamesView{}
+	case ScreenProfile:
+		return ProfileView{}
+	case ScreenHelp:
+		return HelpView{}
+	case ScreenSetup:
+		return SetupView{}
+	case ScreenBoard:
+		return BoardView{}
+	case ScreenResult:
+		return ResultView{}
+	}
+	return nil
 }

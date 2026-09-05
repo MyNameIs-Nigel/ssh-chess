@@ -1,0 +1,26 @@
+┌ GAMBIT ────────────────────────────────────────────────────────────────────────────┐
+│v1.0.0 alpha                                                       IRON BISHOP #7fq3│
+│  PLAY    GAMES  ┌ PROFILE ┐  HELP                                                  │
+│─────────────────           ────────────────────────────────────────────────────────│
+│                                                                                    │
+│playing since 2026-06-14                                                            │
+│12W · 8L · 3D                                                                       │
+│GAMES                                                                             23│
+│FAVOURITE TIME CONTROL                                                     3+2 BLITZ│
+│LONGEST GAME                                                                88 moves│
+│FASTEST MATE                                                                11 moves│
+│TOTAL MOVES                                                                    1,204│
+│                                                                                    │
+│APPEARANCE                                                                          │
+│CHROME                                                                              │
+│┌ PHOSPHOR ──┐ ┌ ▸ IVORY…┐ ┌ BRUTALIST ──┐ ┌ NEON ──┐ ┌ PARCHMENT ──┐               │
+││            │ │         │ │             │ │        │ │             │               │
+│└────────────┘ └─────────┘ └─────────────┘ └────────┘ └─────────────┘               │
+│BOARD                                                                               │
+│┌ PHOSPHOR ──┐ ┌ IVORY ✓ ┐ ┌ BRUTALIST ──┐ ┌ NEON ──┐ ┌ PARCHMENT ──┐               │
+││            │ │         │ │             │ │        │ │             │               │
+│└────────────┘ └─────────┘ └─────────────┘ └────────┘ └─────────────┘               │
+│SIZE                                                                                │
+│┌ AUTO ✓ ┐ ┌ COMPACT ──┐ ┌ STANDARD ──┐ ┌ LARGE ──┐                                 │
+│tab next region  enter select  ? help  q disconnect                                 │
+└────────────────────────────────────────────────────────────────────────────────────┘

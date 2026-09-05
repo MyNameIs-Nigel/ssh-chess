@@ -1,21 +1,24 @@
-// Command chess-gallery renders GAMBIT's screens from fixture data, with no
-// SSH server, no database, no match actor and no game logic in the binary at
-// all. Run it, look at thirty pictures, pick the look.
+// Command chess-gallery renders GAMBIT's redesigned screens from fixture
+// data, with no SSH server, no database, no match actor and no game logic
+// in the binary at all. Run it, look at the pictures, review the redesign.
 //
 //	go run ./cmd/chess-gallery -list
 //	go run ./cmd/chess-gallery -all | less -R
-//	go run ./cmd/chess-gallery -screen board -theme neon -fixture check
-//	go run ./cmd/chess-gallery -all -width 80 -height 24 -no-color
+//	go run ./cmd/chess-gallery -scenario play-fresh-100x30
+//	go run ./cmd/chess-gallery -screen profile -chrome parchment -board-theme ivory
+//	go run ./cmd/chess-gallery -screen board -board-size large -fixture check
+//	go run ./cmd/chess-gallery -screen board -dialog resign
 //
-// It exists because deciding what GAMBIT looks like should not require GAMBIT
-// to work. It keeps paying off after Phase 1 too: it is the fastest way to
-// review a styling change, and its golden files turn "I tweaked a colour" into
-// a reviewable diff.
+// It exists because deciding what GAMBIT looks like should not require
+// GAMBIT to work — and, since redesign/03, it is the review gate for the
+// redesigned dashboard, setup, dialogs, board sizes and responsive states
+// before the live Bubble Tea model adopts any of it.
 //
-// The binary deliberately depends on internal/tui/view and internal/tui/theme
-// and nothing else from this repo. main_test.go asserts that with
-// `go list -deps`, which is what keeps the view layer honest — a renderer that
-// needed a running match could not be previewed here.
+// The binary deliberately depends on internal/tui/view, internal/tui/theme,
+// internal/tui/component and internal/tui/focus, and nothing else from this
+// repo. main_test.go asserts that with `go list -deps`, which is what keeps
+// the view layer honest — a renderer that needed a running match could not
+// be previewed here.
 //
 // It is not, and must never become, a Bubble Tea program. It renders and
 // exits. Interactive preview belongs to the real game with CHESS_THEME set.
@@ -43,61 +46,129 @@ func main() {
 }
 
 type options struct {
-	list    bool
-	all     bool
-	screen  string
-	theme   string
-	fixture string
-	width   int
-	height  int
-	noColor bool
+	list       bool
+	all        bool
+	scenario   string
+	screen     string
+	fixture    string
+	chrome     string
+	boardTheme string
+	boardSize  string
+	mode       string
+	dialog     string
+	theme      string
+	width      int
+	height     int
+	noColor    bool
+}
+
+// overrideFlagNames are every flag -scenario cannot be combined with — a
+// named scenario carries its own screen, fixture, chrome, board, size, mode,
+// width, height and dialog, so any of these being set explicitly alongside
+// -scenario is a contradiction rather than a refinement.
+var overrideFlagNames = []string{"screen", "fixture", "chrome", "board-theme", "board-size", "mode", "dialog", "width", "height"}
+
+// modeNames lists every valid -mode value, in display order.
+func modeNames() []string { return []string{"live", "spectator", "playback", "result"} }
+
+// modeByName resolves a GameplayMode. "" (the flag's own unset state, and
+// every scenario that doesn't play the board through GameplayView at all)
+// resolves to live — the wired production default.
+func modeByName(name string) (view.GameplayMode, error) {
+	switch name {
+	case "", "live":
+		return view.ModeLive, nil
+	case "spectator":
+		return view.ModeSpectator, nil
+	case "playback":
+		return view.ModePlayback, nil
+	case "result":
+		return view.ModeResult, nil
+	}
+	return view.ModeLive, fmt.Errorf("unknown mode %q — valid modes are %s", name, strings.Join(modeNames(), ", "))
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
 	var o options
 	fs := flag.NewFlagSet("chess-gallery", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.BoolVar(&o.list, "list", false, "list screens, themes and fixtures, then exit")
-	fs.StringVar(&o.screen, "screen", string(view.ScreenBoard), "which screen to render")
-	fs.StringVar(&o.theme, "theme", theme.Default().Name, "which theme to render it in")
-	fs.BoolVar(&o.all, "all", false, "render every screen in every theme")
+	fs.BoolVar(&o.list, "list", false, "list screens, fixtures, themes, sizes, dialogs and named scenarios, then exit")
+	fs.BoolVar(&o.all, "all", false, "render the reviewed scenario manifest, in declaration order")
+	fs.StringVar(&o.scenario, "scenario", "", "render one named scenario from the manifest")
+	fs.StringVar(&o.screen, "screen", string(view.ScreenPlay), "which screen to render")
+	fs.StringVar(&o.fixture, "fixture", "default", "which fixture to use")
+	fs.StringVar(&o.chrome, "chrome", theme.DefaultChrome().Name, "which chrome theme to render with")
+	fs.StringVar(&o.boardTheme, "board-theme", theme.DefaultBoard().Name, "which board theme to render with")
+	fs.StringVar(&o.boardSize, "board-size", "auto", "preferred board size: "+strings.Join(theme.BoardSizeNames(), ", "))
+	fs.StringVar(&o.mode, "mode", "live", "gameplay presentation mode (board screen only): "+strings.Join(modeNames(), ", "))
+	fs.StringVar(&o.dialog, "dialog", "none", "composite a dialog over the base screen: none, "+strings.Join(dialogKinds, ", "))
+	fs.StringVar(&o.theme, "theme", "", "deprecated: shorthand for -chrome and -board-theme together")
 	fs.IntVar(&o.width, "width", 100, "terminal width")
 	fs.IntVar(&o.height, "height", 30, "terminal height")
-	fs.StringVar(&o.fixture, "fixture", "default", "which fixture set to use")
 	fs.BoolVar(&o.noColor, "no-color", false, "strip all ANSI before writing")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
 
 	if o.list {
 		writeList(stdout)
 		return nil
 	}
 
-	fix, ok := fixtureByName(o.fixture)
-	if !ok {
-		return fmt.Errorf("unknown fixture %q — valid fixtures are %s",
-			o.fixture, strings.Join(fixtureNames(), ", "))
-	}
-	if o.width < 1 || o.height < 1 {
-		return fmt.Errorf("width and height must both be positive, got %dx%d", o.width, o.height)
+	if set["theme"] {
+		if set["chrome"] || set["board-theme"] {
+			return fmt.Errorf("-theme cannot be combined with -chrome or -board-theme")
+		}
+		o.chrome = o.theme
+		o.boardTheme = o.theme
 	}
 
 	if o.all {
-		return renderAll(stdout, fix, o)
+		return renderManifest(stdout, o.width, o.height, o.noColor)
 	}
 
+	if o.scenario != "" {
+		for _, name := range overrideFlagNames {
+			if set[name] {
+				return fmt.Errorf("-scenario cannot be combined with -%s", name)
+			}
+		}
+		sc, ok := scenarioByName(o.scenario)
+		if !ok {
+			return fmt.Errorf("unknown scenario %q — valid scenarios are %s",
+				o.scenario, strings.Join(scenarioNames(), ", "))
+		}
+		out, err := renderScenario(sc)
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(stdout, finish(out, o.noColor))
+		return err
+	}
+
+	if o.width < 1 || o.height < 1 {
+		return fmt.Errorf("width and height must both be positive, got %dx%d", o.width, o.height)
+	}
 	screen, err := screenByName(o.screen)
 	if err != nil {
 		return err
 	}
-	th, ok := theme.ByName(o.theme)
+	f, ok := fixtureByName(o.fixture)
 	if !ok {
-		return fmt.Errorf("unknown theme %q — valid themes are %s",
-			o.theme, strings.Join(theme.Names(), ", "))
+		return fmt.Errorf("unknown fixture %q — valid fixtures are %s", o.fixture, strings.Join(fixtureNames(), ", "))
 	}
-
-	out, err := view.Render(screen, viewFor(screen, fix), th, o.width, o.height)
+	a, err := appearanceFor(o.chrome, o.boardTheme, o.boardSize)
+	if err != nil {
+		return err
+	}
+	mode, err := modeByName(o.mode)
+	if err != nil {
+		return err
+	}
+	out, err := renderScreen(screen, f, a, o.width, o.height, o.dialog, mode)
 	if err != nil {
 		return err
 	}
@@ -105,35 +176,108 @@ func run(args []string, stdout, stderr io.Writer) error {
 	return err
 }
 
-// renderAll writes every screen in every theme, separated by labelled rules so
-// the output is scannable in a pager.
-func renderAll(w io.Writer, fix fixtureSet, o options) error {
-	for _, s := range view.Screens() {
-		for _, th := range theme.All() {
-			out, err := view.Render(s, viewFor(s, fix), th, o.width, o.height)
-			if err != nil {
-				return err
-			}
-			label := fmt.Sprintf("──── %s · %s ", s, th.Name)
-			if o.noColor {
-				label = fmt.Sprintf("---- %s . %s ", s, th.Name)
-			}
-			if pad := o.width - lipgloss.Width(label); pad > 0 {
-				label += strings.Repeat(string([]rune(label)[0]), pad)
-			}
-			if _, err := fmt.Fprintf(w, "%s\n%s\n\n", label, finish(out, o.noColor)); err != nil {
-				return err
-			}
+// appearanceFor composes a chrome theme, a board theme and a size into one
+// Appearance, validating each independently so an error names exactly which
+// value was bad.
+func appearanceFor(chromeName, boardName, sizeName string) (theme.Appearance, error) {
+	c, ok := theme.ChromeByName(chromeName)
+	if !ok {
+		return theme.Appearance{}, fmt.Errorf("unknown chrome theme %q — valid chrome themes are %s",
+			chromeName, strings.Join(theme.ChromeSortedNames(), ", "))
+	}
+	b, ok := theme.BoardByName(boardName)
+	if !ok {
+		return theme.Appearance{}, fmt.Errorf("unknown board theme %q — valid board themes are %s",
+			boardName, strings.Join(theme.BoardSortedNames(), ", "))
+	}
+	sz, ok := theme.ParseBoardSize(sizeName)
+	if !ok {
+		return theme.Appearance{}, fmt.Errorf("unknown board size %q — valid sizes are %s",
+			sizeName, strings.Join(theme.BoardSizeNames(), ", "))
+	}
+	return theme.Appearance{Chrome: c, Board: b, Size: sz}, nil
+}
+
+// viewFor pairs a screen with the right view struct for a fixture, falling
+// back to a baseline builder for anything the fixture left nil.
+func viewFor(screen view.Screen, f fixture) any {
+	switch screen {
+	case view.ScreenPlay:
+		if f.play != nil {
+			return f.play()
 		}
+		return freshPlay()
+	case view.ScreenGames:
+		if f.games != nil {
+			return f.games()
+		}
+		return freshGames()
+	case view.ScreenProfile:
+		if f.profile != nil {
+			return f.profile()
+		}
+		return baseProfile()
+	case view.ScreenHelp:
+		if f.help != nil {
+			return f.help()
+		}
+		return baseHelp()
+	case view.ScreenSetup:
+		if f.setup != nil {
+			return f.setup()
+		}
+		return setupScenario("")
+	case view.ScreenBoard:
+		return boardFor(f)
+	case view.ScreenResult:
+		if f.result != nil {
+			return f.result()
+		}
+		return resultScenario("win")
 	}
 	return nil
 }
 
-// finish strips ANSI on the way out when asked.
+func boardFor(f fixture) view.BoardView {
+	if f.board != nil {
+		return f.board()
+	}
+	return defaultBoard()
+}
+
+// renderScreen renders one screen for one fixture and appearance, with an
+// optional dialog composited on top.
 //
-// Useful for piping to a file, for the golden tests, and for confirming a
-// theme is still legible without colour — which is a real accessibility check,
-// not just a convenience.
+// The board screen always renders through the production gameplay
+// composition — RenderBoard for the wired ModeLive default, RenderGameplay
+// directly for the other three GameplayView.Mode values redesign/06 proves
+// only in the gallery. -board-size selects the fit's requested geometry the
+// same way it always has; it no longer switches to a separate unframed
+// prototype, so a dialog composites over any board size exactly as it does
+// over every other screen.
+func renderScreen(screen view.Screen, f fixture, a theme.Appearance, w, h int, dialogKind string, mode view.GameplayMode) (string, error) {
+	var out string
+	var err error
+	switch {
+	case screen == view.ScreenBoard && mode != view.ModeLive:
+		out = view.RenderGameplay(view.GameplayView{Board: boardFor(f), Mode: mode}, a, w, h)
+	default:
+		out, err = view.Render(screen, viewFor(screen, f), a, w, h)
+		if err != nil {
+			return "", err
+		}
+	}
+	if dialogKind == "" || dialogKind == "none" {
+		return out, nil
+	}
+	dv, ok := dialogViewFor(dialogKind)
+	if !ok {
+		return "", fmt.Errorf("unknown dialog %q — valid dialogs are none, %s", dialogKind, strings.Join(dialogKinds, ", "))
+	}
+	return view.RenderDialog(dv, out, a, w, h), nil
+}
+
+// finish strips ANSI on the way out when asked.
 func finish(s string, noColor bool) string {
 	if noColor {
 		return ansi.Strip(s)
@@ -154,19 +298,67 @@ func screenByName(name string) (view.Screen, error) {
 	return "", fmt.Errorf("unknown screen %q — valid screens are %s", name, strings.Join(names, ", "))
 }
 
-// writeList is the discovery surface, so it is complete: everything you can
-// pass to -screen, -theme or -fixture, with what each one is.
+// renderManifest writes every scenario in the reviewed manifest, in
+// declaration order, separated by labelled rules so the output is scannable
+// in a pager.
+func renderManifest(w io.Writer, defaultWidth, defaultHeight int, noColor bool) error {
+	for _, sc := range scenarios() {
+		out, err := renderScenario(sc)
+		if err != nil {
+			return err
+		}
+		width := sc.Width
+		if width <= 0 {
+			width = defaultWidth
+		}
+		label := fmt.Sprintf("──── %s — %s ", sc.Name, sc.Desc)
+		if noColor {
+			label = fmt.Sprintf("---- %s - %s ", sc.Name, sc.Desc)
+		}
+		if pad := width - lipgloss.Width(label); pad > 0 {
+			label += strings.Repeat(string([]rune(label)[0]), pad)
+		}
+		if _, err := fmt.Fprintf(w, "%s\n%s\n\n", label, finish(out, noColor)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeList is the discovery surface: every screen, fixture, chrome/board
+// theme, size, dialog and named scenario, with what each one is.
 func writeList(w io.Writer) {
 	fmt.Fprintln(w, "\nscreens:")
 	for _, s := range view.Screens() {
-		fmt.Fprintf(w, "  %-10s %s\n", s, s.Description())
+		fmt.Fprintf(w, "  %-12s %s\n", s, s.Description())
 	}
-	fmt.Fprintln(w, "\nthemes:")
-	for _, t := range theme.All() {
-		fmt.Fprintf(w, "  %-10s %s\n", t.Name, t.Description)
+	fmt.Fprintln(w, "\nchrome themes:")
+	for _, t := range theme.ChromeAll() {
+		fmt.Fprintf(w, "  %-12s %s\n", t.Name, t.Description)
+	}
+	fmt.Fprintln(w, "\nboard themes:")
+	for _, b := range theme.BoardAll() {
+		fmt.Fprintf(w, "  %-12s %s\n", b.Name, b.Description)
+	}
+	fmt.Fprintln(w, "\nboard sizes:")
+	for _, s := range theme.BoardSizeNames() {
+		fmt.Fprintf(w, "  %s\n", s)
+	}
+	fmt.Fprintln(w, "\ngameplay modes (board screen only):")
+	for _, m := range modeNames() {
+		fmt.Fprintf(w, "  %s\n", m)
+	}
+	fmt.Fprintln(w, "\ndialogs:")
+	fmt.Fprintln(w, "  none")
+	for _, d := range dialogKinds {
+		fmt.Fprintf(w, "  %s\n", d)
 	}
 	fmt.Fprintln(w, "\nfixtures:")
 	for _, f := range fixtures() {
-		fmt.Fprintf(w, "  %-10s %s\n", f.name, f.desc)
+		fmt.Fprintf(w, "  %-22s %s\n", f.name, f.desc)
+	}
+	fmt.Fprintln(w, "\nscenarios:")
+	for _, sc := range scenarios() {
+		fmt.Fprintf(w, "  %-28s %s\n", sc.Name, sc.Desc)
 	}
 }

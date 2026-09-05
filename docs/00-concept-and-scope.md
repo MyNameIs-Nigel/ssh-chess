@@ -12,7 +12,7 @@ fleet. There is no client to install. There is no rating to protect.
 
 That last one is a design decision, not an omission. See "What GAMBIT is not" below.
 
-## The three phases
+## The delivery sequence
 
 ### Phase 1 — Proof of Concept
 
@@ -25,8 +25,9 @@ By the end of Phase 1 you can:
 - `ssh` into a locally running `ssh-chess` and be shown the real title screen in the chosen theme.
 - See GAMBIT appear in the local arcade lobby as `● GAMBIT` instead of `○ PACKET DERBY`.
 
-There is no chess yet. Phase 1 is deliberately a *shell with a face* — the point is that the face
-is settled and the shell is the fleet's standard shell, so Phase 2 is pure game-building.
+There is no chess yet. Phase 1 is deliberately a *shell with a face* — the durable result is the
+pure view seam and fleet-standard shell, not a permanently settled visual design. Phase 2 used
+that provisional face while it built the game.
 
 ### Phase 2 — Single Player (Alpha)
 
@@ -46,16 +47,32 @@ By the end of Phase 2 you can:
 fan-out, the clocks and the persistence layer are all written for two humans and merely *used* by
 one human and one bot. See `01-multiplayer-first-architecture.md`.
 
+### Phase 2.5 — Tabbed TUI Redesign
+
+Replace the provisional Phase 1 visual shell before adding more destinations to it.
+
+By the end of Phase 2.5:
+
+- A normal connection lands on a `PLAY | GAMES | PROFILE | HELP` dashboard.
+- Primary actions are boxed, fully clickable controls with colour-independent focus.
+- Chrome theme, board theme and requested board size are independent and persistent.
+- The board grows to the largest safe requested geometry the complete gameplay layout can fit.
+- Multiplayer, Watch and Archive have honest future homes but still no Phase 3 behavior.
+
+[`redesign/00-ux-vision-and-information-architecture.md`](redesign/00-ux-vision-and-information-architecture.md)
+is the normative interface contract. This phase changes presentation and navigation only: actor
+authority, derived clocks, replay, persistence and the product exclusions below remain settled.
+
 ### Phase 3 — Multiplayer (Beta)
 
-Unlock the locked menu item.
+Fill the multiplayer surfaces reserved by Phase 2.5.
 
 By the end of Phase 3 you can:
 
 - Join a queue for a time control and be paired with whoever has been waiting longest.
 - Generate a challenge code, send it to a friend, and play them directly.
 - Reconnect into a live human game after a dropped connection, clock still running.
-- Spectate someone else's game from the lobby.
+- Spectate someone else's game from Games.
 - Browse your finished games and export any of them as PGN.
 
 The version bumps from `1.x.y` (alpha) to `2.x.y` (beta), which the arcade router picks up live
@@ -80,6 +97,7 @@ be wrong, change it *here* first, then update every doc that cites it.
 | Disconnect policy | Clock keeps running; reconnect any time | `phase3/02` |
 | Input | Cursor + mouse + typed algebraic, all three | `phase1/04` |
 | Player names | Generated from key fingerprint, not chosen | `phase2/04` (`internal/handle`) |
+| Interface | Tabbed Clubhouse; boxed controls; independent chrome, board and size | `redesign/00` |
 
 ## What GAMBIT is not
 

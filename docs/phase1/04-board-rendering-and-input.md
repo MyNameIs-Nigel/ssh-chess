@@ -3,6 +3,11 @@
 **Phase:** 1 · **Depends on:** phase1/02 · **Blocks:** phase2/05 ·
 **Parallel-safe with:** phase1/03, phase1/05
 
+> **Phase 2.5 precedence:** Square ids, highlight precedence, flip-as-presentation and cursor +
+> mouse + typed-notation input remain authoritative. Redesign/06 supersedes only the fixed 3×1
+> geometry, board composition and square hitbox extent; see
+> [`../redesign/00-ux-vision-and-information-architecture.md`](../redesign/00-ux-vision-and-information-architecture.md).
+
 ## Goal
 
 Draw the board properly, and let a player move a piece three different ways — cursor, mouse, or by

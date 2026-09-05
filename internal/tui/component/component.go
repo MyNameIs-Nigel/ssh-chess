@@ -1,0 +1,76 @@
+// Package component renders GAMBIT's bordered controls, tabs, badges,
+// context keybars and dialogs from plain, zero-value-safe data.
+//
+// Every type here is presentation data, not application state: a renderer
+// takes a struct and an allocated width/height and returns exactly that many
+// display columns and rows, styled by an internal/tui/theme.ChromeTheme —
+// this package renders chrome and frame elements only, never the board, so
+// it needs no board theme or size. Nothing
+// in this package reads a terminal, dispatches an action or imports Bubble
+// Tea — the gallery and the live model call the same renderers from the same
+// literals, which is what keeps a screen previewable without a running game.
+package component
+
+import "github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
+
+// Variant is a control's semantic emphasis. It is never used merely to make
+// an action look more prominent — Danger in particular is reserved for an
+// action that is actually destructive.
+type Variant uint8
+
+const (
+	Ordinary Variant = iota
+	Primary
+	Warning
+	Danger
+)
+
+// Control is one bordered, focusable action: a dashboard card, a setup
+// choice, or a dialog button. Dialogs reuse this type for their actions
+// rather than a separate button type, so every activatable rectangle in the
+// interface shares one visual and focus contract.
+type Control struct {
+	ID          focus.ID
+	Title       string
+	Description string
+	Meta        string
+	Shortcut    string
+	Variant     Variant
+	Focused     bool
+	Chosen      bool
+	Locked      bool
+	Disabled    bool
+}
+
+// Tab is one entry in the top-level tab strip.
+type Tab struct {
+	ID      focus.ID
+	Label   string
+	Badge   string
+	Active  bool
+	Focused bool
+	Locked  bool
+}
+
+// KeyHint is one context-bar entry: the key that does something and the
+// word describing what.
+type KeyHint struct {
+	Key, Label string
+}
+
+// Dialog is a modal: a title, body copy, a severity, and zero or more
+// actions. An error dialog with no actions is valid and dismisses on
+// Escape — the renderer must not assume at least one action exists.
+//
+// Columns lays Actions out as a grid rather than a single row when it is
+// greater than 1 and less than len(Actions) — a setup chooser with six
+// opponent levels needs more than one row to stay readable at a modal's
+// width. Zero (the default) keeps every dialog's original single-row
+// behaviour.
+type Dialog struct {
+	Title   string
+	Body    string
+	Variant Variant
+	Actions []Control
+	Columns int
+}
