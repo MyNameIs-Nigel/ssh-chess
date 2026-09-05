@@ -86,8 +86,11 @@ docker compose up --build          # host 22 -> container 2222
 
 ## Deploying
 
-`main` deploys for real. Every push to `main` builds the `ghcr.io` image and redeploys the live
-`play.ssharcade.dev` host.
+`main` publishes for real. Every push to `main` builds and pushes the `ghcr.io` image; it does
+not deploy. Serving that image on `play.ssharcade.dev` is a manual
+`docker compose pull chess && docker compose up -d chess`
+(`../ssh-arcadelobby/deploy/README.md` § "Deploying by hand") — the self-hosted runners the fleet
+deployed with were removed on 2026-09-04, ahead of these repos going public.
 
 **Work on a task branch named after the doc you are implementing** — but note the separator is a
 dash, not a slash: `phase2-01-rules-engine-and-perft`. Long-lived integration branches named

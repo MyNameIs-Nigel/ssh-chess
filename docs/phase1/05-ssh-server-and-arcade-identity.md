@@ -202,8 +202,9 @@ handles the farm.
 - [ ] `./scripts/dev-local-fleet.sh` shows `● GAMBIT` in the lobby, and selecting it bridges to
       the title screen; stopping the chess process flips it to `○ OFFLINE` within one probe cycle.
 - [ ] The `../ssh-arcadelobby` registry change is opened as a PR and **left unmerged** until it is
-      wanted. Merging it pushes `main`, and `release.yml` redeploys the live router, dropping every
-      bridged session on the fleet. The change is inert in production either way — the live router
+      wanted. Merging no longer restarts anything by itself (there is no deploy job since
+      2026-09-04), but the router restart that drops every bridged session on the fleet is still
+      what deploying it costs. The change is inert in production either way — the live router
       reads `deploy/games.toml`, which `phase2/06` owns — so there is no urgency.
 - [ ] `rtk grep -rn 'packetderby' ../ssh-arcadelobby --include=*.toml` returns only
       `deploy/games.toml` (retired in `phase2/06`).

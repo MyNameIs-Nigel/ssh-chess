@@ -128,7 +128,8 @@ are rare by design.
 3. Keep `ARCH=x86-64`.
 4. Update the `NOTICE` with the new version and source URL — the image ships GPL-3.0 software and
    the source offer must name what is actually inside it (`phase2/06`).
-5. Merge to `main`; the release workflow builds, publishes and redeploys.
+5. Merge to `main`; the release workflow builds and publishes. Then deploy it by hand —
+   `../ssh-arcadelobby/deploy/README.md` § "Deploying by hand".
 
 Expect a slower first build: the stockfish stage is cached by buildx and only rebuilds when
 `SF_VERSION` changes.

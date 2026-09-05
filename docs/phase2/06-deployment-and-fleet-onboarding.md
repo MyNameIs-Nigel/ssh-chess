@@ -22,7 +22,7 @@ brings a build decision, a portability trap and a licensing obligation with it.
 | `../ssh-moonminer/.github/workflows/{ci.yml,release.yml}` | CI verbatim; release differs only in image name and service |
 | `../ssh-arcadelobby/deploy/templates/game-release.yml.example` | The release template with `<GAME>` placeholders |
 | `../ssh-arcadelobby/deploy/docker-compose.yml` | The game-service block — copy `moonminer`'s and the `farm` block's comment about `*_PROXY_KEYS_PATH` |
-| `../ssh-arcadelobby/deploy/README.md` | Host runbook: self-hosted runner registration, IAM, redeploying one service |
+| `../ssh-arcadelobby/deploy/README.md` | Host runbook: deploying by hand, IAM, redeploying one service |
 | `../ssh-arcadelobby/docs/04-deployment-and-cicd.md` | **Canonical.** "Adding a game touches the compose file and `games.toml`, never the router binary" |
 
 ## Deliverables
@@ -32,7 +32,6 @@ brings a build decision, a portability trap and a licensing obligation with it.
 - `LICENSES/STOCKFISH-GPL-3.0.txt` and a `NOTICE` describing the source offer
 - **In `../ssh-arcadelobby`:** the `chess` service in `deploy/docker-compose.yml`, the
   `chess-data` volume, the `deploy/games.toml` swap
-- **On the host:** a self-hosted runner registration for this repo
 
 ## Spec
 
@@ -194,17 +193,19 @@ Phase 3 beta cutover.
 `go test -race`, on PRs and non-`main` pushes.
 
 `release.yml` follows `../ssh-arcadelobby/deploy/templates/game-release.yml.example`: `test`, then
-`publish` (buildx → ghcr, tags `latest` and `sha-<short>`), then `deploy` on
-`runs-on: [self-hosted, production]` running `docker compose pull chess && docker compose up -d chess`
-in `/srv/ssharcade`.
+`publish` (buildx → ghcr, tags `latest` and `sha-<short>`), and stop. There is no `deploy` job.
+Merging to `main` publishes an image; `docker compose pull chess && docker compose up -d chess`
+in `/srv/ssharcade` is run by hand.
 
 The Stockfish build stage makes image builds meaningfully slower. Add a buildx cache
 (`cache-from`/`cache-to: type=gha`) so the stage is rebuilt only when `SF_VERSION` changes.
 
-**Register a self-hosted runner for this repo.** GitHub's free tier has no account-wide runner
-pool, so each game repo needs its own registration — `../ssh-arcadelobby/deploy/README.md`
-§ "Self-hosted runner setup" has the `config.sh`/`svc.sh` sequence, and explicitly anticipates
-"any future game repo". Without it, the `deploy` job queues forever.
+**Do not register a self-hosted runner for this repo.** The original version of this doc called
+for one; that was reversed on 2026-09-04 and all four runners were removed. A self-hosted runner
+cannot survive this repo going public — for `pull_request` events GitHub reads the workflow file
+from the PR head, so a fork PR can retarget `runs-on:` at the `self-hosted` label and run its own
+code on the production host. Deploys are manual until the OIDC + SSM path replaces them:
+`../ssh-arcadelobby/deploy/README.md` § "Deploying by hand".
 
 **`main` deploys for real.** Do not commit to `main`. Branch per doc.
 
@@ -238,7 +239,9 @@ Not optional — these are how the next person finds out GAMBIT exists:
 - [ ] `../ssh-arcadelobby` passes `go build ./... && go vet ./... && go test ./...` after the
       registry and compose edits, and `deploy/games.toml` ends with a newline.
 - [ ] `rtk grep -rn 'packetderby' ../ssh-arcadelobby --include=*.toml` returns nothing.
-- [ ] The `deploy` job runs on the self-hosted runner and completes.
+- [x] ~~The `deploy` job runs on the self-hosted runner and completes.~~ Withdrawn 2026-09-04:
+      there is no `deploy` job. Instead — merging to `main` publishes the image, and
+      `docker compose pull chess && up -d chess` on the host serves it.
 
 ## Out of scope / handoffs
 
