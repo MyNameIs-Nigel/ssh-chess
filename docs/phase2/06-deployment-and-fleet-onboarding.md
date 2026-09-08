@@ -16,8 +16,8 @@ brings a build decision, a portability trap and a licensing obligation with it.
 
 | File | What to take |
 | --- | --- |
-| `../ssh-moonminer/Dockerfile` | **Copy this shape wholesale** — four stages, alpine runtime, uid 65532, the `HOME=/tmp` comment about `mc` |
-| `../ssh-moonminer/entrypoint.sh` | Host-key seeding via `mc` into a **temp path**, the litestream restore, the background seed-back, `exec litestream replicate` |
+| `../ssh-moonminer/Dockerfile` | **Copy this shape wholesale** — three stages, alpine runtime, uid 65532 |
+| `../ssh-moonminer/entrypoint.sh` | Host-key seeding from a read-only host mount into a **temp path**, the litestream restore, `exec litestream replicate`. No `mc`, no background seed-back, no AWS credential — removed 2026-09-08 |
 | `../ssh-moonminer/etc/litestream.yml` | The env-expansion shape and 72 h retention |
 | `../ssh-moonminer/.github/workflows/{ci.yml,release.yml}` | CI verbatim; release differs only in image name and service |
 | `../ssh-arcadelobby/deploy/templates/game-release.yml.example` | The release template with `<GAME>` placeholders |
@@ -87,7 +87,7 @@ communicate only over stdin/stdout.
 
 ### Dockerfile shape
 
-Five stages: `build` (Go), `stockfish` (above), `litestream`, `mc`, and the `alpine:3.22` runtime.
+Four stages: `build` (Go), `stockfish` (above), `litestream`, and the `alpine:3.22` runtime. (The `mc` stage was removed on 2026-09-08 along with the static AWS credential it needed.)
 Runtime mirrors moonminer's exactly:
 
 ```dockerfile
@@ -102,7 +102,7 @@ USER nonroot:nonroot
 ENTRYPOINT ["/entrypoint.sh"]
 ```
 
-Keep moonminer's comment explaining why `HOME=/tmp` is required (`mc` silently fails to save its
+`HOME=/tmp` is retained for any future tool on a read-only rootfs, though nothing needs it now (`mc` used to fail silently saving its
 config otherwise). `entrypoint.sh` is moonminer's with the paths swapped — including the temp-path
 host-key restore, whose comment explains that a bare `>` redirect creates a 0-byte file that fools
 the app's key-exists check and crashes with "ssh: no key found".
@@ -125,10 +125,10 @@ Add to `../ssh-arcadelobby/deploy/docker-compose.yml`, copying the `moonminer` b
       CHESS_ENGINE_HASH_MB: "16"
       LITESTREAM_REPLICA_URL: s3://ssharcade-snoigel-data/chess/db
       LITESTREAM_S3_REGION: us-east-1
-      CHESS_HOST_KEY_MC_PATH: s3/ssharcade-snoigel-data/keys/chess/ssh_host_key
-      MC_HOST_s3: ${MC_HOST_s3}
+      CHESS_HOST_KEY_SOURCE: /etc/chess/hostkey/ssh_host_key
     volumes:
       - chess-data:/var/lib/chess
+      - ./private/keys/chess:/etc/chess/hostkey:ro
       - ./proxy_keys:/etc/chess/proxy_keys:ro
     networks: [ssharcade]
     restart: unless-stopped

@@ -45,13 +45,3 @@ Litestream
 
 Used as the replication process that supervises the game binary.
 
-
-MinIO Client (mc)
------------------
-
-  Source:   https://github.com/minio/mc
-  Licence:  GNU Affero General Public License, version 3
-
-Invoked by entrypoint.sh as a standalone command-line tool, solely to read and
-write one small object (the SSH host key). It is not linked into, called from,
-or otherwise combined with this program's code.
