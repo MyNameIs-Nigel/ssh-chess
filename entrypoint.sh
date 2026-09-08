@@ -1,9 +1,9 @@
 #!/bin/sh
 # Container entrypoint implementing the canonical fleet durability pattern
-# (../ssh-arcadelobby/docs/06-fleet-data-durability.md): restore the SQLite
-# file and SSH host key from S3 if present, then hand off to litestream,
-# which replicates while ssh-chess runs as its child process. The game
-# binary needs zero code changes for any of this.
+# (../ssh-arcadelobby/docs/06-fleet-data-durability.md): seed the SSH host key
+# from the host's canonical copy if this volume has none, restore the SQLite
+# file, then hand off to litestream, which replicates while ssh-chess runs as
+# its child process. The game binary needs zero code changes for any of this.
 #
 # What is being replicated is every unfinished match's move list and clock.
 # Because a match *is* its move list (docs/01-multiplayer-first-architecture.md),
@@ -14,12 +14,16 @@ set -eu
 
 DB_PATH="${CHESS_DB_PATH:-/var/lib/chess/chess.db}"
 HOST_KEY_PATH="${CHESS_HOST_KEY_PATH:-/var/lib/chess/ssh_host_key}"
-# mc's own alias/bucket/key path, e.g. "s3/<bucket>/keys/chess/ssh_host_key" —
-# the alias's endpoint/credentials come from an MC_HOST_<alias> env var (mc's
-# env-based alias mechanism), so this script has no bucket/region/credential
-# logic of its own and works unchanged against real S3 or the MinIO used by
-# local/CI durability drills (which uses alias "drill").
-HOST_KEY_MC_PATH="${CHESS_HOST_KEY_MC_PATH:-}"
+# Read-only bind mount of the host's canonical copy of this service's SSH host
+# key (/srv/ssharcade/private/keys/chess on the box).
+#
+# This replaces an `mc cat` from S3, and with it the static AWS key that used
+# to sit in this container's environment as MC_HOST_s3. mc has no support for
+# the EC2 instance role, so using it meant a long-lived access key pair in the
+# environment of all four services — the one credential in the fleet that could
+# not be replaced by the role litestream already uses. The host key is now host
+# state, provisioned and backed up exactly like the proxy key and the denylist.
+HOST_KEY_SOURCE="${CHESS_HOST_KEY_SOURCE:-}"
 
 # Production guard (§4.1, failure mode 1). The dev-mode fall-through below is a
 # real convenience — local dev and CI must never need AWS credentials — but in
@@ -32,29 +36,41 @@ if [ "${CHESS_REQUIRE_REPLICATION:-}" = "true" ] && [ -z "${LITESTREAM_REPLICA_U
 	exit 1
 fi
 
+# Seed the data volume from the host's copy when this volume has no key yet —
+# a rebuilt host, or a volume recreated by a compose change. A normal boot
+# skips this entirely, because the volume already holds the key.
+#
+# What is at stake here is identity, not data: with no key the app generates a
+# fresh one, and every player who has ever connected gets their client's
+# host-key-changed warning, which is indistinguishable from a MITM.
+if [ -n "$HOST_KEY_SOURCE" ] && [ ! -f "$HOST_KEY_PATH" ]; then
+	if [ -s "$HOST_KEY_SOURCE" ]; then
+		echo "entrypoint: seeding host key from $HOST_KEY_SOURCE"
+		# Write to a temp path and promote only once the copy is complete.
+		# A partially written file at $HOST_KEY_PATH would still satisfy the
+		# app's "does a key already exist" check and skip generation, which
+		# crashes the server with "ssh: no key found".
+		if ! cp "$HOST_KEY_SOURCE" "$HOST_KEY_PATH.tmp"; then
+			rm -f "$HOST_KEY_PATH.tmp"
+			echo "entrypoint: FATAL — $HOST_KEY_SOURCE is mounted but unreadable; refusing to start rather than serve under a different host key" >&2
+			exit 1
+		fi
+		chmod 600 "$HOST_KEY_PATH.tmp"
+		mv "$HOST_KEY_PATH.tmp" "$HOST_KEY_PATH"
+	else
+		# Deliberately not fatal: a genuine first-ever boot has no key
+		# anywhere and the app generating one is the correct outcome. Loud,
+		# because on any later boot it means the host mount is missing and
+		# players are about to see a changed host key.
+		echo "entrypoint: WARNING — $HOST_KEY_SOURCE is empty or absent; the app will generate a NEW host key and every returning player will see a host-key-changed warning" >&2
+	fi
+fi
+
 # Dev mode: no replica configured, skip straight to the app with a loud log
 # line. Local dev and CI must never require AWS/MinIO credentials.
 if [ -z "${LITESTREAM_REPLICA_URL:-}" ]; then
 	echo "entrypoint: LITESTREAM_REPLICA_URL not set — running WITHOUT replication (dev mode)"
 	exec /app/ssh-chess
-fi
-
-if [ -n "$HOST_KEY_MC_PATH" ] && [ ! -f "$HOST_KEY_PATH" ]; then
-	echo "entrypoint: restoring host key from $HOST_KEY_MC_PATH"
-	# Write to a temp path first: on a genuinely first-ever boot the bucket
-	# has no key yet and `mc cat` fails, but a bare `>"$HOST_KEY_PATH"`
-	# redirect still creates/truncates its target before mc even runs —
-	# leaving a 0-byte file at $HOST_KEY_PATH that satisfies the app's own
-	# "does a key already exist" check and skips key generation entirely,
-	# crashing the server with "ssh: no key found". Only promote the temp
-	# file if mc actually produced non-empty content.
-	if mc cat "$HOST_KEY_MC_PATH" >"$HOST_KEY_PATH.tmp" 2>/dev/null && [ -s "$HOST_KEY_PATH.tmp" ]; then
-		mv "$HOST_KEY_PATH.tmp" "$HOST_KEY_PATH"
-		chmod 600 "$HOST_KEY_PATH"
-	else
-		rm -f "$HOST_KEY_PATH.tmp"
-		echo "entrypoint: no host key found in bucket yet — a new one will be generated and uploaded"
-	fi
 fi
 
 # -config defaults to /etc/litestream.yml, which resolves $CHESS_DB_PATH and
@@ -63,32 +79,12 @@ fi
 echo "entrypoint: restoring $DB_PATH from $LITESTREAM_REPLICA_URL if needed"
 litestream restore -if-db-not-exists -if-replica-exists "$DB_PATH"
 
-# The host key may not exist locally yet (first boot ever: wish generates one
-# when the server starts). Upload it to the bucket in the background as soon
-# as it appears, so this instance seeds the bucket for the next one without
-# delaying startup.
-if [ -n "$HOST_KEY_MC_PATH" ]; then
-	(
-		i=0
-		while [ "$i" -lt 30 ]; do
-			if [ -f "$HOST_KEY_PATH" ]; then
-				# Seed the bucket only when it is genuinely empty. This used
-				# to upload unconditionally, so a boot from a volume holding
-				# a stale key overwrote the good key in S3 and gave every
-				# player a host-key-changed warning. A failed `mc stat` also
-				# skips the upload: not seeding is recoverable, clobbering is not.
-				if mc stat "$HOST_KEY_MC_PATH" >/dev/null 2>&1; then
-					echo "entrypoint: host key already in bucket at $HOST_KEY_MC_PATH — not overwriting"
-				else
-					mc pipe "$HOST_KEY_MC_PATH" <"$HOST_KEY_PATH" 2>/dev/null \
-						&& echo "entrypoint: host key uploaded to $HOST_KEY_MC_PATH"
-				fi
-				break
-			fi
-			i=$((i + 1))
-			sleep 1
-		done
-	) &
-fi
+# There is deliberately no upload-the-host-key-back-to-S3 step any more. It
+# existed because the key lived only in the data volume, so the container had
+# to seed a bucket to survive volume loss — and doing that needed S3 write
+# credentials inside the container. The key is host state now, backed up with
+# the host's own instance role (see ../ssh-arcadelobby/deploy/README.md), so
+# this container authenticates to nothing except through litestream, which uses
+# the instance role too.
 
 exec litestream replicate -exec "/app/ssh-chess"
