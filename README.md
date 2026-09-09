@@ -122,3 +122,15 @@ too; [`docs/runbooks/stockfish.md`](docs/runbooks/stockfish.md) has the checklis
 | `../ssh-arcadelobby` | The router. Owns the canonical bridge, identity, registry and durability docs |
 | `../ssh-farm` | Idle Farmer. The worked example of the actor, store and shutdown patterns |
 | `../ssh-moonminer` | Moon Miner. The worked example of the server, theme and dev-command patterns |
+
+
+## Licence
+
+MIT — see [`LICENSE`](LICENSE).
+
+GAMBIT's own code is MIT, but the published image also contains an unmodified
+Stockfish build, which is GPL-3.0. That is an arms-length arrangement — separate
+process, UCI over stdio, no linking or vendoring — and the obligations it does
+carry (pinned version, full licence text, written source offer) are discharged in
+[`NOTICE`](NOTICE) and [`LICENSES/`](LICENSES). Bumping the engine means updating
+both.

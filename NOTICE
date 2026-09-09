@@ -4,6 +4,9 @@ GAMBIT (ssh-chess)
 Third-party software distributed in the published container image
 (ghcr.io/mynameis-nigel/ssh-chess).
 
+ssh-chess itself is MIT-licensed; see LICENSE. The entries below cover
+software redistributed *inside the image*, rather than depended on as source.
+
 
 Stockfish
 ---------
@@ -28,13 +31,14 @@ patches. The image also records the resolved commit hash at
 /usr/share/licenses/stockfish/NOTICE, so the build is identifiable even if the
 tag is ever moved.
 
-**Relationship to this program.** GAMBIT is a separate work and is not licensed
-under the GPL. It communicates with Stockfish over the UCI protocol via the
-engine's stdin and stdout, as an independent process — the same arms-length
-arrangement every chess GUI uses. This repository does not link against,
-vendor, or copy Stockfish source, and `internal/bot/uci` speaks only the wire
-protocol. Stockfish supplies bot strength only; it is never consulted on the
-rules, which are `internal/sim`'s sole responsibility.
+**Relationship to this program.** GAMBIT is a separate work, licensed under the
+MIT licence (see LICENSE) and not under the GPL. It communicates with Stockfish
+over the UCI protocol via the engine's stdin and stdout, as an independent
+process — the same arms-length arrangement every chess GUI uses. This
+repository does not link against, vendor, or copy Stockfish source, and
+`internal/bot/uci` speaks only the wire protocol. Stockfish supplies bot
+strength only; it is never consulted on the rules, which are `internal/sim`'s
+sole responsibility.
 
 
 Litestream
