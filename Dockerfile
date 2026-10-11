@@ -11,7 +11,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/mynameis-nigel/ssh-chess/internal/version.Version=${VERSION}" \
         -o /out/ssh-chess ./cmd/ssh-chess
 
 # Pre-create the data directory with the runtime user's ownership so the

@@ -1,5 +1,5 @@
 ┌ GAMBIT ──────────────────────────────────────────────────────────────────────┐
-│v1.0.0 alpha                         THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c│
+│v1.0.0                               THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c│
 │┌ PLAY ┐  GAMES    PROFILE    HELP                                            │
 │        ──────────────────────────────────────────────────────────────────────│
 │                                                                              │
@@ -11,7 +11,7 @@
 │┌ ⚿ MULTIPLAYER ─────────────────────────────────────────────────────────────┐│
 ││Quick match, create a challenge, or accept a friend code. Quick match,      ││
 ││create a challenge, or accept a friend code. Quick match, create a…         ││
-││arrives in beta                                                             ││
+││arrives in a future release                                                 ││
 │└────────────────────────────────────────────────────────────────────────────┘│
 │                                                                              │
 │                                                                              │

@@ -112,7 +112,7 @@ func boardVariants() map[string]BoardView {
 func titleFixture() TitleView {
 	return TitleView{
 		Version: "1.0.0",
-		Channel: "alpha",
+
 		Tagline: "Bots or humans. Real clocks.",
 		Handle:  "IRON BISHOP #7fq3",
 		Menu: []MenuItem{
@@ -130,7 +130,7 @@ func lobbyFixture() LobbyView {
 		Handle: "IRON BISHOP #7fq3",
 		Modes: []MenuItem{
 			{Label: "PLAY A BOT", Hint: "six levels"},
-			{Label: "MULTIPLAYER", Locked: true, LockNote: "arrives in beta"},
+			{Label: "MULTIPLAYER", Locked: true, LockNote: "arrives in a future release"},
 			{Label: "ARCHIVE", Hint: "past games"},
 			{Label: "PROFILE", Hint: "your record"},
 		},
@@ -208,7 +208,7 @@ func legacyResultFixture() LegacyResultView {
 
 func testShell(active Screen, focused focus.State) ShellView {
 	return ShellView{
-		Handle: "IRON BISHOP #7fq3", Version: "1.0.0", Channel: "alpha",
+		Handle: "IRON BISHOP #7fq3", Version: "1.0.0",
 		Tabs: []component.Tab{
 			{ID: "tabs.play", Label: "PLAY", Active: active == ScreenPlay},
 			{ID: "tabs.games", Label: "GAMES", Active: active == ScreenGames},
@@ -235,7 +235,7 @@ func playFixture() PlayView {
 		},
 		Multi: component.Control{
 			ID: "content.multiplayer", Title: "MULTIPLAYER",
-			Description: "Queue or challenge a friend.", Locked: true, Meta: "arrives in beta",
+			Description: "Queue or challenge a friend.", Locked: true, Meta: "arrives in a future release",
 		},
 	}
 }
@@ -248,7 +248,7 @@ func gamesFixture() GamesView {
 		},
 		Watch: component.Control{
 			ID: "content.watch", Title: "WATCH LIVE", Description: "Spectate a live game.",
-			Locked: true, Meta: "arrives in beta",
+			Locked: true, Meta: "arrives in a future release",
 		},
 	}
 }
@@ -287,7 +287,7 @@ func helpFixture() HelpView {
 			{Title: "DASHBOARD NAVIGATION", Lines: []string{"tab moves between regions", "enter activates"}},
 			{Title: "GAMEPLAY", Lines: []string{"arrows move the cursor", "type a move and press enter"}},
 		},
-		Version: "1.0.0", Channel: "alpha",
+		Version: "1.0.0",
 		Disconnect: component.Control{
 			ID: "footer.disconnect", Title: "DISCONNECT", Variant: component.Danger, Focused: true,
 		},

@@ -204,7 +204,7 @@ func frame(a theme.Appearance, title string, w, h int, build func(inner, rows in
 
 // menuRows renders a selectable list. Locked items are dimmed, carry the
 // theme's lock glyph, and show their LockNote in place of their hint —
-// phase2/05 renders MULTIPLAYER this way until the beta cutover.
+// phase2/05 renders MULTIPLAYER this way until the multiplayer rollout.
 //
 // The hint column is derived from the widest label rather than fixed, so a
 // menu never truncates its own hints just because one entry is long.

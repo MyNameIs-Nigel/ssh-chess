@@ -122,8 +122,8 @@ func Render(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.R
 type ShellView struct {
 	Handle  string
 	Version string
-	Channel string
-	Tabs    []component.Tab
+
+	Tabs []component.Tab
 	// Focus is the single focused item across the whole dashboard: which
 	// region (tabs vs content vs footer) and which semantic id within it.
 	// Tab.Active/Tab.Focused on each entry in Tabs already carries the
@@ -199,7 +199,7 @@ type HelpView struct {
 	Shell    ShellView
 	Sections []HelpSection
 	Version  string
-	Channel  string
+
 	// Support is "" when no canonical support destination exists yet — the
 	// renderer says so rather than inventing an address (00-ux-vision "no
 	// support address is invented").

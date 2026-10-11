@@ -1,5 +1,5 @@
 ┌ GAMBIT ──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│v1.0.0 alpha                                                                 THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c│
+│v1.0.0                                                                       THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c│
 │┌ PLAY ┐  GAMES    PROFILE    HELP                                                                                    │
 │        ──────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │                                                                                                                      │
@@ -10,7 +10,7 @@
 │┌ ▸ PLAY A BOT ──────────────────────────────────────────┐  ┌ ⚿ MULTIPLAYER ─────────────────────────────────────────┐│
 ││Six strengths and five time controls to choose from.    │  │Quick match, a challenge, or a friend code.             ││
 ││                                                        │  │                                                        ││
-││                                                        │  │arrives in beta                                         ││
+││                                                        │  │arrives in a future release                             ││
 │└────────────────────────────────────────────────────────┘  └────────────────────────────────────────────────────────┘│
 │                                                                                                                      │
 │                                                                                                                      │

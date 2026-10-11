@@ -143,3 +143,8 @@ but the backend independently refuses any trusted-proxy `guest.*` assertion
 before session capacity, account loading or match initialization. Direct users
 still authenticate with their own key; the SSH username does not select guest mode.
 Generate a key locally with `ssh-keygen -t ed25519` and reconnect to play.
+
+## Releases
+
+See [Publishing a release](docs/releasing.md) for versioning, GitHub environment
+setup, deployment order, and rollback. Production deploys on published releases.

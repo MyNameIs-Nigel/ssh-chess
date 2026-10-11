@@ -1,5 +1,5 @@
 ┌ GAMBIT ──────────────────────────────────────────────────────────────────────────────────────────┐
-│v1.0.0 alpha                                                                     IRON BISHOP #7fq3│
+│v1.0.0                                                                           IRON BISHOP #7fq3│
 │  PLAY    GAMES    PROFILE  ┌ HELP ┐                                                              │
 │────────────────────────────        ──────────────────────────────────────────────────────────────│
 │                                                                                                  │
@@ -8,7 +8,7 @@
 ││move within a region enter or space activates…│  │and drops it type a move in algebraic notatio…││
 ││                                              │  │                                              ││
 │└──────────────────┌ DISCONNECT? ─────────────────────────────────────────────┐──────────────────┘│
-│GAMBIT v1.0.0 alpha│Disconnect? This game and its clock will continue. You can│                   │
+│GAMBIT v1.0.0      │Disconnect? This game and its clock will continue. You can│                   │
 │no support destinat│resume with the same SSH key.                             │                   │
 │┌ ▸ DISCONNECT ────│                                                          │──────────────────┐│
 ││End this session a│                                                          │                  ││

@@ -1,5 +1,5 @@
 ┌ GAMBIT ──────────────────────────────────────────────────────────────────────┐
-│v1.0.0 alpha                         THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c│
+│v1.0.0                               THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c│
 │  PLAY    GAMES    PROFILE  ┌ HELP ┐                                          │
 │────────────────────────────        ──────────────────────────────────────────│
 │                                                                              │
@@ -13,7 +13,7 @@
 ││Extra help copy that keeps going well past one page. Extra help copy that…  ││
 │└────────────────────────────────────────────────────────────────────────────┘│
 │position 4                                                                    │
-│GAMBIT v1.0.0 alpha                                                           │
+│GAMBIT v1.0.0                                                                 │
 │no support destination yet — release notes will say where to find one         │
 │┌ ▸ DISCONNECT ──────────────────────────────────────────────────────────────┐│
 ││End this session and return to the arcade lobby.                            ││
