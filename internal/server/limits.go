@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -33,7 +34,9 @@ func (l *SessionLimits) Middleware() func(ssh.Handler) ssh.Handler {
 		return func(s ssh.Session) {
 			resolved, err := l.resolver.Resolve(s)
 			if err != nil {
-				if identity.IsProxiedIdentityError(err) {
+				if errors.Is(err, identity.ErrGuestRequiresKey) {
+					_, _ = io.WriteString(s, identity.GuestRequiresKeyMessage())
+				} else if identity.IsProxiedIdentityError(err) {
 					_, _ = io.WriteString(s, identity.ProxiedIdentityMessage())
 				} else {
 					_, _ = io.WriteString(s, "Public key authentication is required.\r\n")

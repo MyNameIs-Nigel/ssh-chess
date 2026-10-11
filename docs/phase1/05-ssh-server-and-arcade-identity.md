@@ -223,3 +223,17 @@ handles the farm.
   at 4+ games and GAMBIT is the fourth. This task **still vendors**, deliberately, so a new game's
   schedule is not coupled to a fleet-wide refactor. Raise it as fleet work once GAMBIT is live —
   see `00-concept-and-scope.md`.
+
+## Guest protocol v2 boundary
+
+Chess remains key-only. A trusted proxy username beginning `guest.` returns
+`GAMBIT requires an SSH key. Reconnect with a key to play.` with CRLF and a
+nonzero session exit. This happens during identity resolution, before caps or
+account/match setup. Malformed keyed proxy frames retain the existing refusal;
+direct keyed usernames resembling guest tokens remain normal keyed identities.
+There is deliberately no guest-enable switch. Session context values are scoped
+to a shell channel instead of the shared SSH transport.
+
+Regression tests exercise both token and malformed guest assertions through a
+real SSH session backed by SQLite and check that accounts and matches stay empty.
+The lobby supplies the separate UI/launch gate in the fleet guest-access plan.

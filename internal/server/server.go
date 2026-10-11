@@ -105,6 +105,7 @@ func New(cfg config.Config, logger *slog.Logger, resolver *identity.Resolver, de
 			srv.attachSession(),
 			RequirePTY(),
 			limits.Middleware(),
+			scopeSession(),
 			ratelimiter.Middleware(rl),
 			logging.Middleware(),
 		),
@@ -149,7 +150,9 @@ func (srv *Server) attachSession() func(ssh.Handler) ssh.Handler {
 				// never fall back to treating the connection as direct: the
 				// wire key on a proxied session is the *router's*, so falling
 				// back would collapse every arcade player onto one account.
-				if errors.Is(err, identity.ErrProxiedIdentity) {
+				if errors.Is(err, identity.ErrGuestRequiresKey) {
+					_, _ = io.WriteString(s, identity.GuestRequiresKeyMessage())
+				} else if errors.Is(err, identity.ErrProxiedIdentity) {
 					_, _ = io.WriteString(s, identity.ProxiedIdentityMessage())
 				} else {
 					_, _ = io.WriteString(s, "Could not verify identity. Please try again.\r\n")

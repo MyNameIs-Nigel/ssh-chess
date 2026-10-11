@@ -134,3 +134,12 @@ process, UCI over stdio, no linking or vendoring — and the obligations it does
 carry (pinned version, full licence text, written source offer) are discharged in
 [`NOTICE`](NOTICE) and [`LICENSES/`](LICENSES). Bumping the engine means updating
 both.
+
+## Key-only access
+
+GAMBIT requires SSH public-key login for every mode, including bots. It has no
+guest-enable setting. The arcade may display Chess to guests as `KEY REQUIRED`,
+but the backend independently refuses any trusted-proxy `guest.*` assertion
+before session capacity, account loading or match initialization. Direct users
+still authenticate with their own key; the SSH username does not select guest mode.
+Generate a key locally with `ssh-keygen -t ed25519` and reconnect to play.
