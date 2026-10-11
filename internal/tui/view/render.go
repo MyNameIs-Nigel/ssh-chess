@@ -24,9 +24,6 @@ func RenderTitle(v TitleView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 		if version != "" {
 			version = "v" + version
 		}
-		if v.Channel != "" {
-			version = strings.TrimSpace(version + " " + v.Channel)
-		}
 		out = append(out, centreText(a, a.Chrome.DimStyle().Render(version), inner))
 		out = append(out, "")
 		if v.Tagline != "" {

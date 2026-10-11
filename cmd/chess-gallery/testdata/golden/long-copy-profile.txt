@@ -1,5 +1,5 @@
 ┌ GAMBIT ──────────────────────────────────────────────────────────────────────┐
-│v1.0.0 alpha                         THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c│
+│v1.0.0                               THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c│
 │  PLAY    GAMES  ┌ PROFILE ┐  HELP                                            │
 │─────────────────           ──────────────────────────────────────────────────│
 │                                                                              │

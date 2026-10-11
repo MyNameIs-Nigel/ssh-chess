@@ -148,7 +148,7 @@ func archiveHint(r store.Record) string {
 	if total == 0 {
 		return "No finished games yet."
 	}
-	return fmt.Sprintf("%d finished game(s) recorded. Browsing arrives in beta.", total)
+	return fmt.Sprintf("%d finished game(s) recorded. Browsing arrives in a future release.", total)
 }
 
 // --- Keyboard ---------------------------------------------------------
@@ -372,14 +372,14 @@ func (g *Game) dialogView() (view.DialogView, bool) {
 // --- Locked / archive dialog builders --------------------------------------
 
 func multiplayerLockedBody() string {
-	return "Multiplayer arrives in beta. It will offer a quick match against the next available " +
+	return "Multiplayer arrives in a future release. It will offer a quick match against the next available " +
 		"player, a challenge you can send a specific opponent, and a friend code you can share " +
 		"directly. None of that exists yet — this explains what is coming rather than pretending " +
 		"the button does nothing."
 }
 
 func watchLockedBody() string {
-	return "Watch Live arrives in beta. Spectating another player's live game is a Phase 3 feature — " +
+	return "Watch Live arrives in a future release. Spectating another player's live game is a Phase 3 feature — " +
 		"this explains what is coming rather than pretending the button does nothing."
 }
 

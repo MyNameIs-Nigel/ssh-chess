@@ -347,7 +347,7 @@ func shell(active view.Screen, handle string, focused focus.State, hints []compo
 		{ID: "tabs.help", Label: "HELP", Active: active == view.ScreenHelp},
 	}
 	return view.ShellView{
-		Handle: handle, Version: "1.0.0", Channel: "alpha",
+		Handle: handle, Version: "1.0.0",
 		Tabs: tabs, Focus: focused, Hints: hints,
 	}
 }
@@ -373,7 +373,7 @@ func freshPlay() view.PlayView {
 		Multi: component.Control{
 			ID: "content.multiplayer", Title: "MULTIPLAYER",
 			Description: "Quick match, a challenge, or a friend code.",
-			Locked:      true, Meta: "arrives in beta",
+			Locked:      true, Meta: "arrives in a future release",
 		},
 	}
 }
@@ -426,7 +426,7 @@ func freshGames() view.GamesView {
 		},
 		Watch: component.Control{
 			ID: "content.watch", Title: "WATCH LIVE",
-			Description: "Spectate a live game.", Locked: true, Meta: "arrives in beta",
+			Description: "Spectate a live game.", Locked: true, Meta: "arrives in a future release",
 		},
 	}
 }
@@ -444,7 +444,7 @@ func populatedGames() view.GamesView {
 	v.Archive.Description = "23 finished games."
 	v.Archive.Meta = "FIXTURE DATA"
 	v.Watch.Description = "3 live games right now."
-	v.Watch.Meta = "FIXTURE DATA · arrives in beta"
+	v.Watch.Meta = "FIXTURE DATA · arrives in a future release"
 	return v
 }
 
@@ -527,7 +527,7 @@ func baseHelp() view.HelpView {
 				"f flips the board, d offers a draw, r resigns",
 			}},
 		},
-		Version: "1.0.0", Channel: "alpha",
+		Version: "1.0.0",
 		Disconnect: component.Control{
 			ID: "footer.disconnect", Title: "DISCONNECT",
 			Description: "End this session and return to the arcade lobby.",
@@ -689,7 +689,7 @@ func resultScenario(kind string) view.ResultView {
 		Actions: []component.Control{
 			{ID: "result.rematch", Title: "REMATCH", Description: "Same opponent and time, colours swapped.",
 				Variant: component.Primary, Focused: true},
-			{ID: "result.archive", Title: "ARCHIVE", Description: "Archive browsing arrives in beta.", Locked: true},
+			{ID: "result.archive", Title: "ARCHIVE", Description: "Archive browsing arrives in a future release.", Locked: true},
 			{ID: "result.dashboard", Title: "DASHBOARD", Description: "Back to Play."},
 		},
 	}
@@ -747,7 +747,7 @@ func dialogViewFor(kind string) (view.DialogView, bool) {
 	case "locked":
 		return view.DialogView{
 			Title: "MULTIPLAYER — LOCKED", Variant: component.Ordinary,
-			Body: "Multiplayer arrives in beta. It will offer a quick match against the next " +
+			Body: "Multiplayer arrives in a future release. It will offer a quick match against the next " +
 				"available player, a challenge you can send a specific opponent, and a friend " +
 				"code you can share directly. None of that exists yet — this explains what is " +
 				"coming rather than pretending the button does nothing.",

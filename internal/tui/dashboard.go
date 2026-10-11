@@ -428,7 +428,6 @@ func (g *Game) shellView() view.ShellView {
 	return view.ShellView{
 		Handle:  g.handle,
 		Version: version.Version,
-		Channel: version.Channel,
 		Tabs:    tabs,
 		Focus:   g.dash.Focus,
 		Hints:   g.dashboardHints(),
@@ -460,7 +459,7 @@ func (g *Game) playView() view.PlayView {
 		Multi: component.Control{
 			ID: "content.multiplayer", Title: "MULTIPLAYER",
 			Description: "Quick match, a challenge, or a friend code.",
-			Locked:      multiplayerLocked, Meta: "arrives in beta",
+			Locked:      multiplayerLocked, Meta: "arrives in a future release",
 			Focused: g.dash.Focus.Item == "content.multiplayer",
 		},
 	}
@@ -487,7 +486,7 @@ func (g *Game) gamesView() view.GamesView {
 		Watch: component.Control{
 			ID: "content.watch", Title: "WATCH LIVE",
 			Description: "Spectate a live game.",
-			Locked:      watchLocked, Meta: "arrives in beta",
+			Locked:      watchLocked, Meta: "arrives in a future release",
 			Focused: g.dash.Focus.Item == "content.watch",
 		},
 	}
@@ -546,7 +545,6 @@ func (g *Game) helpView() view.HelpView {
 			}},
 		},
 		Version: version.Version,
-		Channel: version.Channel,
 		Disconnect: component.Control{
 			ID: "footer.disconnect", Title: "DISCONNECT",
 			Description: "End this session and return to the arcade lobby.",

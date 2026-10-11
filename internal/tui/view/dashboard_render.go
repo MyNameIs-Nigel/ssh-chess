@@ -67,15 +67,12 @@ func distributeWidths(w, gap, n int) []int {
 	return out
 }
 
-// versionMeta formats "vX.Y.Z channel", matching RenderTitle's own
+// versionMeta formats "vX.Y.Z", matching RenderTitle's own
 // formatting so the string is identical wherever it appears.
-func versionMeta(version, channel string) string {
+func versionMeta(version string) string {
 	v := version
 	if v != "" {
 		v = "v" + v
-	}
-	if channel != "" {
-		v = strings.TrimSpace(v + " " + channel)
 	}
 	return v
 }
@@ -159,7 +156,7 @@ func renderShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registr
 		if handle == "" {
 			handle = "UNKNOWN"
 		}
-		meta := versionMeta(sh.Version, sh.Channel)
+		meta := versionMeta(sh.Version)
 		out = append(out, spread(a, a.Chrome.DimStyle().Render(meta), a.Chrome.AccentStyle().Render(handle), inner))
 
 		tabsOut, rects := component.RenderTabs(a.Chrome, sh.Tabs, inner)
@@ -365,7 +362,7 @@ func RenderHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registr
 			out = append(out, a.Chrome.DimStyle().Render(fmt.Sprintf("position %d", v.Offset)))
 		}
 
-		meta := versionMeta(v.Version, v.Channel)
+		meta := versionMeta(v.Version)
 		out = append(out, a.Chrome.DimStyle().Render(strings.TrimSpace("GAMBIT "+meta)))
 		support := v.Support
 		if support == "" {

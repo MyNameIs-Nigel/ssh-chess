@@ -129,7 +129,7 @@ type PlayerCard struct {
 // MenuItem is one selectable row.
 //
 // Locked exists from Phase 1 because phase2/05 renders MULTIPLAYER as locked
-// until the beta cutover, and the gallery should show that state from day
+// until the multiplayer rollout, and the gallery should show that state from day
 // one rather than having it appear as a surprise later.
 type MenuItem struct {
 	Label    string
@@ -274,7 +274,7 @@ type StatLine struct {
 // TitleView is the splash a player lands on straight off the arcade bridge.
 type TitleView struct {
 	Version string
-	Channel string
+
 	Tagline string
 	// Handle is who the arcade says you are. It is rendered from Phase 1
 	// because seeing your own identity on the first screen is how a player

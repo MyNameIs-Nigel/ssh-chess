@@ -115,7 +115,7 @@ func (g *Game) resultView() view.ResultView {
 		Record:   view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
 		Actions: []component.Control{
 			action("result.rematch", "REMATCH", "Same opponent and time, colours swapped.", component.Primary, false),
-			action("result.archive", "ARCHIVE", "Archive browsing arrives in beta.", component.Ordinary, true),
+			action("result.archive", "ARCHIVE", "Archive browsing arrives in a future release.", component.Ordinary, true),
 			action("result.dashboard", "DASHBOARD", "Back to Play.", component.Ordinary, false),
 		},
 	}
