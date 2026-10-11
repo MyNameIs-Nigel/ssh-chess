@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/charmbracelet/ssh"
 	gossh "golang.org/x/crypto/ssh"
@@ -88,6 +89,9 @@ func (r *Resolver) resolveDirect(s SessionSource, wire ssh.PublicKey) ResolveRes
 }
 
 func (r *Resolver) resolveProxied(s SessionSource, wire ssh.PublicKey) (ResolveResult, error) {
+	if strings.HasPrefix(s.User(), "guest.") {
+		return ResolveResult{}, ErrGuestRequiresKey
+	}
 	fpBytes, slot, err := ParseProxiedUsername(s.User())
 	if err != nil {
 		return ResolveResult{}, err
