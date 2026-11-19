@@ -533,6 +533,7 @@ func (g *Game) helpView() view.HelpView {
 		Shell: g.shellView(),
 		Sections: []view.HelpSection{
 			{Title: "DASHBOARD", Lines: []string{
+				g.rtt.String(),
 				"tab / shift+tab move between regions",
 				"arrows move within a region, or change tab on the tab strip",
 				"enter or space activates the focused control",
