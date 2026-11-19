@@ -86,6 +86,7 @@ type Session struct {
 // Game is the root model. One model, screens as an enum, behaviour by method
 // dispatch — the shape both sibling games use.
 type Game struct {
+	rtt  terminalRTT
 	deps Deps
 	sess Session
 
@@ -190,6 +191,15 @@ func (g *Game) Init() tea.Cmd {
 }
 
 func (g *Game) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := g.updateScreen(msg)
+	probe := g.rtt.observe(g.dialog.Kind == dialogGameplayHelp || (g.screen == scrDashboard && g.dash.Tab == tabHelp), msg, time.Now())
+	if probe != nil {
+		cmd = tea.Batch(cmd, probe)
+	}
+	return next, cmd
+}
+
+func (g *Game) updateScreen(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		g.width, g.height = m.Width, m.Height

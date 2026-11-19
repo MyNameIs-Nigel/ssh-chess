@@ -227,3 +227,5 @@ Every task file follows the same shape so agents can execute without extra conte
 | [`tests/02-actor-clock-and-concurrency.md`](tests/02-actor-clock-and-concurrency.md) | Actor concurrency under `-race`, clock precision, slow-subscriber safety |
 | [`tests/03-e2e-durability-and-restore.md`](tests/03-e2e-durability-and-restore.md) | End-to-end over a real listener, restart survival, restore drill |
 | [`runbooks/stockfish.md`](runbooks/stockfish.md) | Operating the engine pool in production |
+
+[Capture development SSH screens and test terminal behavior](../scripts/tui-tools/README.md)

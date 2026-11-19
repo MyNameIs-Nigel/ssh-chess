@@ -360,6 +360,9 @@ func (g *Game) dialogView() (view.DialogView, bool) {
 	}
 	title := g.dialog.Title
 	body := g.dialog.Body
+	if g.dialog.Kind == dialogGameplayHelp {
+		body = g.rtt.String() + "\n" + body
+	}
 	if g.dialog.Kind == dialogChooser {
 		body = ""
 	}
