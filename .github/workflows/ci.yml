@@ -28,6 +28,11 @@ jobs:
     name: supply chain
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # gitleaks-action lists the PR's commits to scan only what it adds. On a
+      # private repository that API call needs an explicit read grant.
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
