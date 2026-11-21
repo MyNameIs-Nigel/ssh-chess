@@ -214,4 +214,3 @@ func TestClickOutsideDialogIsIgnoredWhileModal(t *testing.T) {
 		t.Error("a click outside the dialog closed it")
 	}
 }
-
