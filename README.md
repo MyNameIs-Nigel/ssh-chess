@@ -1,7 +1,10 @@
 # GAMBIT — chess over SSH
 
-```
-ssh play.ssharcade.dev
+[![CI](https://github.com/MyNameIs-Nigel/ssh-chess/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MyNameIs-Nigel/ssh-chess/actions/workflows/ci.yml)
+[![Release](https://github.com/MyNameIs-Nigel/ssh-chess/actions/workflows/release.yml/badge.svg?event=release)](https://github.com/MyNameIs-Nigel/ssh-chess/actions/workflows/release.yml)
+
+```sh
+ssh ssharcade.dev
 ```
 
 Part of the **ssharcade** fleet. Your SSH public key is your account; there is nothing to install
