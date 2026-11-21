@@ -61,6 +61,47 @@ RUN git clone --depth 1 --branch ${SF_VERSION} \
 
 WORKDIR /sf/src
 
+# Fetch the two NNUE nets ourselves, before make, pinned by full SHA-256.
+#
+# Left to itself, profile-build runs scripts/net.sh, which tries
+# tests.stockfishchess.org first with busybox wget (no retries, no sensible
+# timeout). When that host is slow or unreachable from a CI runner, net.sh's
+# failed `wget -qO- url > file` still leaves an empty file behind, the script
+# takes the file's existence as success and never tries its GitHub mirror, and
+# the build carries on with no net embedded. It then fails 15+ minutes later at
+# "Running benchmark for pgo-build" with nothing in the log saying why. That
+# happened on main on 2026-11-21.
+#
+# Fetching here, from the GitHub mirror first with retries and a timeout, and
+# checking each file against a pinned hash, means net.sh finds valid files and
+# skips its own download ("Existing ... validated, skipping download"). The
+# grep fails the build if a new SF_VERSION wants different nets, so these pins
+# are bumped together with it rather than silently going stale.
+ARG SF_NET_BIG=nn-1c0000000000.nnue
+ARG SF_NET_BIG_SHA256=1c0000000000a67d629999d932d0c373f7450ce43cd12d0562868f4eaf9ae2ad
+ARG SF_NET_SMALL=nn-37f18f62d772.nnue
+ARG SF_NET_SMALL_SHA256=37f18f62d772f3107e1d6aaca3898c130c3c86f2ab63e6555fbbca20635a899d
+RUN set -eu; \
+    for spec in "${SF_NET_BIG} ${SF_NET_BIG_SHA256}" "${SF_NET_SMALL} ${SF_NET_SMALL_SHA256}"; do \
+        set -- $spec; \
+        grep -q "\"$1\"" evaluate.h \
+            || { echo "evaluate.h in ${SF_VERSION} does not use $1; update the SF_NET_* pins" >&2; exit 1; }; \
+        for url in \
+            "https://raw.githubusercontent.com/official-stockfish/networks/master/$1" \
+            "https://tests.stockfishchess.org/api/nn/$1"; do \
+            rm -f "$1"; \
+            if curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 --max-time 300 \
+                    -o "$1" "$url" \
+                && [ "$(sha256sum "$1" | cut -d' ' -f1)" = "$2" ]; then \
+                echo "fetched and verified $1 from $url"; \
+                break; \
+            fi; \
+            echo "could not fetch a valid $1 from $url" >&2; \
+            rm -f "$1"; \
+        done; \
+        [ -f "$1" ] || { echo "no valid copy of $1 from any mirror" >&2; exit 1; }; \
+    done
+
 # ARCH=x86-64 is deliberate. x86-64-avx2 and x86-64-bmi2 are meaningfully
 # faster and will SIGILL on any EC2 instance type whose CPU lacks those
 # instructions — a crash the moment a bot is asked to move, on some instance
