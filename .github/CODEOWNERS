@@ -9,3 +9,4 @@
 /Dockerfile                 @MyNameIs-Nigel
 /entrypoint.sh              @MyNameIs-Nigel
 /etc/litestream.yml         @MyNameIs-Nigel
+/build/litestream/          @MyNameIs-Nigel
