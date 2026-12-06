@@ -15,6 +15,12 @@ updates:
     patterns: ["*"]
     multi-ecosystem-group: weekly-dependencies
 
+  # Build-only module that pins the Litestream binary and its security floors.
+  - package-ecosystem: gomod
+    directory: /build/litestream
+    patterns: ["*"]
+    multi-ecosystem-group: weekly-dependencies
+
   - package-ecosystem: github-actions
     directory: /
     patterns: ["*"]
