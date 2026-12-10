@@ -3,7 +3,7 @@
 # ---- Build stage: compile a static, cgo-free binary -------------------------
 # The pure-Go SQLite driver (modernc.org/sqlite) and embedded content files
 # mean the result is a single self-contained executable.
-FROM golang:1.26.11-alpine3.23 AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.23 AS build
 
 WORKDIR /src
 
@@ -12,7 +12,8 @@ RUN go mod download
 
 COPY . .
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w -X github.com/mynameis-nigel/ssh-chess/internal/version.Version=${VERSION}" \
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -X github.com/mynameis-nigel/ssh-chess/internal/version.Version=${VERSION}" \
         -o /out/ssh-chess ./cmd/ssh-chess
 
 # Pre-create the data directory with the runtime user's ownership so the
@@ -38,7 +39,7 @@ RUN mkdir -p /out/data-dir && chown 65532:65532 /out/data-dir
 # The version and every transitive checksum live in build/litestream/go.mod
 # and go.sum — a build-only module that nothing imports. Nothing is vendored
 # and no source is patched; only dependency versions differ from upstream's.
-FROM golang:1.26.11-alpine3.23 AS litestream
+FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.23 AS litestream
 
 WORKDIR /litestream
 
@@ -47,7 +48,8 @@ WORKDIR /litestream
 COPY build/litestream/go.mod build/litestream/go.sum ./
 RUN go mod download
 
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" \
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" \
         -o /out/litestream github.com/benbjohnson/litestream/cmd/litestream
 
 # ---- Runtime stage ----------------------------------------------------------
