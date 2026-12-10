@@ -174,7 +174,7 @@ func TestNeverHangsMateInOne(t *testing.T) {
 		for _, fen := range positions {
 			g := gameFrom(t, fen)
 			legal := sim.LegalMoves(g.Position)
-			if len(withoutMateInOne(g.Position, legal)) == 0 {
+			if len(withoutMateInOne(t.Context(), g.Position, legal)) == 0 {
 				// Every move loses on the spot. There is nothing to demand of
 				// the engine here — skip this position, not the whole test.
 				continue

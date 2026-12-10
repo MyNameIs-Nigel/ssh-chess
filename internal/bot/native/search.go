@@ -2,7 +2,9 @@ package native
 
 import (
 	"context"
-	"sort"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
 )
@@ -32,18 +34,22 @@ type searcher struct {
 	ctx      context.Context
 	nodes    int
 	stopped  bool
-	deadline bool
+	deadline time.Time
 }
 
-// stop checks the context every few thousand nodes. Checking every node costs
+// stop checks the context every 32 nodes. Checking every node costs
 // more than the search saves.
 func (s *searcher) stop() bool {
 	if s.stopped {
 		return true
 	}
 	s.nodes++
-	if s.nodes%4096 != 0 {
+	if s.nodes%32 != 1 {
 		return false
+	}
+	if !s.deadline.IsZero() && !time.Now().Before(s.deadline) {
+		s.stopped = true
+		return true
 	}
 	select {
 	case <-s.ctx.Done():
@@ -64,8 +70,9 @@ func bestAtDepth(ctx context.Context, p sim.Position, depth int) (best []sim.Mov
 	// Depth zero or a cancelled context still has to answer something legal.
 	best, score, reached = moves[:1], 0, 0
 
+	deadline, _ := ctx.Deadline()
 	for d := 1; d <= depth; d++ {
-		s := &searcher{ctx: ctx}
+		s := &searcher{ctx: ctx, deadline: deadline}
 		iterationBest, iterationScore, ok := rootSearch(s, p, moves, d)
 		if !ok {
 			// The iteration is incomplete, so its partial ordering is not
@@ -150,7 +157,7 @@ func rootSearch(s *searcher, p sim.Position, moves []sim.Move, depth int) ([]sim
 
 func (s *searcher) negamax(p sim.Position, depth, alpha, beta, ply int) int {
 	if s.stop() {
-		return evaluateForSideToMove(p)
+		return 0 // unfinished iterations are discarded
 	}
 
 	moves := sim.LegalMoves(p)
@@ -167,12 +174,15 @@ func (s *searcher) negamax(p sim.Position, depth, alpha, beta, ply int) int {
 		return 0 // a claimable fifty-move draw is not worth playing on for
 	}
 	if depth <= 0 {
-		return s.quiescence(p, alpha, beta, ply, 0)
+		return s.quiescence(p, moves, alpha, beta, ply, 0)
 	}
 
 	best := -MateScore * 2
 	for _, mv := range orderMoves(p, moves, sim.NullMove) {
 		value := -s.negamax(sim.Make(p, mv), depth-1, -beta, -alpha, ply+1)
+		if s.stopped {
+			return 0
+		}
 		if value > best {
 			best = value
 		}
@@ -189,12 +199,16 @@ func (s *searcher) negamax(p sim.Position, depth, alpha, beta, ply int) int {
 // quiescence resolves the capture sequence at the horizon, so the engine does
 // not evaluate a position halfway through an exchange and conclude it is a
 // queen up.
-func (s *searcher) quiescence(p sim.Position, alpha, beta, ply, qdepth int) int {
-	if s.stop() || qdepth >= maxQuiescenceDepth {
-		return evaluateForSideToMove(p)
+func (s *searcher) quiescence(p sim.Position, moves []sim.Move, alpha, beta, ply, qdepth int) int {
+	if s.stop() {
+		return 0
 	}
-
-	moves := sim.LegalMoves(p)
+	if moves == nil {
+		moves = sim.LegalMoves(p)
+	}
+	if qdepth >= maxQuiescenceDepth {
+		return evaluateForSideToMove(p, len(moves))
+	}
 	if len(moves) == 0 {
 		if sim.InCheck(p) {
 			return -MateScore + ply
@@ -206,7 +220,7 @@ func (s *searcher) quiescence(p sim.Position, alpha, beta, ply, qdepth int) int 
 	// bound. Returning `beta` or `alpha` verbatim makes a fail-low
 	// indistinguishable from a real score of exactly alpha, which is how the
 	// root came to believe every move tied with a mate.
-	best := evaluateForSideToMove(p) // stand pat: nobody is forced to capture
+	best := evaluateForSideToMove(p, len(moves)) // stand pat: nobody is forced to capture
 	if best >= beta {
 		return best
 	}
@@ -214,14 +228,17 @@ func (s *searcher) quiescence(p sim.Position, alpha, beta, ply, qdepth int) int 
 		alpha = best
 	}
 
-	captures := make([]sim.Move, 0, 8)
+	captures := moves[:0]
 	for _, mv := range moves {
 		if mv.IsCapture() || mv.IsPromotion() {
 			captures = append(captures, mv)
 		}
 	}
 	for _, mv := range orderMoves(p, captures, sim.NullMove) {
-		value := -s.quiescence(sim.Make(p, mv), -beta, -alpha, ply+1, qdepth+1)
+		value := -s.quiescence(sim.Make(p, mv), nil, -beta, -alpha, ply+1, qdepth+1)
+		if s.stopped {
+			return 0
+		}
 		if value > best {
 			best = value
 		}
@@ -244,20 +261,24 @@ func orderedMoves(p sim.Position, first sim.Move) []sim.Move {
 // promotions, then captures by MVV-LVA, then everything else. Ties break on
 // the move's UCI text so the order is total and therefore reproducible.
 func orderMoves(p sim.Position, moves []sim.Move, first sim.Move) []sim.Move {
-	out := make([]sim.Move, len(moves))
-	copy(out, moves)
-	scores := make(map[sim.Move]int, len(out))
-	for _, mv := range out {
-		scores[mv] = staticScore(p, mv, first)
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if scores[out[i]] != scores[out[j]] {
-			return scores[out[i]] > scores[out[j]]
+	// The input is a freshly generated move list. Sort in place. File then
+	// rank reproduces lexical UCI order without formatting square names.
+	slices.SortFunc(moves, func(a, b sim.Move) int {
+		if diff := staticScore(p, b, first) - staticScore(p, a, first); diff != 0 {
+			return diff
 		}
-		return sim.UCI(out[i]) < sim.UCI(out[j])
+		if a.From != b.From {
+			return squareOrder(a.From) - squareOrder(b.From)
+		}
+		if a.To != b.To {
+			return squareOrder(a.To) - squareOrder(b.To)
+		}
+		return strings.Compare(sim.UCI(a), sim.UCI(b))
 	})
-	return out
+	return moves
 }
+
+func squareOrder(square int) int { return sim.FileOf(square)*8 + sim.RankOf(square) }
 
 func staticScore(p sim.Position, mv, first sim.Move) int {
 	if !first.IsNull() && mv == first {

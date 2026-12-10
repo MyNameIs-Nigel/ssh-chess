@@ -271,13 +271,12 @@ increment_ms = 2000
 order        = 10
 `
 
-// validBotLevelsTOML is the smallest file that passes validation: six levels,
-// ids 1-6, unique names.
+// validBotLevelsTOML is the smallest file that passes validation: four levels,
+// ids 1-4, unique names.
 const validBotLevelsTOML = `
 [[level]]
 id = 1
 name = "ONE"
-engine = "native"
 native_depth = 1
 blunder_pct = 35
 min_think_ms = 250
@@ -286,8 +285,6 @@ max_think_ms = 900
 [[level]]
 id = 2
 name = "TWO"
-engine = "stockfish"
-uci_elo = 1320
 native_depth = 2
 min_think_ms = 250
 max_think_ms = 1500
@@ -295,8 +292,6 @@ max_think_ms = 1500
 [[level]]
 id = 3
 name = "THREE"
-engine = "stockfish"
-uci_elo = 1600
 native_depth = 3
 min_think_ms = 250
 max_think_ms = 1500
@@ -304,29 +299,8 @@ max_think_ms = 1500
 [[level]]
 id = 4
 name = "FOUR"
-engine = "stockfish"
-uci_elo = 1900
 native_depth = 4
 min_think_ms = 250
 max_think_ms = 1500
 
-[[level]]
-id = 5
-name = "FIVE"
-engine = "stockfish"
-uci_elo = 2400
-native_depth = 4
-min_think_ms = 250
-max_think_ms = 1500
-
-` + sixthLevelTOML
-
-// sixthLevelTOML is split out so a test can delete exactly one level.
-const sixthLevelTOML = `[[level]]
-id = 6
-name = "SIX"
-engine = "stockfish"
-native_depth = 4
-min_think_ms = 250
-max_think_ms = 1500
 `

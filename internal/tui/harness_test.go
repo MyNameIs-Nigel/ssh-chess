@@ -89,10 +89,10 @@ func newHarness(t *testing.T) *harness {
 		Width:      testWide,
 		Height:     testTall,
 	}, Deps{
-		Matches:     mgr,
-		Store:       st,
-		Content:     c,
-		Engine:      nil, // no Stockfish: every level falls back to the native search
+		Matches: mgr,
+		Store:   st,
+		Content: c,
+
 		Log:         quiet,
 		IdleTimeout: 30 * time.Minute,
 		Now:         clk.now,

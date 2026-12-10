@@ -23,7 +23,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
-	"github.com/mynameis-nigel/ssh-chess/internal/bot"
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
@@ -50,10 +49,10 @@ const storeTimeout = 5 * time.Second
 // as a struct rather than as eight arguments is what lets a test build a model
 // with a real store and a fake clock in four lines.
 type Deps struct {
-	Matches     *match.Manager
-	Store       *store.Store
-	Content     *content.Content
-	Engine      bot.Engine
+	Matches *match.Manager
+	Store   *store.Store
+	Content *content.Content
+
 	Log         *slog.Logger
 	IdleTimeout time.Duration
 

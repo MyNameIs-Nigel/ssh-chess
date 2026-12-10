@@ -27,10 +27,7 @@ services:
 
     environment:
       CHESS_LOG_FORMAT: json
-      # Engine pool. Four Stockfish processes at 16 MB hash each is what
-      # mem_limit below is sized for; raise them together or not at all.
-      CHESS_MAX_ENGINES: "4"
-      CHESS_ENGINE_HASH_MB: "16"
+      CHESS_ENABLE_HARD: ${CHESS_ENABLE_HARD:-false}
       # Durability (leave unset for dev mode; see entrypoint.sh):
       # LITESTREAM_REPLICA_URL: s3://<bucket>/chess/db
       # LITESTREAM_S3_REGION: us-east-1
@@ -60,9 +57,6 @@ services:
 
     # Hardening: immutable root filesystem (only the volume and /tmp are
     # writable), no capabilities, no privilege escalation, bounded resources.
-    # Dropping every capability does not stop the process forking and execing
-    # Stockfish from a read-only path — capabilities bound what a process may
-    # gain, not what it may run.
     read_only: true
     tmpfs:
       - /tmp
@@ -70,9 +64,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    # 512m, not the fleet's usual 256m: four Stockfish processes at 16 MB hash
-    # each, plus their own overhead, plus the Go runtime, does not fit in 256m.
-    # If the limit has to stay at 256m, drop CHESS_MAX_ENGINES to 2.
     mem_limit: 512m
     cpus: 1.0
 

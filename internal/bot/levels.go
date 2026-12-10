@@ -2,21 +2,14 @@ package bot
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/bot/native"
-	"github.com/mynameis-nigel/ssh-chess/internal/bot/uci"
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
 )
-
-// Engine is the external engine, as a level needs it. *uci.Pool satisfies it;
-// tests substitute a fake.
-type Engine interface {
-	Available() bool
-	Best(ctx context.Context, g sim.Game, opt uci.Options) (sim.Move, error)
-}
 
 // thinkDivisor is what fraction of its own remaining time a bot will spend on
 // one move: a thirtieth. It is the standard rough answer to "how long should I
@@ -24,11 +17,9 @@ type Engine interface {
 // bullet game.
 const thinkDivisor = 30
 
-// levelBot is one configured opponent: an external engine when it is available
-// and the level asks for it, and the native search otherwise.
+// levelBot shares search capacity with all other bot matches.
 type levelBot struct {
 	level  content.BotLevel
-	engine Engine
 	native native.Engine
 	log    *slog.Logger
 
@@ -40,15 +31,13 @@ type levelBot struct {
 // New builds the opponent for a level.
 //
 // seed makes a match reproducible: derive it from the match id and a given
-// game replays identically, while different games differ. engine may be nil,
-// which is the same as an unavailable one.
-func New(level content.BotLevel, engine Engine, seed uint64, log *slog.Logger) Bot {
+// different games use different tie breaks.
+func New(level content.BotLevel, seed uint64, log *slog.Logger) Bot {
 	if log == nil {
 		log = slog.Default()
 	}
 	return &levelBot{
-		level:  level,
-		engine: engine,
+		level: level,
 		native: native.Engine{
 			Depth:      level.NativeDepth,
 			BlunderPct: level.BlunderPct,
@@ -62,40 +51,35 @@ func New(level content.BotLevel, engine Engine, seed uint64, log *slog.Logger) B
 // Name is the player-facing label.
 func (b *levelBot) Name() string { return b.level.Label() }
 
-// Move picks a move, preferring the external engine and falling back without
-// drama.
-//
-// Every failure mode of the engine — missing, exhausted, hung, crashed,
-// talking nonsense, suggesting an illegal move — arrives here as an error and
-// leaves as a native move. That is rule 2 of phase2/03: an engine failure
-// degrades bot strength and nothing else. The player sees a slightly weaker
-// move; they do not see a lost game, and they never see an error.
-func (b *levelBot) Move(ctx context.Context, g sim.Game, seat sim.Color) (sim.Move, error) {
-	budget := b.budgetMs(g.Clock, seat)
+// A single worker slot limits search CPU across all matches.
+var searchSlot = make(chan struct{}, 1)
 
-	if b.level.UsesStockfish() && b.engine != nil && b.engine.Available() {
-		mv, err := b.engine.Best(ctx, g, uci.Options{
-			MoveTimeMs: budget,
-			Elo:        b.level.UCIElo,
-		})
-		if err == nil {
-			return mv, nil
-		}
+func (b *levelBot) Move(ctx context.Context, g sim.Game, seat sim.Color) (sim.Move, error) {
+	start := time.Now()
+	budget := time.Duration(b.budgetMs(g.Clock, seat)) * time.Millisecond
+	deadline, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	select {
+	case searchSlot <- struct{}{}:
+		defer func() { <-searchSlot }()
+	case <-deadline.Done():
 		if ctx.Err() != nil {
-			// The whole move was cancelled, not just the engine. Answering
-			// with a native move would be answering a question nobody is
-			// waiting for.
 			return sim.NullMove, ctx.Err()
 		}
-		b.log.Warn("falling back to the native engine for this move",
-			"level", b.level.ID, "name", b.level.Name, "error", err)
+		moves := sim.LegalMoves(g.Position)
+		if len(moves) == 0 {
+			return sim.NullMove, fmt.Errorf("no legal moves")
+		}
+		b.log.Debug("bot queue budget exhausted", "level", b.level.Name, "wait", time.Since(start))
+		return moves[0], nil
 	}
-
-	// The native search gets the same budget, so a fallback move arrives on
-	// roughly the same schedule as an engine one would have.
-	searchCtx, cancel := context.WithTimeout(ctx, time.Duration(budget)*time.Millisecond)
-	defer cancel()
-	return b.native.Best(searchCtx, g)
+	began := time.Now()
+	move, reached, err := b.native.Search(deadline, g)
+	b.log.Debug("bot search", "level", b.level.Name, "queue", began.Sub(start), "depth", reached, "elapsed", time.Since(began), "budget", budget)
+	if ctx.Err() != nil {
+		return sim.NullMove, ctx.Err()
+	}
+	return move, err
 }
 
 // budgetMs is how long this move may take: a thirtieth of the bot's own

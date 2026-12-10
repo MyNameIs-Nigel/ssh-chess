@@ -15,7 +15,6 @@ import (
 
 	"github.com/charmbracelet/ssh"
 
-	"github.com/mynameis-nigel/ssh-chess/internal/bot/uci"
 	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
@@ -47,7 +46,7 @@ func Run() {
 	slog.SetDefault(logger)
 
 	// 3. Game content.
-	c, err := content.Load(cfg.DataDir)
+	c, err := content.LoadWithHard(cfg.DataDir, cfg.EnableHard)
 	if err != nil {
 		logger.Error("content load failed", "error", err)
 		os.Exit(1)
@@ -93,23 +92,11 @@ func Run() {
 	matches := match.NewManager(st, c, logger, cfg.AutosaveInterval, cfg.MatchStaleAfter, cfg.MaxSpectators)
 	server.RegisterShutdownHook(matches.Shutdown)
 
-	// 7. The Stockfish pool. NewPool probes once, here, and a failed probe is
-	//    a warn rather than a fatal: a missing engine means every bot falls
-	//    back to the native search, which is a degraded deployment and not a
-	//    broken one. The game must still boot and still be playable.
-	//
-	//    Registered after the match manager so the hooks run matches-first:
-	//    flushing a game may need one last engine move, and killing the
-	//    engines before the games are safe would be the wrong order.
-	pool := uci.NewPool(cfg, logger)
-	server.RegisterShutdownHook(pool.Shutdown)
-
 	// 8. The SSH server.
 	srv, err := server.New(cfg, logger, resolver, tui.Deps{
 		Matches:     matches,
 		Store:       st,
 		Content:     c,
-		Engine:      pool,
 		Log:         logger,
 		IdleTimeout: cfg.IdleTimeout,
 	})

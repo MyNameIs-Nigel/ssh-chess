@@ -1,4 +1,4 @@
-// Package bot is the computer opponent: an interface, six configured levels,
+// Package bot is the computer opponent: an interface, budgeted native search,
 // and the loop that connects one to a match.
 //
 // The loop is the important part. Drive reads events and submits intents, and
