@@ -8,7 +8,7 @@ GAMBIT is ssharcade's SSH chess game. The fleet configuration retains its menu e
 | --- | --- |
 | `cmd/ssh-chess/`, `internal/app/`, `internal/server/` | Bootstrap and SSH sessions |
 | `internal/sim/`, `internal/match/` | Chess rules and replay, match lifecycle, and authoritative clocks |
-| `internal/bot/` | Native bot and UCI engine integration |
+| `internal/bot/` | Budgeted native bot search and match driver |
 | `internal/store/`, `internal/identity/` | Durable match records and SSH identity |
 | `internal/tui/`, `internal/tui/view/` | Interaction and rendering |
 | `cmd/chess-gallery/` | Reproducible visual fixtures for boards, layouts, and dialogs |

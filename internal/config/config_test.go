@@ -33,6 +33,7 @@ var allEnv = []string{
 	"CHESS_BOARD_THEME",
 	"CHESS_BOARD_SIZE",
 	"CHESS_DEV_MODE",
+	"CHESS_ENABLE_HARD",
 	"CHESS_MATCH_STALE_AFTER",
 	"CHESS_MAX_SPECTATORS",
 }
@@ -77,6 +78,7 @@ func TestLoadDefaults(t *testing.T) {
 		{"BoardTheme", cfg.BoardTheme, "match"},
 		{"BoardSize", cfg.BoardSize, "auto"},
 		{"DevMode", cfg.DevMode, false},
+		{"EnableHard", cfg.EnableHard, false},
 		{"MatchStaleAfter", cfg.MatchStaleAfter, 24 * time.Hour},
 		{"MaxSpectators", cfg.MaxSpectators, 32},
 	}
@@ -325,5 +327,14 @@ func TestEveryRegisteredThemeIsAcceptedByConfig(t *testing.T) {
 				t.Fatalf("CHESS_THEME=%s rejected: %v", name, err)
 			}
 		})
+	}
+}
+
+func TestEnableHard(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CHESS_ENABLE_HARD", "true")
+	cfg, err := Load()
+	if err != nil || !cfg.EnableHard {
+		t.Fatalf("hard enabled = %t, error = %v", cfg.EnableHard, err)
 	}
 }

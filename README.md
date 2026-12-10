@@ -88,7 +88,9 @@ go run ./cmd/dev-chess
 ssh -p 2222 -o StrictHostKeyChecking=accept-new localhost
 ```
 
-Native bots share one search slot across all matches. Low, Easy, Normal and Hard target depths 1, 2, 4 and 8. Set `CHESS_ENABLE_HARD=true` to offer Hard. Move budgets include queue time. Debug logs record queue and search durations.
+Native bots share one search slot across all matches. Low, Easy, Normal and Hard target depths 1, 2, 4 and 8. Set `CHESS_ENABLE_HARD=true` to offer Hard. Move budgets include queue time. Debug logs record queue time, search time, budget, and completed depth. A queued bot whose budget expires plays the first legal move.
+
+Reproduce the CPU measurements with `go test ./internal/bot -run '^$' -bench 'BudgetedMoves|ContendedNormal|HumanMoveWithBots' -benchmem -count=2 -cpu=1`. The contention benchmark reports time per three replies. The human-move benchmark measures rule processing while bots search.
 
 ```bash
 docker compose up --build          # host 22 -> container 2222

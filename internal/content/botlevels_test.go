@@ -20,6 +20,12 @@ func TestLoadEmbeddedBotLevels(t *testing.T) {
 	if err != nil || len(c.BotLevels) != 4 || c.BotLevels[3].NativeDepth != 8 {
 		t.Fatal(c, err)
 	}
+	for i, name := range []string{"Low", "Easy", "Normal", "Hard"} {
+		lv := c.BotLevels[i]
+		if lv.Name != name || lv.NativeDepth != 1<<i {
+			t.Fatalf("unexpected level %d: %+v", i+1, lv)
+		}
+	}
 }
 
 func TestLoadRejectsBotLevels(t *testing.T) {
