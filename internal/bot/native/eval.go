@@ -118,7 +118,9 @@ func pst(t sim.PieceType) *[64]int {
 const mobilityWeight = 2
 
 // Evaluate scores a position in centipawns from White's point of view.
-func Evaluate(p sim.Position) int {
+func Evaluate(p sim.Position) int { return evaluate(p, len(sim.LegalMoves(p))) }
+
+func evaluate(p sim.Position, legalCount int) int {
 	score := 0
 	for sq := 0; sq < 64; sq++ {
 		pc := p.Squares[sq]
@@ -144,7 +146,7 @@ func Evaluate(p sim.Position) int {
 	// Mobility, counted for the side to move only — counting both means
 	// generating moves for a position it is not their turn in, which costs a
 	// second full generation for very little.
-	mobility := len(sim.LegalMoves(p)) * mobilityWeight
+	mobility := legalCount * mobilityWeight
 	if p.ToMove == sim.White {
 		score += mobility
 	} else {
@@ -155,8 +157,8 @@ func Evaluate(p sim.Position) int {
 
 // evaluateForSideToMove is Evaluate from the mover's point of view, which is
 // what negamax wants.
-func evaluateForSideToMove(p sim.Position) int {
-	score := Evaluate(p)
+func evaluateForSideToMove(p sim.Position, legalCount int) int {
+	score := evaluate(p, legalCount)
 	if p.ToMove == sim.Black {
 		return -score
 	}

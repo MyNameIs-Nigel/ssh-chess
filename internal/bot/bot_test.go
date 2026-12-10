@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os/exec"
@@ -12,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mynameis-nigel/ssh-chess/internal/bot/uci"
-	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
@@ -348,19 +347,12 @@ func TestEveryLevelPlaysAFullGame(t *testing.T) {
 	if err != nil {
 		t.Fatalf("content: %v", err)
 	}
-	// No engine at all: this is the CHESS_STOCKFISH_PATH="" deployment, where
-	// every level falls back to the native search.
-	pool := uci.NewPool(config.Config{StockfishPath: "", MaxEngines: 4, EngineTimeout: time.Second}, quiet)
-	if pool.Available() {
-		t.Fatal("a pool with no path must not be available")
-	}
-
 	for _, level := range c.BotLevels {
 		t.Run(level.Name, func(t *testing.T) {
 			t.Parallel()
 			lv := level
 			lv.MinThinkMs, lv.MaxThinkMs = 1, 40
-			b := New(lv, pool, uint64(lv.ID)*7919, quiet)
+			b := New(lv, uint64(lv.ID)*7919, quiet)
 			if b.Name() != level.Label() {
 				t.Errorf("Name = %q, want %q", b.Name(), level.Label())
 			}
@@ -407,9 +399,9 @@ func TestEveryLevelPlaysAFullGame(t *testing.T) {
 // TestBudget is the thinking-time rule: a thirtieth of the bot's own remaining
 // clock, clamped into the level's range.
 func TestBudget(t *testing.T) {
-	level := content.BotLevel{ID: 4, Name: "ROOK", Engine: content.EngineStockfish,
+	level := content.BotLevel{ID: 4, Name: "ROOK",
 		NativeDepth: 4, MinThinkMs: 350, MaxThinkMs: 2500}
-	b := New(level, nil, 1, quiet).(*levelBot)
+	b := New(level, 1, quiet).(*levelBot)
 	b.now = func() int64 { return 0 }
 
 	for _, tc := range []struct {
@@ -447,89 +439,109 @@ func TestBudget(t *testing.T) {
 	}
 }
 
-// TestFallsBackWhenTheEngineFails is rule 2: an engine failure degrades bot
-// strength and nothing else.
-func TestFallsBackWhenTheEngineFails(t *testing.T) {
-	level := content.BotLevel{ID: 4, Name: "ROOK", Engine: content.EngineStockfish,
-		UCIElo: 1900, NativeDepth: 2, MinThinkMs: 1, MaxThinkMs: 40}
-
-	for _, tc := range []struct {
-		name   string
-		engine Engine
-	}{
-		{"no engine at all", nil},
-		{"an unavailable pool", &stubEngine{available: false}},
-		{"an engine that errors", &stubEngine{available: true, err: uci.ErrProtocol}},
-		{"an engine that suggests something illegal", &stubEngine{available: true, err: uci.ErrIllegalSuggestion}},
-		{"an exhausted pool", &stubEngine{available: true, err: uci.ErrUnavailable}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			b := New(level, tc.engine, 1, quiet)
-			g := sim.NewGame(sim.TimeControl{ID: "untimed", Untimed: true}, 0)
-			mv, err := b.Move(t.Context(), g, sim.White)
+func BenchmarkBudgetedMoves(b *testing.B) {
+	levels, err := content.LoadWithHard("", true)
+	if err != nil {
+		b.Fatal(err)
+	}
+	p := sim.MustParseFEN("r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 8")
+	g := sim.NewGameFrom(p, sim.TimeControl{Untimed: true}, 0)
+	for _, level := range levels.BotLevels {
+		b.Run(level.Name, func(b *testing.B) {
+			player := New(level, 1, quiet)
+			// Sample achieved depth separately from the timed public move path.
+			sample, cancel := context.WithTimeout(b.Context(), time.Duration(level.MaxThinkMs)*time.Millisecond)
+			_, reached, err := player.(*levelBot).native.Search(sample, g)
+			cancel()
 			if err != nil {
-				t.Fatalf("a failing engine must not fail the move: %v", err)
+				b.Fatal(err)
 			}
-			if _, err := sim.Apply(g, mv, 0); err != nil {
-				t.Errorf("fallback played an illegal move %s: %v", sim.UCI(mv), err)
+			for b.Loop() {
+				if _, err := player.Move(b.Context(), g, sim.White); err != nil {
+					b.Fatal(err)
+				}
 			}
+			b.ReportMetric(float64(reached), "sample-depth")
 		})
 	}
 }
 
-func TestUsesTheEngineWhenItWorks(t *testing.T) {
-	level := content.BotLevel{ID: 6, Name: "KING", Engine: content.EngineStockfish,
-		NativeDepth: 2, MinThinkMs: 1, MaxThinkMs: 40}
-	stub := &stubEngine{available: true, answer: "a2a3"}
-	b := New(level, stub, 1, quiet)
+// BenchmarkContendedNormal measures three independent clients sharing the
+// process-wide slot. One operation is a batch of three completed bot replies.
+func BenchmarkContendedNormal(b *testing.B) {
+	c, err := content.Load("")
+	if err != nil {
+		b.Fatal(err)
+	}
+	lv, _ := c.BotLevel(3)
+	g := sim.NewGame(sim.TimeControl{Untimed: true}, 0)
+	players := []Bot{New(lv, 1, quiet), New(lv, 2, quiet), New(lv, 3, quiet)}
+	for b.Loop() {
+		var wg sync.WaitGroup
+		for _, player := range players {
+			wg.Go(func() {
+				if _, err := player.Move(b.Context(), g, sim.White); err != nil {
+					b.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+	}
+}
 
-	g := sim.NewGame(sim.TimeControl{ID: "untimed", Untimed: true}, 0)
-	mv, err := b.Move(t.Context(), g, sim.White)
+func TestBusySearchSlot(t *testing.T) {
+	searchSlot <- struct{}{}
+	defer func() { <-searchSlot }()
+	c, err := content.Load("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sim.UCI(mv) != "a2a3" {
-		t.Errorf("move = %s, want the engine's answer a2a3", sim.UCI(mv))
-	}
-	if stub.lastOptions.Elo != 0 {
-		t.Errorf("level 6 sent UCI_Elo %d; it must play at full strength", stub.lastOptions.Elo)
-	}
-	if stub.lastOptions.MoveTimeMs != 40 {
-		t.Errorf("move time = %d, want the level's maximum for an untimed game", stub.lastOptions.MoveTimeMs)
-	}
-}
-
-func TestANativeLevelNeverAsksTheEngine(t *testing.T) {
-	level := content.BotLevel{ID: 1, Name: "PAWN", Engine: content.EngineNative,
-		NativeDepth: 1, BlunderPct: 35, MinThinkMs: 1, MaxThinkMs: 40}
-	stub := &stubEngine{available: true, answer: "a2a3"}
-	b := New(level, stub, 1, quiet)
-
-	g := sim.NewGame(sim.TimeControl{ID: "untimed", Untimed: true}, 0)
-	if _, err := b.Move(t.Context(), g, sim.White); err != nil {
+	lv, _ := c.BotLevel(3)
+	lv.MaxThinkMs = 5
+	g := sim.NewGame(sim.TimeControl{Untimed: true}, 0)
+	player := New(lv, 1, quiet)
+	mv, err := player.Move(t.Context(), g, sim.White)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if stub.calls != 0 {
-		t.Errorf("a native level asked the engine %d times; level 1 is native-only on purpose", stub.calls)
+	if _, err = sim.Apply(g, mv, 0); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err = player.Move(ctx, g, sim.White); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled move: %v", err)
 	}
 }
 
-// stubEngine stands in for the pool.
-type stubEngine struct {
-	available   bool
-	answer      string
-	err         error
-	calls       int
-	lastOptions uci.Options
-}
-
-func (s *stubEngine) Available() bool { return s.available }
-
-func (s *stubEngine) Best(ctx context.Context, g sim.Game, opt uci.Options) (sim.Move, error) {
-	s.calls++
-	s.lastOptions = opt
-	if s.err != nil {
-		return sim.NullMove, s.err
+// BenchmarkHumanMoveWithBots times the rules path used to accept a human
+// move while independent clients continuously request Normal replies.
+func BenchmarkHumanMoveWithBots(b *testing.B) {
+	c, err := content.Load("")
+	if err != nil {
+		b.Fatal(err)
 	}
-	return sim.ParseUCI(g.Position, s.answer)
+	lv, _ := c.BotLevel(3)
+	g := sim.NewGame(sim.TimeControl{Untimed: true}, 0)
+	mv := sim.LegalMoves(g.Position)[0]
+	for _, clients := range []int{0, 3} {
+		b.Run(fmt.Sprintf("%d-clients", clients), func(b *testing.B) {
+			ctx, cancel := context.WithCancel(b.Context())
+			var wg sync.WaitGroup
+			for i := range clients {
+				player := New(lv, uint64(i), quiet)
+				wg.Go(func() {
+					for ctx.Err() == nil {
+						_, _ = player.Move(ctx, g, sim.White)
+					}
+				})
+			}
+			defer func() { cancel(); wg.Wait() }()
+			for b.Loop() {
+				if _, err := sim.Apply(g, mv, 0); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }

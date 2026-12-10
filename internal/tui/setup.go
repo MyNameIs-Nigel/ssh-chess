@@ -75,7 +75,7 @@ func (g *Game) setupLevel() content.BotLevel {
 	if len(g.deps.Content.BotLevels) > 0 {
 		return g.deps.Content.BotLevels[0]
 	}
-	return content.BotLevel{ID: 1, Name: "PAWN", NativeDepth: 1}
+	return content.BotLevel{ID: 1, Name: "Low", NativeDepth: 1}
 }
 
 func (g *Game) setupTimeControl() content.TimeControl {
@@ -100,11 +100,7 @@ func levelBlurb(id int) string {
 	case 3:
 		return "has a plan, occasionally a bad one"
 	case 4:
-		return "solid club player"
-	case 5:
-		return "you will need to be good"
-	case 6:
-		return "no"
+		return "deepest search"
 	}
 	return ""
 }

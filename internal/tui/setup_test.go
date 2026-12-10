@@ -176,7 +176,7 @@ func TestChooserCurrentVsFocusedAreDistinguishableWithoutColour(t *testing.T) {
 	h.game.setup.OpponentID = 1
 	h.game.setup.Focus = focus.State{Region: focus.RegionContent, Item: "setup.opponent"}
 	h.key("enter")
-	h.game.dialog.Focus = focus.State{Region: focus.RegionDialog, Item: "dialog.opponent.4"}
+	h.game.dialog.Focus = focus.State{Region: focus.RegionDialog, Item: "dialog.opponent.2"}
 
 	actions := h.game.chooserActions()
 	var chosen, focused bool
@@ -189,8 +189,8 @@ func TestChooserCurrentVsFocusedAreDistinguishableWithoutColour(t *testing.T) {
 		}
 		if a.Focused {
 			focused = true
-			if a.ID != "dialog.opponent.4" {
-				t.Errorf("focused action = %q, want dialog.opponent.4", a.ID)
+			if a.ID != "dialog.opponent.2" {
+				t.Errorf("focused action = %q, want dialog.opponent.2", a.ID)
 			}
 		}
 	}

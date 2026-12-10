@@ -31,35 +31,15 @@ type timeControlsFile struct {
 	TimeControls []TimeControl `toml:"timecontrol"`
 }
 
-// BotLevel is one of the six opponents. Levels are content rather than code so
-// an operator can retune difficulty without a rebuild.
-//
-// NativeDepth is set even on a Stockfish level: the engine may be missing,
-// hung or returning nonsense, and a level with no defined fallback would be a
-// level that cannot be played.
+// BotLevel specifies the search depth and time limits for one opponent.
 type BotLevel struct {
 	ID          int    `toml:"id"`
 	Name        string `toml:"name"`
-	Engine      string `toml:"engine"` // "native" | "stockfish"
-	UCIElo      int    `toml:"uci_elo"`
 	NativeDepth int    `toml:"native_depth"`
 	BlunderPct  int    `toml:"blunder_pct"`
 	MinThinkMs  int64  `toml:"min_think_ms"`
 	MaxThinkMs  int64  `toml:"max_think_ms"`
 }
-
-// Engine values.
-const (
-	EngineNative    = "native"
-	EngineStockfish = "stockfish"
-)
-
-// UsesStockfish reports whether this level asks for the external engine.
-func (b BotLevel) UsesStockfish() bool { return b.Engine == EngineStockfish }
-
-// LimitStrength reports whether Stockfish should be asked to play down to
-// UCIElo. Level 6 sets no elo and plays at full strength.
-func (b BotLevel) LimitStrength() bool { return b.UCIElo > 0 }
 
 // Label is how the level is shown to a player: "ROOK · LEVEL 4".
 func (b BotLevel) Label() string { return fmt.Sprintf("%s · LEVEL %d", b.Name, b.ID) }
@@ -68,9 +48,8 @@ type botLevelsFile struct {
 	Levels []BotLevel `toml:"level"`
 }
 
-// BotLevelCount is how many opponents there are. It is fixed rather than
-// derived: the difficulty screen is laid out for exactly six.
-const BotLevelCount = 6
+// BotLevelCount includes the optional Hard opponent.
+const BotLevelCount = 4
 
 // Content is the validated game data set.
 type Content struct {
@@ -80,6 +59,11 @@ type Content struct {
 
 // Load reads content from overrideDir or the embedded files.
 func Load(overrideDir string) (*Content, error) {
+	return LoadWithHard(overrideDir, false)
+}
+
+// LoadWithHard includes the fourth opponent only when enabled.
+func LoadWithHard(overrideDir string, enableHard bool) (*Content, error) {
 	var fsys fs.FS = data.FS
 	if overrideDir != "" {
 		fsys = os.DirFS(overrideDir)
@@ -102,6 +86,9 @@ func Load(overrideDir string) (*Content, error) {
 	sort.SliceStable(c.BotLevels, func(i, j int) bool {
 		return c.BotLevels[i].ID < c.BotLevels[j].ID
 	})
+	if !enableHard {
+		c.BotLevels = c.BotLevels[:3]
+	}
 	return c, nil
 }
 
@@ -165,18 +152,9 @@ func (c *Content) validateBotLevels() error {
 			return fmt.Errorf("content: botlevel name %q must be unique", lv.Name)
 		}
 		names[lv.Name] = true
-		switch lv.Engine {
-		case EngineNative, EngineStockfish:
-		default:
-			return fmt.Errorf("content: botlevel %d engine %q must be %q or %q",
-				lv.ID, lv.Engine, EngineNative, EngineStockfish)
-		}
 		if lv.BlunderPct < 0 || lv.BlunderPct > 100 {
 			return fmt.Errorf("content: botlevel %d blunder_pct %d must be 0-100", lv.ID, lv.BlunderPct)
 		}
-		// Every level needs a usable native depth, Stockfish levels included:
-		// that is the fallback, and an undefined fallback is an unplayable
-		// level the first time the engine misbehaves.
 		if lv.NativeDepth < 1 {
 			return fmt.Errorf("content: botlevel %d native_depth %d must be at least 1 — it is the fallback",
 				lv.ID, lv.NativeDepth)
@@ -187,9 +165,6 @@ func (c *Content) validateBotLevels() error {
 		if lv.MinThinkMs > lv.MaxThinkMs {
 			return fmt.Errorf("content: botlevel %d min_think_ms %d exceeds max_think_ms %d",
 				lv.ID, lv.MinThinkMs, lv.MaxThinkMs)
-		}
-		if lv.UCIElo < 0 {
-			return fmt.Errorf("content: botlevel %d uci_elo must not be negative", lv.ID)
 		}
 	}
 	for id := 1; id <= BotLevelCount; id++ {

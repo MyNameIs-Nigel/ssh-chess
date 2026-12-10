@@ -33,12 +33,8 @@ var allEnv = []string{
 	"CHESS_BOARD_THEME",
 	"CHESS_BOARD_SIZE",
 	"CHESS_DEV_MODE",
+	"CHESS_ENABLE_HARD",
 	"CHESS_MATCH_STALE_AFTER",
-	"CHESS_STOCKFISH_PATH",
-	"CHESS_MAX_ENGINES",
-	"CHESS_ENGINE_HASH_MB",
-	"CHESS_ENGINE_THREADS",
-	"CHESS_ENGINE_TIMEOUT",
 	"CHESS_MAX_SPECTATORS",
 }
 
@@ -82,12 +78,8 @@ func TestLoadDefaults(t *testing.T) {
 		{"BoardTheme", cfg.BoardTheme, "match"},
 		{"BoardSize", cfg.BoardSize, "auto"},
 		{"DevMode", cfg.DevMode, false},
+		{"EnableHard", cfg.EnableHard, false},
 		{"MatchStaleAfter", cfg.MatchStaleAfter, 24 * time.Hour},
-		{"StockfishPath", cfg.StockfishPath, "/usr/local/bin/stockfish"},
-		{"MaxEngines", cfg.MaxEngines, 4},
-		{"EngineHashMB", cfg.EngineHashMB, 16},
-		{"EngineThreads", cfg.EngineThreads, 1},
-		{"EngineTimeout", cfg.EngineTimeout, 10 * time.Second},
 		{"MaxSpectators", cfg.MaxSpectators, 32},
 	}
 	for _, c := range checks {
@@ -132,10 +124,6 @@ func TestLoadRejects(t *testing.T) {
 		{"max ips not an integer", "CHESS_RATE_LIMIT_MAX_IPS", "thousand"},
 		{"autosave not a duration", "CHESS_AUTOSAVE_INTERVAL", "often"},
 		{"stale after not a duration", "CHESS_MATCH_STALE_AFTER", "a day"},
-		{"max engines not an integer", "CHESS_MAX_ENGINES", "four"},
-		{"engine hash not an integer", "CHESS_ENGINE_HASH_MB", "16MB"},
-		{"engine threads not an integer", "CHESS_ENGINE_THREADS", "one"},
-		{"engine timeout not a duration", "CHESS_ENGINE_TIMEOUT", "ten"},
 		{"max spectators not an integer", "CHESS_MAX_SPECTATORS", "many"},
 
 		// Out-of-range values.
@@ -152,10 +140,6 @@ func TestLoadRejects(t *testing.T) {
 		{"max ips zero", "CHESS_RATE_LIMIT_MAX_IPS", "0"},
 		{"autosave below one second", "CHESS_AUTOSAVE_INTERVAL", "500ms"},
 		{"stale after below one minute", "CHESS_MATCH_STALE_AFTER", "30s"},
-		{"max engines negative", "CHESS_MAX_ENGINES", "-1"},
-		{"engine hash zero", "CHESS_ENGINE_HASH_MB", "0"},
-		{"engine threads zero", "CHESS_ENGINE_THREADS", "0"},
-		{"engine timeout below one second", "CHESS_ENGINE_TIMEOUT", "100ms"},
 		{"max spectators negative", "CHESS_MAX_SPECTATORS", "-1"},
 		{"unknown theme", "CHESS_THEME", "solarized"},
 		{"unknown board theme", "CHESS_BOARD_THEME", "solarized"},
@@ -187,17 +171,6 @@ func TestLoadAccepts(t *testing.T) {
 		check func(*testing.T, Config)
 	}{
 		{
-			// 0 is the documented kill switch for the Stockfish pool: bots
-			// fall back to the native engine and the process still serves.
-			name: "max engines zero disables the pool",
-			key:  "CHESS_MAX_ENGINES", value: "0",
-			check: func(t *testing.T, c Config) {
-				if c.MaxEngines != 0 {
-					t.Fatalf("MaxEngines = %d, want 0", c.MaxEngines)
-				}
-			},
-		},
-		{
 			name: "max spectators zero disables spectating",
 			key:  "CHESS_MAX_SPECTATORS", value: "0",
 			check: func(t *testing.T, c Config) {
@@ -212,16 +185,6 @@ func TestLoadAccepts(t *testing.T) {
 			check: func(t *testing.T, c Config) {
 				if c.IdleTimeout != 0 {
 					t.Fatalf("IdleTimeout = %v, want 0", c.IdleTimeout)
-				}
-			},
-		},
-		{
-			// A missing binary is not fatal — see runbooks/stockfish.md.
-			name: "empty stockfish path is allowed",
-			key:  "CHESS_STOCKFISH_PATH", value: "",
-			check: func(t *testing.T, c Config) {
-				if c.StockfishPath != "/usr/local/bin/stockfish" {
-					t.Fatalf("StockfishPath = %q, want the default", c.StockfishPath)
 				}
 			},
 		},
@@ -364,5 +327,14 @@ func TestEveryRegisteredThemeIsAcceptedByConfig(t *testing.T) {
 				t.Fatalf("CHESS_THEME=%s rejected: %v", name, err)
 			}
 		})
+	}
+}
+
+func TestEnableHard(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("CHESS_ENABLE_HARD", "true")
+	cfg, err := Load()
+	if err != nil || !cfg.EnableHard {
+		t.Fatalf("hard enabled = %t, error = %v", cfg.EnableHard, err)
 	}
 }

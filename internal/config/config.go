@@ -50,14 +50,7 @@ type Config struct {
 	// column. Do not wire this into the match schema.
 	DefaultSlot string
 
-	// Engine block — parsed and validated from Phase 1 so the config surface
-	// is stable and deploy/docker-compose.yml never needs a second edit, but
-	// unread until phase2/03 (bots) and phase3/03 (spectators) land.
-	StockfishPath string
-	MaxEngines    int
-	EngineHashMB  int
-	EngineThreads int
-	EngineTimeout time.Duration
+	EnableHard    bool
 	MaxSpectators int
 }
 
@@ -74,7 +67,7 @@ func Load() (Config, error) {
 		Theme:         envOr("CHESS_THEME", "ivory"),
 		BoardTheme:    envOr("CHESS_BOARD_THEME", "match"),
 		BoardSize:     envOr("CHESS_BOARD_SIZE", "auto"),
-		StockfishPath: envOr("CHESS_STOCKFISH_PATH", "/usr/local/bin/stockfish"),
+		EnableHard:    os.Getenv("CHESS_ENABLE_HARD") == "true",
 		DataDir:       os.Getenv("CHESS_DATA_DIR"),
 		ProxyKeysPath: os.Getenv("CHESS_PROXY_KEYS_PATH"),
 		DevMode:       os.Getenv("CHESS_DEV_MODE") != "",
@@ -104,18 +97,6 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	if cfg.MatchStaleAfter, err = envDurationOr("CHESS_MATCH_STALE_AFTER", 24*time.Hour); err != nil {
-		return Config{}, err
-	}
-	if cfg.MaxEngines, err = envIntOr("CHESS_MAX_ENGINES", 4); err != nil {
-		return Config{}, err
-	}
-	if cfg.EngineHashMB, err = envIntOr("CHESS_ENGINE_HASH_MB", 16); err != nil {
-		return Config{}, err
-	}
-	if cfg.EngineThreads, err = envIntOr("CHESS_ENGINE_THREADS", 1); err != nil {
-		return Config{}, err
-	}
-	if cfg.EngineTimeout, err = envDurationOr("CHESS_ENGINE_TIMEOUT", 10*time.Second); err != nil {
 		return Config{}, err
 	}
 	if cfg.MaxSpectators, err = envIntOr("CHESS_MAX_SPECTATORS", 32); err != nil {
@@ -180,18 +161,6 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("CHESS_DEFAULT_SLOT must sanitize to 1-32 characters")
 	}
 	cfg.DefaultSlot = slot
-	if cfg.MaxEngines < 0 {
-		return Config{}, fmt.Errorf("CHESS_MAX_ENGINES must not be negative")
-	}
-	if cfg.EngineHashMB < 1 {
-		return Config{}, fmt.Errorf("CHESS_ENGINE_HASH_MB must be at least 1")
-	}
-	if cfg.EngineThreads < 1 {
-		return Config{}, fmt.Errorf("CHESS_ENGINE_THREADS must be at least 1")
-	}
-	if cfg.EngineTimeout < time.Second {
-		return Config{}, fmt.Errorf("CHESS_ENGINE_TIMEOUT must be at least 1s")
-	}
 	if cfg.MaxSpectators < 0 {
 		return Config{}, fmt.Errorf("CHESS_MAX_SPECTATORS must not be negative")
 	}

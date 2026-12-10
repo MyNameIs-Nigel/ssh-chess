@@ -128,7 +128,7 @@ func (g *Game) resumeCmd(id string) tea.Cmd {
 			msg.tcLabel = row.TimeControl
 		}
 		if engineLevel > 0 {
-			level, ok := c.BotLevel(engineLevel)
+			level, ok := levelFor(c, engineLevel)
 			if !ok {
 				return matchStartedMsg{err: fmt.Errorf("this game's opponent (level %d) no longer exists", engineLevel)}
 			}
@@ -194,7 +194,7 @@ func (g *Game) startDriver(m matchStartedMsg) tea.Cmd {
 	g.botCancel = cancel
 	g.engineSub = m.engineSub
 
-	opponent := bot.New(m.level, g.deps.Engine, seedFor(m.id), g.deps.Log)
+	opponent := bot.New(m.level, seedFor(m.id), g.deps.Log)
 	sub, seat, log := m.engineSub, m.engineSeat, g.deps.Log
 	go func() {
 		if err := bot.Drive(ctx, sub, opponent, seat, log); err != nil && !errors.Is(err, context.Canceled) {
@@ -290,6 +290,9 @@ func seedFor(id string) uint64 {
 func levelFor(c *content.Content, id int) (content.BotLevel, bool) {
 	if c == nil {
 		return content.BotLevel{}, false
+	}
+	if id >= 4 && id <= 6 && id > len(c.BotLevels) {
+		id = 3 // Resume retired or disabled levels at Normal.
 	}
 	return c.BotLevel(id)
 }

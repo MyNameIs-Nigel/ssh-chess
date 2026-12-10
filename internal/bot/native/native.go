@@ -1,18 +1,4 @@
-// Package native is GAMBIT's own chess engine: a small negamax search over
-// internal/sim.
-//
-// It is not here to be strong. Strength is Stockfish's job (internal/bot/uci).
-// This engine has three jobs, and each of them rules out using Stockfish:
-//
-//   - Be weak on demand. Level 1 has to be beatable by someone who learned the
-//     rules this morning, and Stockfish's UCI_LimitStrength floor is around
-//     1320 Elo. Crippling it further produces strange moves rather than weak
-//     ones; a shallow search with an honest blunder rate loses material the
-//     way a beginner does.
-//   - Be deterministic. Same position, same depth, same seed, same move — in
-//     every process and every release.
-//   - Be present. A missing, hung or hostile engine binary must degrade bot
-//     strength and nothing else, so there has to be something to degrade to.
+// Package native implements the in-process chess opponent.
 package native
 
 import (
@@ -25,9 +11,7 @@ import (
 // Engine is a configured native opponent. It holds no mutable state, so one
 // value can serve any number of concurrent matches.
 type Engine struct {
-	// Depth is how deep the search goes. 1 for the weakest level, 4 for the
-	// strongest fallback; deeper is not worth the time for a bot that exists
-	// to be a fallback.
+	// Depth is the maximum completed search depth for this difficulty.
 	Depth int
 	// BlunderPct is the chance, per move, of playing something other than the
 	// best move found. It is what makes level 1 lose material believably.
@@ -42,10 +26,16 @@ type Engine struct {
 // caller gets the best move from the deepest completed iteration, which is
 // always a legal move. Only a position with no legal moves at all is an error.
 func (e Engine) Best(ctx context.Context, g sim.Game) (sim.Move, error) {
+	move, _, err := e.Search(ctx, g)
+	return move, err
+}
+
+// Search returns the move and deepest fully evaluated iteration.
+func (e Engine) Search(ctx context.Context, g sim.Game) (sim.Move, int, error) {
 	p := g.Position
 	legal := sim.LegalMoves(p)
 	if len(legal) == 0 {
-		return sim.NullMove, fmt.Errorf("native: no legal moves in %s", sim.FEN(p))
+		return sim.NullMove, 0, fmt.Errorf("native: no legal moves in %s", sim.FEN(p))
 	}
 
 	depth := e.Depth
@@ -60,14 +50,14 @@ func (e Engine) Best(ctx context.Context, g sim.Game) (sim.Move, error) {
 	rng := newRNG(e.Seed, p.Hash, uint64(len(g.Moves)))
 
 	if e.BlunderPct > 0 && int(rng.next()%100) < e.BlunderPct {
-		if mv, ok := pickSafe(p, legal, rng); ok {
-			return mv, nil
+		if mv, ok := pickSafe(ctx, p, legal, rng); ok {
+			return mv, 0, nil
 		}
 		// Every legal move allows mate. Nothing to be gained by blundering;
 		// fall through and play properly.
 	}
 
-	best, _, _ := bestAtDepth(ctx, p, depth)
+	best, _, reached := bestAtDepth(ctx, p, depth)
 	if len(best) == 0 {
 		best = legal[:1]
 	}
@@ -77,11 +67,11 @@ func (e Engine) Best(ctx context.Context, g sim.Game) (sim.Move, error) {
 	// broken. Deeper searches already avoid it and are not made to pay for
 	// the check.
 	if depth < 2 {
-		if safe := withoutMateInOne(p, best); len(safe) > 0 {
+		if safe := withoutMateInOne(ctx, p, best); len(safe) > 0 {
 			best = safe
 		}
 	}
-	return best[int(rng.next()%uint64(len(best)))], nil
+	return best[int(rng.next()%uint64(len(best)))], reached, nil
 }
 
 // Name is how the level introduces itself. The bot package supplies the
@@ -93,8 +83,8 @@ func (e Engine) Name() string { return fmt.Sprintf("native depth %d", e.Depth) }
 // This is the blunder: it plays something other than the best move, which will
 // usually hang material. What it will not do is hang mate — a bot that loses
 // on the spot every third move is not a beginner, it is a broken opponent.
-func pickSafe(p sim.Position, legal []sim.Move, rng *rng) (sim.Move, bool) {
-	safe := withoutMateInOne(p, legal)
+func pickSafe(ctx context.Context, p sim.Position, legal []sim.Move, rng *rng) (sim.Move, bool) {
+	safe := withoutMateInOne(ctx, p, legal)
 	if len(safe) == 0 {
 		return sim.NullMove, false
 	}
@@ -102,9 +92,12 @@ func pickSafe(p sim.Position, legal []sim.Move, rng *rng) (sim.Move, bool) {
 }
 
 // withoutMateInOne filters out moves after which the opponent has mate in one.
-func withoutMateInOne(p sim.Position, moves []sim.Move) []sim.Move {
+func withoutMateInOne(ctx context.Context, p sim.Position, moves []sim.Move) []sim.Move {
 	out := make([]sim.Move, 0, len(moves))
 	for _, mv := range moves {
+		if ctx.Err() != nil {
+			break
+		}
 		if !allowsMateInOne(p, mv) {
 			out = append(out, mv)
 		}
@@ -117,7 +110,7 @@ func allowsMateInOne(p sim.Position, mv sim.Move) bool {
 	after := sim.Make(p, mv)
 	for _, reply := range sim.LegalMoves(after) {
 		next := sim.Make(after, reply)
-		if len(sim.LegalMoves(next)) == 0 && sim.InCheck(next) {
+		if sim.InCheck(next) && len(sim.LegalMoves(next)) == 0 {
 			return true
 		}
 	}

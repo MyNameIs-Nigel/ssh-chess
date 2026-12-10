@@ -88,9 +88,9 @@ go run ./cmd/dev-chess
 ssh -p 2222 -o StrictHostKeyChecking=accept-new localhost
 ```
 
-Bots fall back to a built-in native engine when Stockfish is absent, so `dev-chess` is playable
-with nothing installed. To play against the real thing locally, point `CHESS_STOCKFISH_PATH` at a
-Stockfish binary, or run the container, which ships one:
+Native bots share one search slot across all matches. Low, Easy, Normal and Hard target depths 1, 2, 4 and 8. Set `CHESS_ENABLE_HARD=true` to offer Hard. Move budgets include queue time. Debug logs record queue time, search time, budget, and completed depth. A queued bot whose budget expires plays the first legal move.
+
+Reproduce the CPU measurements with `go test ./internal/bot -run '^$' -bench 'BudgetedMoves|ContendedNormal|HumanMoveWithBots' -benchmem -count=2 -cpu=1`. The contention benchmark reports time per three replies. The human-move benchmark measures rule processing while bots search.
 
 ```bash
 docker compose up --build          # host 22 -> container 2222
@@ -98,11 +98,7 @@ docker compose up --build          # host 22 -> container 2222
 
 ## Deploying
 
-`main` publishes for real. Every push to `main` builds and pushes the `ghcr.io` image; it does
-not deploy. Serving that image on `play.ssharcade.dev` is a manual
-`docker compose pull chess && docker compose up -d chess`
-(`../ssh-arcadelobby/deploy/README.md` § "Deploying by hand") — the self-hosted runners the fleet
-deployed with were removed on 2026-09-04, ahead of these repos going public.
+Published releases build Linux AMD64 and ARM64 images. See the release guide below for deployment details.
 
 **Work on a task branch named after the doc you are implementing** — but note the separator is a
 dash, not a slash: `phase2-01-rules-engine-and-perft`. Long-lived integration branches named
@@ -112,11 +108,6 @@ This is the one place ssh-chess's branch convention differs from its fleet sibli
 Redesign follows the same constraint: use `redesign-<nn>-<slug>` and open every task PR into the
 long-lived `redesign` branch, never directly into `main`. See
 [`docs/redesign/README.md`](docs/redesign/README.md) for the exact task branches and dependencies.
-
-The image ships **Stockfish**, which is GPL-3.0. GAMBIT talks to it over UCI as a separate
-process and is not itself GPL-derived, but the published image distributes it — see
-[`NOTICE`](NOTICE) and [`LICENSES/`](LICENSES). Bumping the engine means updating the `NOTICE`
-too; [`docs/runbooks/stockfish.md`](docs/runbooks/stockfish.md) has the checklist.
 
 ## Fleet siblings
 
@@ -130,13 +121,6 @@ too; [`docs/runbooks/stockfish.md`](docs/runbooks/stockfish.md) has the checklis
 ## Licence
 
 MIT — see [`LICENSE`](LICENSE).
-
-GAMBIT's own code is MIT, but the published image also contains an unmodified
-Stockfish build, which is GPL-3.0. That is an arms-length arrangement — separate
-process, UCI over stdio, no linking or vendoring — and the obligations it does
-carry (pinned version, full licence text, written source offer) are discharged in
-[`NOTICE`](NOTICE) and [`LICENSES/`](LICENSES). Bumping the engine means updating
-both.
 
 ## Key-only access
 

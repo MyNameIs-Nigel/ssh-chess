@@ -8,39 +8,6 @@ ssh-chess itself is MIT-licensed; see LICENSE. The entries below cover
 software redistributed *inside the image*, rather than depended on as source.
 
 
-Stockfish
----------
-
-The image contains an unmodified build of the Stockfish chess engine.
-
-  Version:  sf_17.1  (pinned by the SF_VERSION build argument in Dockerfile)
-  Source:   https://github.com/official-stockfish/Stockfish/tree/sf_17.1
-  Licence:  GNU General Public License, version 3
-            Full text: LICENSES/STOCKFISH-GPL-3.0.txt in this repository, and
-            /usr/share/licenses/stockfish/LICENSE inside the image.
-
-Stockfish is free software: you can redistribute it and/or modify it under the
-terms of the GNU General Public License as published by the Free Software
-Foundation, either version 3 of the License, or (at your option) any later
-version.
-
-**Source offer.** The complete corresponding source for the Stockfish binary in
-the image is the tagged tree linked above, which is the exact source the image
-is built from — the Dockerfile clones that tag and compiles it, applying no
-patches. The image also records the resolved commit hash at
-/usr/share/licenses/stockfish/NOTICE, so the build is identifiable even if the
-tag is ever moved.
-
-**Relationship to this program.** GAMBIT is a separate work, licensed under the
-MIT licence (see LICENSE) and not under the GPL. It communicates with Stockfish
-over the UCI protocol via the engine's stdin and stdout, as an independent
-process — the same arms-length arrangement every chess GUI uses. This
-repository does not link against, vendor, or copy Stockfish source, and
-`internal/bot/uci` speaks only the wire protocol. Stockfish supplies bot
-strength only; it is never consulted on the rules, which are `internal/sim`'s
-sole responsibility.
-
-
 Litestream
 ----------
 
