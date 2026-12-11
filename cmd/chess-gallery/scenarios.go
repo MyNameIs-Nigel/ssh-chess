@@ -40,11 +40,12 @@ type scenario struct {
 func scenarios() []scenario {
 	var out []scenario
 
-	// Play fresh and Play resume at 80x24, 100x30 and 120x30.
+	// Play fresh and Play resume at the four sizes the page is judged at: the
+	// 80x24 floor, 100x30, the approved 120x32 and a 200x60 ultrawide.
 	for _, sz := range []struct {
 		label string
 		w, h  int
-	}{{"80x24", 80, 24}, {"100x30", 100, 30}, {"120x30", 120, 30}} {
+	}{{"80x24", 80, 24}, {"100x30", 100, 30}, {"120x32", 120, 32}, {"200x60", 200, 60}} {
 		out = append(out,
 			scenario{
 				Name: "play-fresh-" + sz.label, Desc: "Play, no active match, at " + sz.label,
@@ -58,6 +59,43 @@ func scenarios() []scenario {
 			},
 		)
 	}
+	out = append(out,
+		scenario{
+			Name: "play-resume-their-move-120x32", Desc: "Play, waiting on QUEEN: a muted chip and the board from Black's side",
+			Screen: view.ScreenPlay, Fixture: "resume-their-move", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 120, Height: 32,
+		},
+		scenario{
+			Name: "play-resume-low-clock-100x30", Desc: "Play, under ten seconds: tenths in the danger colour",
+			Screen: view.ScreenPlay, Fixture: "resume-low-clock", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 100, Height: 30,
+		},
+		scenario{
+			Name: "play-resume-untimed-80x24", Desc: "Play, an untimed game: no digits to draw",
+			Screen: view.ScreenPlay, Fixture: "resume-untimed", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "play-bot-focus-120x32", Desc: "Play, focus on one bot's piece: it opens setup with that opponent",
+			Screen: view.ScreenPlay, Fixture: "bot-focus", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 120, Height: 32,
+		},
+		scenario{
+			Name: "play-multiplayer-focus-120x32", Desc: "Play, focus on the locked Multiplayer card",
+			Screen: view.ScreenPlay, Fixture: "locked", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 120, Height: 32,
+		},
+		scenario{
+			Name: "play-plain-80x24", Desc: "Play in plain mode: letters in boxes, brackets for chips, no colour",
+			Screen: view.ScreenPlay, Fixture: "resume-your-move", Chrome: "brutalist", Board: "brutalist", Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "play-plain-120x32", Desc: "Play in plain mode at 120x32, with the hero reduced to its name",
+			Screen: view.ScreenPlay, Fixture: "resume-your-move", Chrome: "brutalist", Board: "brutalist", Size: "auto",
+			Width: 120, Height: 32,
+		},
+	)
 
 	// Games, Profile and Help at compact and comfortable widths.
 	for _, page := range []struct {
@@ -80,14 +118,41 @@ func scenarios() []scenario {
 		)
 	}
 
-	// Setup with focus in each choice group and on Start.
+	// Setup with focus in each section and on START, at the approved 120x32.
 	for _, f := range []string{"setup-opponent-focus", "setup-time-focus", "setup-colour-focus", "setup-start-focus"} {
 		out = append(out, scenario{
-			Name: f, Desc: "Setup, " + f,
+			Name: f + "-120x32", Desc: "Setup, " + f,
 			Screen: view.ScreenSetup, Fixture: f, Chrome: lookChrome, Board: lookBoard, Size: "auto",
-			Width: 100, Height: 30,
+			Width: 120, Height: 32,
 		})
 	}
+	out = append(out,
+		scenario{
+			Name: "setup-100x30", Desc: "Setup at 100x30: the two columns, narrower",
+			Screen: view.ScreenSetup, Fixture: "setup-opponent-focus", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 100, Height: 30,
+		},
+		scenario{
+			Name: "setup-80x24", Desc: "Setup at the 80x24 floor: every choice on one line",
+			Screen: view.ScreenSetup, Fixture: "setup-opponent-focus", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "setup-200x60", Desc: "Setup on an ultrawide terminal: the same page, centred",
+			Screen: view.ScreenSetup, Fixture: "setup-start-focus", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 200, Height: 60,
+		},
+		scenario{
+			Name: "setup-plain-80x24", Desc: "Setup in plain mode at 80x24",
+			Screen: view.ScreenSetup, Fixture: "setup-time-focus", Chrome: "brutalist", Board: "brutalist", Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "setup-plain-120x32", Desc: "Setup in plain mode at 120x32",
+			Screen: view.ScreenSetup, Fixture: "setup-colour-focus", Chrome: "brutalist", Board: "brutalist", Size: "auto",
+			Width: 120, Height: 32,
+		},
+	)
 
 	// The incoming draw offer, as the inline board strip rather than a modal.
 	out = append(out, scenario{
@@ -96,8 +161,7 @@ func scenarios() []scenario {
 		Width: 100, Height: 30,
 	})
 
-	// Every dialog over a realistic base, including the three setup choosers
-	// composited over the setup screen they open from.
+	// Every dialog over a realistic base.
 	for _, d := range []struct {
 		kind, screen, fixture string
 	}{
@@ -107,9 +171,6 @@ func scenarios() []scenario {
 		{"locked", "play", "fresh"},
 		{"error", "board", "default"},
 		{"disconnect", "help", "default"},
-		{"chooser-opponent", "setup", "setup-opponent-focus"},
-		{"chooser-time", "setup", "setup-time-focus"},
-		{"chooser-colour", "setup", "setup-colour-focus"},
 	} {
 		out = append(out, scenario{
 			Name: "dialog-" + d.kind, Desc: "The " + d.kind + " dialog over " + d.screen,
@@ -233,7 +294,7 @@ func scenarios() []scenario {
 	// Long-copy and empty states.
 	out = append(out,
 		scenario{
-			Name: "long-copy-play", Desc: "Play with the longest handle and label overflow",
+			Name: "long-copy-play", Desc: "Play with the longest handle and every label overflowing",
 			Screen: view.ScreenPlay, Fixture: "long-copy", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 80, Height: 24,
 		},

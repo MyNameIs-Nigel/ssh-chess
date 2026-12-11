@@ -11,27 +11,6 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 )
 
-// TestChooserTabCyclesEveryChoiceAcrossGridRows: the opponent chooser is a
-// two-column, three-row grid, so Tab must be able to walk from the last
-// choice in one row into the first of the next — a plain directional Move
-// cannot do that on its own.
-func TestChooserTabCyclesEveryChoiceAcrossGridRows(t *testing.T) {
-	h := newHarness(t)
-	h.focusPlayBot()
-	h.key("enter")
-	h.game.setup.Focus = focus.State{Region: focus.RegionContent, Item: "setup.opponent"}
-	h.key("enter") // opens the chooser, 6 choices at 2 columns
-
-	seen := map[focus.ID]bool{}
-	for i := 0; i < len(h.game.chooserActions())+1; i++ {
-		seen[h.game.dialog.Focus.Item] = true
-		h.key("tab")
-	}
-	if len(seen) != len(h.game.chooserActions()) {
-		t.Fatalf("tab visited %d distinct choices, want all %d", len(seen), len(h.game.chooserActions()))
-	}
-}
-
 // TestPromotionDialogSubmitsOnlyALegalResolvedMove: the doc's acceptance
 // criterion verbatim. Promotion stays driven entirely by internal/tui/input
 // — the dialog only names the keys — and submits exactly one legal move.

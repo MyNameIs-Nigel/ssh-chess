@@ -107,7 +107,7 @@ func TestRegistry(t *testing.T) {
 // board's cell arithmetic and every padded panel row assume single-column
 // glyphs, and a double-width rune silently shears a whole frame.
 func TestAllGlyphsAreOneColumn(t *testing.T) {
-	names := []string{"lock", "on", "off", "dot", "check", "cross", "arrow", "down", "star", "dash", "unknown"}
+	names := []string{"lock", "on", "off", "dot", "check", "cross", "arrow", "down", "star", "dash", "pip", "pipoff", "unknown"}
 	for _, a := range appearances() {
 		for _, n := range names {
 			g := a.Chrome.Glyph(n)

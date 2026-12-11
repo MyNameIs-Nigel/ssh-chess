@@ -121,78 +121,6 @@ func cardGrid(s surface, controls []component.Control, r canvas.Rect) int {
 	return y - r.Y
 }
 
-// shellChromeRows is what the shell takes above a page's body: the identity
-// row, the two-row tab strip and a blank row. One more row at the foot holds
-// the key bar.
-const shellChromeRows = 4
-
-// renderShell draws the four dashboard regions every Play/Games/Profile/Help
-// page shares — identity header, tab strip, page body, context bar — and
-// hands the caller a surface for the body.
-func renderShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, body func(s surface)) string {
-	return paintFrame(a, "GAMBIT", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
-		st := canvas.StylesFor(a.Chrome)
-
-		handle := sh.Handle
-		if handle == "" {
-			handle = "UNKNOWN"
-		}
-		handle = ansi.Truncate(handle, in.W, a.Chrome.Ellipsis())
-		cv.TextRight(in.X+in.W, in.Y, handle, st.Accent)
-		// The version yields to the handle on a narrow terminal.
-		if meta := versionMeta(sh.Version); canvas.Width(meta)+1+canvas.Width(handle) <= in.W {
-			cv.Text(in.X, in.Y, meta, st.Dim)
-		}
-
-		tabsOut, rects := component.RenderTabs(a.Chrome, sh.Tabs, in.W)
-		cv.PasteANSI(in.X, in.Y+1, tabsOut)
-		if reg != nil {
-			for _, r := range rects {
-				reg.AddRect(string(r.ID), in.X+r.X, in.Y+1, r.W, 2, nil)
-			}
-		}
-
-		bodyRect := canvas.Rect{X: in.X, Y: in.Y + shellChromeRows, W: in.W, H: max(0, in.H-shellChromeRows-1)}
-		body(newSurface(a, cv.Window(bodyRect), reg))
-
-		cv.PasteANSI(in.X, in.Y+in.H-1, component.RenderKeybar(a.Chrome, sh.Hints, in.W))
-	})
-}
-
-// RenderPlay draws the Play tab: an optional full-width Resume card above
-// the Play a Bot / Multiplayer pair.
-func RenderPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	r := optionalRegistry(reg)
-	return renderShell(a, v.Shell, w, h, r, func(s surface) {
-		y, rows := 0, s.H()
-		if v.Resume != nil {
-			turn := "their move"
-			if v.Resume.YourMove {
-				turn = "YOUR MOVE"
-			}
-			desc := strings.Join([]string{
-				fmt.Sprintf("vs %s", v.Resume.Opponent),
-				v.Resume.TimeControl,
-				fmt.Sprintf("move %d", v.Resume.Move),
-				FormatClock(v.Resume.ClockMs, v.Resume.Untimed, a.ASCIIOnly()),
-			}, sep(a))
-			resumeH := min(4, max(3, rows))
-			c := component.Control{
-				ID: "content.resume", Title: "RESUME", Description: desc,
-				Variant: component.Primary, Meta: turn,
-				Focused: v.Shell.Focus.Region == focus.RegionContent && v.Shell.Focus.Item == "content.resume",
-			}
-			card := canvas.Rect{Y: y, W: s.W(), H: resumeH}
-			component.DrawControl(s.Canvas, a.Chrome, c, card)
-			s.hit(c.ID, card)
-			y += resumeH
-			rows -= resumeH
-		}
-
-		cardGrid(s, []component.Control{v.PlayBot, v.Multi}, canvas.Rect{Y: y, W: s.W(), H: rows})
-	})
-}
-
 // RenderGames draws the Games tab: Archive and Watch Live as a peer pair.
 func RenderGames(v GamesView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
@@ -333,47 +261,6 @@ func totalHelpLines(sections []HelpSection) int {
 	return n
 }
 
-// setupFieldDefaults fills in a field control's id/title when the caller
-// left them zero-valued, so RenderSetup's totality test (a bare SetupView{})
-// still produces distinct, clickable boxes rather than four empty rectangles
-// sharing the empty-string id.
-func setupFieldDefaults(c component.Control, id focus.ID, title string) component.Control {
-	if c.ID == "" {
-		c.ID = id
-	}
-	if c.Title == "" {
-		c.Title = title
-	}
-	return c
-}
-
-// RenderSetup draws the match setup flow: four boxed summary fields —
-// Opponent, Time, Colour and Start — each showing its current value and a
-// plain-language description. At Comfortable width and above the four form
-// a two-column grid (Opponent/Time, Colour/Start); at Compact they stack in
-// the same reading order, per 00-ux-vision's "focus order... does not
-// change merely because a wide two-column grid reflows into one column."
-func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	r := optionalRegistry(reg)
-	return paintFrame(a, "PLAY / NEW BOT GAME", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
-		s := newSurface(a, cv.Window(in), r)
-
-		start := setupFieldDefaults(v.Start, "setup.start", "START")
-		if start.Variant == component.Ordinary {
-			start.Variant = component.Primary
-		}
-		fields := []component.Control{
-			setupFieldDefaults(v.Opponent, "setup.opponent", "OPPONENT"),
-			setupFieldDefaults(v.TimeControl, "setup.time", "TIME"),
-			setupFieldDefaults(v.Colour, "setup.colour", "COLOUR"),
-			start,
-		}
-
-		cardGrid(s, fields, canvas.Rect{W: s.W(), H: max(1, s.H()-1)})
-		s.Text(0, s.H()-1, hint(a, "arrows move", "left/right change", "enter choose", "esc back"), s.styles.Dim)
-	})
-}
-
 // RenderResult draws the redesigned game-over screen: the final board plus
 // outcome, record and boxed actions beside it.
 //
@@ -427,23 +314,11 @@ func resultGeometry(a theme.Appearance, w, rows int) BoardGeometry {
 	return CompactBoardGeometry().framed(grid)
 }
 
-// dialogSize picks a modal's panel size. A grid dialog (Columns > 1, the
-// setup choosers) is sized to fit every row of actions rather than the
-// fixed 12-row cap an ordinary confirmation uses, since six opponent levels
-// at two columns need three full rows plus their description text.
+// dialogSize picks a modal's panel size: 60 columns by up to 12 rows, or what a
+// dialog with tall (pictured) actions needs.
 func dialogSize(v DialogView, w, h int) (dw, dh int) {
 	dw = min(w-4, 60)
 	dh = min(h-4, 12)
-	if v.Columns > 1 && len(v.Actions) > 0 {
-		cols := min(v.Columns, len(v.Actions))
-		rowsN := (len(v.Actions) + cols - 1) / cols
-		bodyRows := 0
-		if v.Body != "" {
-			bodyRows = 2
-		}
-		dw = min(w-4, 84)
-		dh = min(h-2, rowsN*4+bodyRows+2)
-	}
 	if v.ActionHeight > 3 && len(v.Actions) > 0 {
 		// A chooser with pictures hugs its content: the borders, the body, a row
 		// of air and the tall actions, rather than a fixed 12 rows with a gap.
@@ -497,7 +372,7 @@ func drawDialogPieces(panel *canvas.Canvas, a theme.Appearance, pieces []Piece, 
 func RenderDialog(v DialogView, base string, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	dw, dh := dialogSize(v, w, h)
 	d := component.Dialog{Title: v.Title, Body: v.Body, Variant: v.Variant, Actions: v.Actions,
-		Columns: v.Columns, ActionHeight: v.ActionHeight}
+		ActionHeight: v.ActionHeight}
 	panel, rects := component.DialogCanvas(a.Chrome, d, dw, dh)
 	drawDialogPieces(panel, a, v.Pieces, rects)
 	x0 := max(0, (w-dw)/2)

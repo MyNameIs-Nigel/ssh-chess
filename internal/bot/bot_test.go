@@ -335,7 +335,7 @@ func TestGameFromRebuildsTheHistory(t *testing.T) {
 	}
 }
 
-// TestEveryLevelPlaysAFullGame is the integration test: six opponents, no
+// TestEveryLevelPlaysAFullGame is the integration test: every opponent, no
 // Stockfish, each one plays a scripted opponent to a terminal result.
 //
 // Think times are compressed to a few tens of milliseconds. The levels' real

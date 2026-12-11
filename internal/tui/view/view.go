@@ -267,14 +267,29 @@ type RecordLine struct {
 	Wins, Losses, Draws int
 }
 
-// ResumeCard advertises an unfinished game on the lobby screen.
+// ResumeCard advertises an unfinished game: on the Play page, and on the legacy
+// lobby.
 type ResumeCard struct {
-	Opponent    string
-	TimeControl string
-	Move        int
-	ClockMs     int64
-	Untimed     bool
-	YourMove    bool
+	// Opponent is who the game is against, as a name ("BISHOP"), and Detail
+	// the line that says what kind of opponent that is ("bot · level 3 ·
+	// normal"). Detail is a chain of parts separated by " · ", and a narrow card
+	// drops them from the end.
+	Opponent, Detail string
+	TimeControl      string
+	Move             int
+	// Colour is the side the player has, "white" or "black".
+	Colour  string
+	ClockMs int64
+	Untimed bool
+	// YourMove is whether the clock being shown is the one running.
+	YourMove bool
+	// Board is the position, a1 = 0, drawn as a thumbnail from the player's
+	// side: Flipped when they are Black.
+	Board   [64]Piece
+	Flipped bool
+	// Loading is a game the session has but whose position has not arrived: the
+	// card says so and shows nothing it does not know.
+	Loading bool
 }
 
 // WatchRow is one live game a player could spectate.

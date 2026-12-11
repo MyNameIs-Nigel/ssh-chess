@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
@@ -369,16 +370,25 @@ func viewPiece(p sim.Piece) view.Piece {
 	return view.NewPiece(view.PieceType(p.Type), view.Color(p.Color))
 }
 
-// resumeCard is the lobby's "you have a game running" advert.
-func resumeCard(snap match.Snapshot, seat match.Seat, opponent, timeControl string, nowMs int64) view.ResumeCard {
-	return view.ResumeCard{
+// resumeCard is the Play page's "you have a game running" card: who it is
+// against, how it stands, the player's own clock and the position seen from
+// their side.
+func resumeCard(snap match.Snapshot, seat match.Seat, opponent, detail, timeControl string, nowMs int64) view.ResumeCard {
+	card := view.ResumeCard{
 		Opponent:    opponent,
-		TimeControl: timeControl,
+		Detail:      detail,
+		TimeControl: strings.ToLower(timeControl),
 		Move:        snap.Position.FullMove,
+		Colour:      seatWord(seat),
 		ClockMs:     clockFor(snap, seat.Color(), nowMs),
 		Untimed:     snap.Clock.Untimed,
 		YourMove:    snap.ToMove == seat.Color(),
+		Flipped:     seat == match.SeatBlack,
 	}
+	for sq := range card.Board {
+		card.Board[sq] = viewPiece(snap.Position.At(sq))
+	}
+	return card
 }
 
 // resultDetail is the second line of the result screen: how the game ended and

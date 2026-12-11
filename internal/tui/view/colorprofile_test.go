@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/sprite"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
@@ -189,4 +190,96 @@ func TestContrastHoldsInANSI256(t *testing.T) {
 	check("faint text", ch.Faint, ch.Bg, 2.5)
 	check("ink on the lifted plate", ch.Ink, ch.Lift, 7)
 	check("brass on the lifted plate", ch.Accent, ch.Lift, 7)
+}
+
+// TestWordmarkStaysGoldInANSI256: every one of the seven rows of the GAMBIT
+// wordmark's brass gradient lands on a gold or a tan, never the olive or the rose
+// that Mix gives between two golds.
+func TestWordmarkStaysGoldInANSI256(t *testing.T) {
+	ink := wordmarkInk(walnutAppearance(theme.SizeAuto).Chrome)
+	gold := family{"gold or tan", 28, 52, 0.3, 0.6, 0}
+	for row := 0; row < 7; row++ {
+		c := ink(row)
+		if q := quantise(c); !gold.has(q) {
+			h, s, v := hsv(q)
+			t.Errorf("wordmark row %d %s becomes %s in ANSI256 (hue %.0f sat %.2f val %.2f), not gold or tan", row, c, q, h, s, v)
+		}
+	}
+	if top, bottom := theme.Luminance(ink(0)), theme.Luminance(ink(6)); top <= bottom {
+		t.Errorf("the wordmark does not fall from light to deep: %.2f then %.2f", top, bottom)
+	}
+}
+
+// TestHeroKeepsItsColoursInANSI256: the knight's shades keep to cream, tan and
+// brown, its mane stays neutral rather than turning rose, the plinth stays brass
+// and the floor stays a neutral grey rather than olive.
+func TestHeroKeepsItsColoursInANSI256(t *testing.T) {
+	a := walnutAppearance(theme.SizeAuto)
+	cream := family{"cream", 28, 62, 0, 0.9, 0}
+	tanBrown := family{"tan or brown", 28, 52, 0.3, 0.45, 0}
+	for _, tc := range []struct {
+		name string
+		c    theme.Color
+		fam  family
+	}{
+		{"the knight's ivory", sprite.KnightIvory, cream},
+		{"its shade", sprite.KnightShade, tanBrown},
+		{"its deep shade", sprite.KnightDeep, tanBrown},
+		{"the plinth", a.Chrome.Accent, gold},
+		{"the plinth's dim side", a.Chrome.AccentDim, gold},
+	} {
+		if q := quantise(tc.c); !tc.fam.has(q) {
+			h, s, v := hsv(q)
+			t.Errorf("%s %s becomes %s in ANSI256 (hue %.0f sat %.2f val %.2f), not %s", tc.name, tc.c, q, h, s, v, tc.fam.name)
+		}
+	}
+	// Every colour of the knight stays warm: a hue from red to yellow, saturated
+	// enough to read as a colour, with white the one neutral (the lit rim). A grey
+	// notch or eye reads as blue beside cream and brass.
+	for name, c := range map[string]theme.Color{
+		"ivory": sprite.KnightIvory, "shade": sprite.KnightShade, "deep shade": sprite.KnightDeep,
+		"rim": sprite.KnightRim, "mane notches": sprite.KnightMane, "eye": sprite.KnightEye,
+		"plinth": a.Chrome.Accent, "plinth, dim side": a.Chrome.AccentDim,
+	} {
+		for depth, col := range map[string]theme.Color{"truecolor": c, "ANSI256": quantise(c)} {
+			h, s, v := hsv(col)
+			warm := h <= 62 || h >= 345
+			if !warm || (s < 0.15 && v < 0.95) {
+				t.Errorf("the knight's %s is %s in %s (hue %.0f sat %.2f val %.2f): not a warm colour", name, col, depth, h, s, v)
+			}
+		}
+	}
+	// The floor, sampled where DrawFloor draws it.
+	cv := canvas.New(60, 3, canvas.Style{Fg: a.Chrome.Ink, Bg: a.Chrome.Bg})
+	sprite.DrawFloor(cv, 5, 0, 48, 2, sprite.FloorLook{Light: a.Board.LightSquare, Dark: a.Board.DarkSquare, Ground: a.Chrome.Bg})
+	for x := 5; x < 53; x++ {
+		for y := 0; y < 2; y++ {
+			c := cv.At(x, y).Bg
+			if _, s, _ := hsv(quantise(c)); s > 0.1 {
+				t.Fatalf("floor cell %d,%d %s becomes %s in ANSI256, a coloured tile", x, y, c, quantise(c))
+			}
+		}
+	}
+}
+
+// TestPlayChipsAndHintsStayLegibleInANSI256: THEIR MOVE and IN BETA are muted
+// text on the line colour, and START's `enter` is a deep brass on brass.
+func TestPlayChipsAndHintsStayLegibleInANSI256(t *testing.T) {
+	ch := walnutAppearance(theme.SizeAuto).Chrome
+	for _, tc := range []struct {
+		name   string
+		fg, bg theme.Color
+		floor  float64
+	}{
+		{"the quiet badge", ch.Dim, ch.Line, 3},
+		{"START's enter hint", theme.Mix(ch.Accent, ch.Bg, 0.62), ch.Accent, 2},
+		{"START's label", ch.Bg, ch.Accent, 4.5},
+		{"the Resume caption on the lifted fill", ch.Dim, ch.Lift, 4},
+		{"the locked copy when focused", ch.Dim, ch.Lift, 4},
+	} {
+		got, want := theme.ContrastRatio(quantise(tc.fg), quantise(tc.bg)), theme.ContrastRatio(tc.fg, tc.bg)
+		if got < tc.floor || got < want*0.7 {
+			t.Errorf("%s: %.2f:1 in ANSI256 (%.2f:1 in truecolor), want at least %.1f and 70%% of truecolor", tc.name, got, want, tc.floor)
+		}
+	}
 }

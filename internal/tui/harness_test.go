@@ -202,7 +202,7 @@ func (h *harness) setUpSetup(level int, tcID string) {
 	h.game.setup.OpponentID = level
 	h.game.setup.TimeControlID = tcID
 	h.game.setup.Colour = colourWhite
-	h.game.setup.Focus = focus.State{Region: focus.RegionContent, Item: "setup.start"}
+	h.game.setup.Focus = focus.State{Region: secStart, Item: startID}
 }
 
 // startScriptedGame walks the same flow but keeps the opponent's seat for the
@@ -213,9 +213,12 @@ func (h *harness) setUpSetup(level int, tcID string) {
 // specific line of moves cannot also have something else thinking on the other
 // side of the board — and cancelling a driver after the fact is a race, not a
 // guarantee: it may already be mid-move.
-func (h *harness) startScriptedGame(tcID string) {
+func (h *harness) startScriptedGame(tcID string) { h.startScriptedGameAt(1, tcID) }
+
+// startScriptedGameAt is startScriptedGame against a chosen bot level.
+func (h *harness) startScriptedGameAt(level int, tcID string) {
 	h.t.Helper()
-	h.setUpSetup(1, tcID)
+	h.setUpSetup(level, tcID)
 
 	_, cmd := h.game.Update(keyMsg("enter"))
 	if cmd == nil {

@@ -14,7 +14,7 @@ import (
 )
 
 // One dialog state/dispatcher for every modal — help, confirmation,
-// promotion, a locked explanation, an error or a setup chooser — replacing
+// promotion, a locked explanation or an error — replacing
 // the Phase 2 ad hoc overlay enum (formerly overlay.go's ovHelp/
 // ovResignConfirm/... and its own hand-rendered panel text). Every modal
 // body is now a pure view.DialogView, and every action is a shared
@@ -43,16 +43,12 @@ const (
 	dialogLocked
 	dialogProblem
 	dialogDisconnect
-	// dialogChooser is Setup's Opponent/Time/Colour modal choice grid;
-	// dialogState.Subject says which one.
-	dialogChooser
 )
 
 // dialogState is the one modal state every screen composites over itself.
 type dialogState struct {
-	Kind    dialogKind
-	Subject string // dialogChooser only: "opponent" | "time" | "colour"
-	Focus   focus.State
+	Kind  dialogKind
+	Focus focus.State
 	// Return is the focus to restore in whichever screen was current when
 	// this dialog opened — closeDialog reconciles it against that screen's
 	// own layout, so a control that disappeared underneath the dialog does
@@ -63,8 +59,7 @@ type dialogState struct {
 }
 
 // openDialog opens kind with title/body and remembers ret as the focus to
-// restore on close. Callers that need per-instance data beyond title/body
-// (a chooser's Subject) set it on g.dialog immediately afterward.
+// restore on close.
 func (g *Game) openDialog(kind dialogKind, title, body string, ret focus.State) {
 	g.dialog = dialogState{Kind: kind, Title: title, Body: body, Return: ret}
 	g.dialog.Focus = focus.State{Region: focus.RegionDialog, Item: g.dialogDefaultFocus(kind)}
@@ -194,8 +189,6 @@ func (g *Game) escapeDialog() (tea.Model, tea.Cmd) {
 		return g.activateDialog("dialog.cancel")
 	case dialogDisconnect:
 		return g.activateDialog("dialog.cancel")
-	case dialogChooser:
-		g.closeDialog()
 	default:
 		g.closeDialog()
 	}
@@ -235,9 +228,6 @@ func (g *Game) dialogShortcut(key string) (tea.Model, tea.Cmd) {
 // mouse path funnels through — the doc's "every action is a shared
 // component.Control with a semantic id."
 func (g *Game) activateDialog(id focus.ID) (tea.Model, tea.Cmd) {
-	if g.dialog.Kind == dialogChooser {
-		return g.activateChooser(id)
-	}
 	switch id {
 	case "dialog.close", "dialog.cancel":
 		g.closeDialog()
@@ -260,16 +250,11 @@ func (g *Game) activateDialog(id focus.ID) (tea.Model, tea.Cmd) {
 }
 
 // dialogLayout is the open dialog's own focus geometry: a single row for
-// every fixed dialog (Resign, Disconnect, Promotion, Help/Locked/Problem's
-// lone Close), or the chooser's grid — chooserColumns applied to however
-// many choices it has, exactly mirroring the Columns RenderDialog draws
-// with, so keyboard navigation never disagrees with what is on screen.
+// every dialog (Resign, Disconnect, Promotion, Help/Locked/Problem's lone
+// Close).
 func (g *Game) dialogLayout() focus.Layout {
 	actions := g.dialogActionList()
 	cols := len(actions)
-	if g.dialog.Kind == dialogChooser {
-		cols = chooserColumns(len(actions))
-	}
 	if cols < 1 {
 		cols = 1
 	}
@@ -282,8 +267,7 @@ func (g *Game) dialogLayout() focus.Layout {
 
 // dialogCycle is Tab/Shift+Tab: the next or previous action in the dialog's
 // own action list, wrapping at either end — a plain index cycle rather than
-// focus.Move, which never crosses out of the row/column it started in and
-// so cannot wrap a multi-row chooser grid on its own.
+// focus.Move, which clamps at the ends.
 func (g *Game) dialogCycle(d int) focus.State {
 	actions := g.dialogActionList()
 	if len(actions) == 0 {
@@ -308,8 +292,6 @@ func (g *Game) dialogActionList() []component.Control {
 		return component.Control{ID: id, Title: title, Variant: variant, Focused: id == focused}
 	}
 	switch g.dialog.Kind {
-	case dialogChooser:
-		return g.chooserActions()
 	case dialogGameplayHelp, dialogLocked, dialogProblem:
 		return []component.Control{action("dialog.close", "CLOSE", component.Ordinary)}
 	case dialogResign:
@@ -343,15 +325,6 @@ func (g *Game) dialogVariant() component.Variant {
 	return component.Ordinary
 }
 
-// dialogColumns is the Columns RenderDialog needs — only a chooser lays out
-// as a grid.
-func (g *Game) dialogColumns() int {
-	if g.dialog.Kind != dialogChooser {
-		return 0
-	}
-	return chooserColumns(len(g.dialogActionList()))
-}
-
 // dialogView builds the pure view.DialogView for whatever is currently
 // open, or reports false when nothing is.
 func (g *Game) dialogView() (view.DialogView, bool) {
@@ -363,12 +336,9 @@ func (g *Game) dialogView() (view.DialogView, bool) {
 	if g.dialog.Kind == dialogGameplayHelp {
 		body = g.rtt.String() + "\n" + body
 	}
-	if g.dialog.Kind == dialogChooser {
-		body = ""
-	}
 	dv := view.DialogView{
 		Title: title, Body: body, Variant: g.dialogVariant(),
-		Actions: g.dialogActionList(), Columns: g.dialogColumns(),
+		Actions: g.dialogActionList(),
 	}
 	if g.dialog.Kind == dialogPromotion {
 		dv.Pieces = view.PromotionPieces(view.Color(g.seat.Color()))

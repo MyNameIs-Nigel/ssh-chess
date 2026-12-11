@@ -38,7 +38,7 @@ places — the divergence is named and justified in the task doc, not left to ta
 See [`00-concept-and-scope.md`](00-concept-and-scope.md).
 
 One paragraph: GAMBIT is chess over SSH with server-authoritative clocks. You play a bot at one of
-six strengths, or you queue for another human on the same arcade, or you hand a friend a challenge
+four strengths, or you queue for another human on the same arcade, or you hand a friend a challenge
 code. Bullet through rapid, plus untimed. Games are **unrated** — no Elo, no ladder, no
 leaderboard. Finished games are archived and exportable as PGN; live games can be spectated.
 

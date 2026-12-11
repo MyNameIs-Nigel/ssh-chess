@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,48 +14,101 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
-// Setup: the nested Play flow that turns Opponent/Time/Colour choices into a
-// match. redesign/05 replaces the Phase 2 four-row menu (screens.go's old
-// setupRows) with four boxed summary fields plus modal choosers, all driven
-// by stable content ids rather than a slice index — the doc's "Store
-// choices by stable content id, not current slice index."
+// Setup: the new-game page that turns an opponent, a time control and a side
+// into a match. It is one page: every choice is on it at once and is a target,
+// grouped into sections (the opponent ladder, the time controls, the sides and
+// START). Everything is stored by stable content id, never by slice index, so a
+// reload of the data cannot move a choice under the player.
+//
+// Focus ids name the choice: setup.opponent.3, setup.time.blitz-3-2,
+// setup.colour.white and setup.start. Each section is its own focus region, so
+// the arrow keys move within a section and clamp at its ends, and Tab moves
+// between sections.
 
-// setupState is everything Setup owns between renders. It survives
-// returning to Play and reopening Setup during the same session (and a
-// successful match start keeps it for Rematch), but is never persisted to
-// SQLite in this redesign.
+// setupState is everything setup owns between renders. It survives returning to
+// Play and reopening setup during the same session (and a successful match start
+// keeps it for Rematch), but is never persisted to SQLite.
 type setupState struct {
 	OpponentID    int
 	TimeControlID string
 	Colour        colourChoice
 	Focus         focus.State
 	Starting      bool
+	// Invoker is the Play control that opened setup, and where esc puts focus
+	// back.
+	Invoker focus.ID
 }
 
-// setupFieldIDs is the reading order the four summary fields render in and
-// navigate through: Opponent/Time as one row, Colour/Start as the next, at
-// Comfortable width and above; the same order stacked at Compact.
-var setupFieldIDs = []focus.ID{"setup.opponent", "setup.time", "setup.colour", "setup.start"}
+// The setup sections, in the order Tab walks them.
+const (
+	secOpponent focus.Region = "setup.opponent"
+	secTime     focus.Region = "setup.time"
+	secColour   focus.Region = "setup.colour"
+	secStart    focus.Region = "setup.start"
+)
 
-// initSetup seeds setup state the first time a session reaches Setup, or
-// reconciles it if content has changed underneath an already-open session.
-// It never panics on empty content: setupLevel/setupTimeControl already
-// fall back safely, and Start is disabled by setupView when nothing is
-// actually configured.
-func (g *Game) initSetup() {
-	if g.setup.Focus.Item == "" {
-		g.setup.Focus = focus.State{Region: focus.RegionContent, Item: "setup.opponent"}
+var setupSections = []focus.Region{secOpponent, secTime, secColour, secStart}
+
+const (
+	opponentPrefix = "setup.opponent."
+	timePrefix     = "setup.time."
+	colourPrefix   = "setup.colour."
+	startID        = focus.ID("setup.start")
+)
+
+// defaultOpponent is the level setup starts on: Normal, the middle of the
+// ladder.
+const defaultOpponent = 3
+
+func opponentFocusID(level int) focus.ID { return focus.ID(opponentPrefix + strconv.Itoa(level)) }
+func timeFocusID(id string) focus.ID     { return focus.ID(timePrefix + id) }
+func colourFocusID(c colourChoice) focus.ID {
+	return focus.ID(colourPrefix + c.id())
+}
+
+// regionOfSetupID is the section an id belongs to.
+func regionOfSetupID(id focus.ID) focus.Region {
+	s := string(id)
+	switch {
+	case strings.HasPrefix(s, opponentPrefix):
+		return secOpponent
+	case strings.HasPrefix(s, timePrefix):
+		return secTime
+	case strings.HasPrefix(s, colourPrefix):
+		return secColour
 	}
+	return secStart
+}
+
+// initSetup seeds setup state the first time a session reaches it, or reconciles
+// it if content has changed underneath an already-open session.
+func (g *Game) initSetup() {
 	if g.setup.OpponentID == 0 {
-		g.setup.OpponentID = 3
+		g.setup.OpponentID = defaultOpponent
 	}
 	g.reconcileSetup()
+	if g.setup.Focus.Item == "" {
+		g.setup.Focus = g.sectionFocus(secOpponent)
+	}
+	g.setup.Focus = focus.Reconcile(g.setup.Focus, g.setupLayout())
 }
 
-// reconcileSetup snaps OpponentID/TimeControlID back to a valid configured
-// value when content reloaded out from under a chosen id — the doc's "On
-// content reload or missing ids, reconcile to the first valid configured
-// value and show the actual resulting summary."
+// openSetup enters setup from a Play control. level is the opponent to preselect
+// (a bot's piece was chosen), or 0 to keep whatever setup already holds.
+func (g *Game) openSetup(invoker focus.ID, level int) {
+	g.screen = scrSetup
+	g.setup.Invoker = invoker
+	g.setup.Starting = false
+	if level != 0 {
+		g.setup.OpponentID = level
+	}
+	g.initSetup()
+	g.setup.Focus = g.sectionFocus(secOpponent)
+}
+
+// reconcileSetup snaps OpponentID/TimeControlID back to a valid configured value
+// when content reloaded out from under a chosen id: on a reload or a missing id,
+// the first valid configured value, with the summary showing what that is.
 func (g *Game) reconcileSetup() {
 	if _, ok := g.deps.Content.BotLevel(g.setup.OpponentID); !ok {
 		g.setup.OpponentID = g.setupLevel().ID
@@ -64,10 +118,9 @@ func (g *Game) reconcileSetup() {
 	}
 }
 
-// setupLevel resolves the chosen opponent, falling back to the first
-// configured level, and finally to a literal placeholder so a renderer can
-// never be handed a level that panics — the doc's "Empty bot/time data
-// produces an error dialog and a disabled Start, never a panic."
+// setupLevel resolves the chosen opponent, falling back to the first configured
+// level, and finally to a literal placeholder so a renderer can never be handed
+// a level that panics: empty bot data gives a disabled START, never a panic.
 func (g *Game) setupLevel() content.BotLevel {
 	if lv, ok := g.deps.Content.BotLevel(g.setup.OpponentID); ok {
 		return lv
@@ -88,26 +141,26 @@ func (g *Game) setupTimeControl() content.TimeControl {
 	return content.TimeControl{ID: "untimed", Label: "UNTIMED", Untimed: true}
 }
 
-// levelBlurb is the one-line description of an opponent, from phase2/03's
-// table. It is here rather than in the TOML because it is UI copy, and the
-// TOML is balance data an operator retunes.
-func levelBlurb(id int) string {
-	switch id {
-	case 1:
-		return "hangs pieces"
-	case 2:
-		return "punishes free material"
-	case 3:
-		return "has a plan, occasionally a bad one"
-	case 4:
-		return "deepest search"
+// sectionFocus is where Tab lands in a section: on the choice that is chosen
+// there, so focus starts on the current value and a pass through the page
+// changes nothing.
+func (g *Game) sectionFocus(sec focus.Region) focus.State {
+	var id focus.ID
+	switch sec {
+	case secOpponent:
+		id = opponentFocusID(g.setupLevel().ID)
+	case secTime:
+		id = timeFocusID(g.setupTimeControl().ID)
+	case secColour:
+		id = colourFocusID(g.setup.Colour)
+	default:
+		id = startID
 	}
-	return ""
+	return focus.State{Region: sec, Item: id}
 }
 
-// timeControlBlurb is the chooser's plain clock explanation, e.g. "3 minutes
-// + 2 seconds per move" — the doc's phrasing verbatim for a 3+2 preset.
-// Untimed says explicitly that neither player can flag.
+// timeControlBlurb is a plain clock explanation, "3 minutes + 2 seconds per
+// move". Untimed says explicitly that neither player can flag.
 func timeControlBlurb(tc content.TimeControl) string {
 	if tc.Untimed {
 		return "No clock. Neither player can flag."
@@ -128,23 +181,11 @@ func timeControlBlurb(tc content.TimeControl) string {
 	return blurb
 }
 
-// colourBlurb explains a colour choice; Random's is explicit about the
-// seeded coin flip resolving only when Start is activated.
-func colourBlurb(c colourChoice) string {
-	switch c {
-	case colourBlack:
-		return "you play the black pieces"
-	case colourRandom:
-		return "a seeded coin flip chooses your seat when Start is activated"
-	}
-	return "you play the white pieces"
-}
-
-// seatFor resolves the chosen colour into a seat, using the game's own
-// seeded picker for RANDOM so a test can pin it. It is called at most once
-// per Start activation (from startMatchCmd, itself called at most once by
-// beginStart's Starting guard) — "re-rendering the summary does not
-// reroll" holds because no render path ever calls this.
+// seatFor resolves the chosen colour into a seat, using the game's own seeded
+// picker for RANDOM so a test can pin it. It is called at most once per Start
+// activation (from startMatchCmd, itself called at most once by beginStart's
+// Starting guard), so re-rendering the summary does not reroll: no render path
+// ever calls this.
 func (g *Game) seatFor(c colourChoice) sim.Color {
 	switch c {
 	case colourBlack:
@@ -158,267 +199,148 @@ func (g *Game) seatFor(c colourChoice) sim.Color {
 	return sim.White
 }
 
-// setupLayout is the four summary fields' focus geometry: contentColumns
-// mirrors dashboard.go's own responsive-band threshold, so Setup's grid
-// never disagrees with what RenderSetup's cardGrid call actually drew.
+// setupLayout is the page's focus geometry: one region per section, with the
+// ladder a column and the chips rows. Arrow keys move within a region and clamp
+// at its edges (focus.Move never crosses regions); Tab is setupTab.
 func (g *Game) setupLayout() focus.Layout {
-	cols := contentColumns(g.width)
-	items := make([]focus.Item, len(setupFieldIDs))
-	for i, id := range setupFieldIDs {
-		items[i] = focus.Item{ID: id, Region: focus.RegionContent, Row: i / cols, Col: i % cols}
+	var items []focus.Item
+	for i, lv := range g.deps.Content.BotLevels {
+		items = append(items, focus.Item{ID: opponentFocusID(lv.ID), Region: secOpponent, Row: i})
 	}
+	for i, tc := range g.deps.Content.TimeControls {
+		items = append(items, focus.Item{ID: timeFocusID(tc.ID), Region: secTime, Col: i})
+	}
+	for i, c := range colourChoices {
+		items = append(items, focus.Item{ID: colourFocusID(c), Region: secColour, Col: i})
+	}
+	items = append(items, focus.Item{ID: startID, Region: secStart})
 	return focus.Layout{Items: items}
 }
+
+var colourChoices = []colourChoice{colourWhite, colourBlack, colourRandom}
 
 // handleSetupKey resolves a key press on scrSetup.
 func (g *Game) handleSetupKey(key string) (tea.Model, tea.Cmd) {
 	g.setup.Focus = focus.Reconcile(g.setup.Focus, g.setupLayout())
 	switch key {
 	case "esc":
-		// esc from setup returns to Play and restores play.bot, per
-		// docs/redesign/04's "Back and idle behavior" — never a general
-		// "wherever we came from", always this one destination.
-		g.screen = scrDashboard
-		g.dash.Tab = tabPlay
-		g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
-		g.rememberTabFocus()
+		g.leaveSetup()
 	case "q":
-		g.quitting = true
-		return g, tea.Quit
+		g.openDisconnectDialog()
 	case "?":
-		g.openDialog(dialogGameplayHelp, "GAMEPLAY HELP", g.helpBody(), focus.State{})
+		g.leaveSetup()
+		g.openHelp()
+	case "1":
+		return g, g.setupToTab(tabPlay)
+	case "2":
+		return g, g.setupToTab(tabGames)
+	case "3":
+		return g, g.setupToTab(tabProfile)
 	case "up", "k":
 		g.setup.Focus = focus.Move(g.setup.Focus, g.setupLayout(), focus.Up)
 	case "down", "j":
 		g.setup.Focus = focus.Move(g.setup.Focus, g.setupLayout(), focus.Down)
 	case "left", "h":
-		return g.setupLeftRight(-1)
+		g.setup.Focus = focus.Move(g.setup.Focus, g.setupLayout(), focus.Left)
 	case "right", "l":
-		return g.setupLeftRight(1)
+		g.setup.Focus = focus.Move(g.setup.Focus, g.setupLayout(), focus.Right)
 	case "tab":
-		g.setup.Focus = focus.State{Region: focus.RegionContent, Item: setupFieldIDs[wrap(setupFieldIndex(g.setup.Focus.Item)+1, len(setupFieldIDs))]}
+		g.setupTab(1)
 	case "shift+tab":
-		g.setup.Focus = focus.State{Region: focus.RegionContent, Item: setupFieldIDs[wrap(setupFieldIndex(g.setup.Focus.Item)-1, len(setupFieldIDs))]}
+		g.setupTab(-1)
 	case "enter", " ":
 		return g.activateSetup(g.setup.Focus.Item)
 	}
 	return g, nil
 }
 
-// setupFieldIndex is setupFieldIDs' inverse — Tab/Shift+Tab cycle through
-// all four fields in order regardless of which row/column the current
-// responsive band put them in, which a directional focus.Move cannot do on
-// its own (it never crosses out of the row/column it started in).
-func setupFieldIndex(id focus.ID) int {
-	for i, f := range setupFieldIDs {
-		if f == id {
-			return i
+// setupTab is Tab and Shift+Tab: to the next or previous section, landing on its
+// chosen choice, wrapping at either end. A directional move cannot do this: it
+// never leaves the section it started in.
+func (g *Game) setupTab(step int) {
+	cur := 0
+	for i, sec := range setupSections {
+		if sec == g.setup.Focus.Region {
+			cur = i
 		}
 	}
-	return 0
+	g.setup.Focus = g.sectionFocus(setupSections[wrap(cur+step, len(setupSections))])
 }
 
-// setupLeftRight is the fast path: left/right directly on a focused summary
-// field cycles and immediately updates it without opening its chooser.
-func (g *Game) setupLeftRight(d int) (tea.Model, tea.Cmd) {
-	switch g.setup.Focus.Item {
-	case "setup.opponent":
-		g.cycleOpponent(d)
-	case "setup.time":
-		g.cycleTimeControl(d)
-	case "setup.colour":
-		g.setup.Colour = colourChoice(wrap(int(g.setup.Colour)+d, 3))
-	default:
-		dir := focus.Right
-		if d < 0 {
-			dir = focus.Left
-		}
-		g.setup.Focus = focus.Move(g.setup.Focus, g.setupLayout(), dir)
+// leaveSetup is esc: back to Play with focus restored to the control that opened
+// setup, or to Play a Bot when that control is gone.
+func (g *Game) leaveSetup() {
+	g.screen = scrDashboard
+	g.dash.Tab = tabPlay
+	want := g.setup.Invoker
+	if want == "" {
+		want = "content.playbot"
 	}
-	return g, nil
+	g.dash.Focus = focus.Reconcile(focus.State{Region: focus.RegionContent, Item: want}, g.dashboardLayout())
+	if g.dash.Focus.Item != want {
+		g.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
+	}
+	g.userMovedFocus = true
+	g.rememberTabFocus()
 }
 
-func (g *Game) cycleOpponent(d int) {
-	levels := g.deps.Content.BotLevels
-	if len(levels) == 0 {
-		return
+// setupToTab leaves setup for another dashboard tab. Setup's choices are kept,
+// so coming back finds them where they were.
+func (g *Game) setupToTab(t tabID) tea.Cmd {
+	g.screen = scrDashboard
+	g.dash.Tab = tabPlay // gotoTab compares against the tab on screen
+	if t == tabPlay {
+		g.leaveSetup()
+		return nil
 	}
-	idx := 0
-	for i, lv := range levels {
-		if lv.ID == g.setup.OpponentID {
-			idx = i
-			break
-		}
-	}
-	g.setup.OpponentID = levels[wrap(idx+d, len(levels))].ID
+	return g.gotoTab(t)
 }
 
-func (g *Game) cycleTimeControl(d int) {
-	tcs := g.deps.Content.TimeControls
-	if len(tcs) == 0 {
-		return
-	}
-	idx := 0
-	for i, tc := range tcs {
-		if tc.ID == g.setup.TimeControlID {
-			idx = i
-			break
-		}
-	}
-	g.setup.TimeControlID = tcs[wrap(idx+d, len(tcs))].ID
-}
-
-// activateSetup is Enter/click on a summary field: Start begins the match,
-// everything else opens its chooser — "Enter always opens the chooser
-// except on Start."
+// activateSetup is Enter, Space or a click on a choice: it chooses it, and on
+// START begins the match.
 func (g *Game) activateSetup(id focus.ID) (tea.Model, tea.Cmd) {
-	switch id {
-	case "setup.opponent":
-		g.openOpponentChooser()
-	case "setup.time":
-		g.openTimeChooser()
-	case "setup.colour":
-		g.openColourChooser()
-	case "setup.start":
-		return g.beginStart()
-	}
-	return g, nil
-}
-
-func (g *Game) openOpponentChooser() {
-	if len(g.deps.Content.BotLevels) == 0 {
-		g.openDialog(dialogProblem, "PROBLEM", "No opponents are configured right now.", g.setup.Focus)
-		return
-	}
-	g.openDialog(dialogChooser, "CHOOSE OPPONENT", "", g.setup.Focus)
-	g.dialog.Subject = "opponent"
-	g.dialog.Focus = focus.State{Region: focus.RegionDialog, Item: focus.ID(fmt.Sprintf("dialog.opponent.%d", g.setup.OpponentID))}
-}
-
-func (g *Game) openTimeChooser() {
-	if len(g.deps.Content.TimeControls) == 0 {
-		g.openDialog(dialogProblem, "PROBLEM", "No time controls are configured right now.", g.setup.Focus)
-		return
-	}
-	g.openDialog(dialogChooser, "CHOOSE TIME CONTROL", "", g.setup.Focus)
-	g.dialog.Subject = "time"
-	g.dialog.Focus = focus.State{Region: focus.RegionDialog, Item: focus.ID("dialog.time." + g.setup.TimeControlID)}
-}
-
-func (g *Game) openColourChooser() {
-	g.openDialog(dialogChooser, "CHOOSE COLOUR", "", g.setup.Focus)
-	g.dialog.Subject = "colour"
-	g.dialog.Focus = focus.State{Region: focus.RegionDialog, Item: focus.ID("dialog.colour." + g.setup.Colour.id())}
-}
-
-// chooserColumns is redesign/05's rule for a setup chooser's grid: three or
-// fewer choices read as one row; more (all six opponent levels, all five
-// time controls) split across two columns.
-func chooserColumns(n int) int {
-	if n <= 3 {
-		return n
-	}
-	return 2
-}
-
-// chooserActions builds the currently open chooser's boxed choices from
-// loaded content — never a duplicate hardcoded balance list, per the doc's
-// acceptance criterion.
-func (g *Game) chooserActions() []component.Control {
-	switch g.dialog.Subject {
-	case "opponent":
-		levels := g.deps.Content.BotLevels
-		out := make([]component.Control, len(levels))
-		for i, lv := range levels {
-			id := focus.ID(fmt.Sprintf("dialog.opponent.%d", lv.ID))
-			out[i] = component.Control{
-				ID: id, Title: lv.Label(), Description: levelBlurb(lv.ID),
-				Chosen: lv.ID == g.setup.OpponentID, Focused: id == g.dialog.Focus.Item,
-			}
-		}
-		return out
-	case "time":
-		tcs := g.deps.Content.TimeControls
-		out := make([]component.Control, len(tcs))
-		for i, tc := range tcs {
-			id := focus.ID("dialog.time." + tc.ID)
-			out[i] = component.Control{
-				ID: id, Title: tc.Label, Description: timeControlBlurb(tc),
-				Chosen: tc.ID == g.setup.TimeControlID, Focused: id == g.dialog.Focus.Item,
-			}
-		}
-		return out
-	case "colour":
-		choices := []colourChoice{colourWhite, colourBlack, colourRandom}
-		out := make([]component.Control, len(choices))
-		for i, c := range choices {
-			id := focus.ID("dialog.colour." + c.id())
-			out[i] = component.Control{
-				ID: id, Title: c.String(), Description: colourBlurb(c),
-				Chosen: c == g.setup.Colour, Focused: id == g.dialog.Focus.Item,
-			}
-		}
-		return out
-	}
-	return nil
-}
-
-// activateChooser applies whichever choice was activated and closes the
-// dialog, restoring focus to the field that opened it.
-func (g *Game) activateChooser(id focus.ID) (tea.Model, tea.Cmd) {
 	s := string(id)
-	switch g.dialog.Subject {
-	case "opponent":
-		if n, ok := trimIntSuffix(s, "dialog.opponent."); ok {
-			g.setup.OpponentID = n
+	switch {
+	case id == startID:
+		return g.beginStart()
+	case strings.HasPrefix(s, opponentPrefix):
+		if n, err := strconv.Atoi(strings.TrimPrefix(s, opponentPrefix)); err == nil {
+			if _, ok := g.deps.Content.BotLevel(n); ok {
+				g.setup.OpponentID = n
+			}
 		}
-	case "time":
-		g.setup.TimeControlID = strings.TrimPrefix(s, "dialog.time.")
-	case "colour":
-		switch strings.TrimPrefix(s, "dialog.colour.") {
-		case "white":
-			g.setup.Colour = colourWhite
-		case "black":
-			g.setup.Colour = colourBlack
-		case "random":
-			g.setup.Colour = colourRandom
+	case strings.HasPrefix(s, timePrefix):
+		if tc := strings.TrimPrefix(s, timePrefix); g.hasTimeControl(tc) {
+			g.setup.TimeControlID = tc
+		}
+	case strings.HasPrefix(s, colourPrefix):
+		for _, c := range colourChoices {
+			if colourFocusID(c) == id {
+				g.setup.Colour = c
+			}
 		}
 	}
-	g.closeDialog()
 	return g, nil
 }
 
-func trimIntSuffix(s, prefix string) (int, bool) {
-	if !strings.HasPrefix(s, prefix) {
-		return 0, false
-	}
-	rest := strings.TrimPrefix(s, prefix)
-	n := 0
-	if rest == "" {
-		return 0, false
-	}
-	for _, r := range rest {
-		if r < '0' || r > '9' {
-			return 0, false
-		}
-		n = n*10 + int(r-'0')
-	}
-	return n, true
+func (g *Game) hasTimeControl(id string) bool {
+	_, ok := g.deps.Content.TimeControl(id)
+	return ok
 }
 
 // beginStart validates the current selection and starts exactly one match:
-// repeated Enter/click while Starting is a no-op, which is what makes
-// "creates exactly one match and one bot driver" hold under a double click.
+// repeated Enter/click while Starting is a no-op, which is what makes "creates
+// exactly one match and one bot driver" hold under a double click.
 func (g *Game) beginStart() (tea.Model, tea.Cmd) {
 	if g.setup.Starting {
 		return g, nil
 	}
 	if _, ok := g.deps.Content.BotLevel(g.setup.OpponentID); !ok {
-		g.openDialog(dialogProblem, "PROBLEM", "This opponent is no longer available. Choose another.", g.setup.Focus)
+		g.openDialog(dialogProblem, "PROBLEM", "No opponents are configured right now.", g.setup.Focus)
 		return g, nil
 	}
 	if _, ok := g.deps.Content.TimeControl(g.setup.TimeControlID); !ok {
-		g.openDialog(dialogProblem, "PROBLEM", "This time control is no longer available. Choose another.", g.setup.Focus)
+		g.openDialog(dialogProblem, "PROBLEM", "No time controls are configured right now.", g.setup.Focus)
 		return g, nil
 	}
 	g.setup.Starting = true
@@ -427,31 +349,113 @@ func (g *Game) beginStart() (tea.Model, tea.Cmd) {
 
 // --- View assembly ---------------------------------------------------------
 
-func (g *Game) setupView() view.SetupView {
-	level := g.setupLevel()
-	tc := g.setupTimeControl()
-	focused := g.setup.Focus.Item
+// personaPiece maps a persona's name to the piece that draws it.
+func personaPiece(name string) view.PieceType {
+	switch strings.ToLower(name) {
+	case "king":
+		return view.King
+	case "queen":
+		return view.Queen
+	case "rook":
+		return view.Rook
+	case "bishop":
+		return view.Bishop
+	case "knight":
+		return view.Knight
+	}
+	return view.Pawn
+}
 
-	field := func(id focus.ID, title, desc string) component.Control {
-		c := component.Control{ID: id, Title: title, Description: desc, Focused: id == focused}
-		if c.Focused {
-			c.Meta = "LEFT/RIGHT CHANGE · ENTER CHOOSE"
+// estimatedMinutes is how long a game on the clock is likely to last, for the
+// summary: both sides' time, each side being given its starting time plus 40
+// moves of increment (40 being the length of a typical game), rounded up to a
+// whole minute and, from 15 minutes up, to the next five. It is an upper-end
+// guess: games that end in mate or resignation are shorter. It is 0 for an
+// untimed game, which has no length to estimate.
+//
+//	minutes = ceil(2 * (initial + 40 * increment) / 60)     3+2 -> 9, 10+0 -> 20
+func estimatedMinutes(tc content.TimeControl) int {
+	if tc.Untimed {
+		return 0
+	}
+	seconds := 2 * (tc.InitialMs/1000 + 40*(tc.IncrementMs/1000))
+	mins := int((seconds + 59) / 60)
+	if mins >= 15 {
+		mins = (mins + 4) / 5 * 5
+	}
+	return max(mins, 1)
+}
+
+// setupSummary is the sentence the choices come to, and the line beneath it: how
+// long the game is likely to take and that nothing is at stake.
+func setupSummary(level content.BotLevel, tc content.TimeControl, c colourChoice) view.SetupSummary {
+	clock := tc.Label
+	switch {
+	case tc.Untimed:
+		clock = "untimed"
+	case tc.Value() != "":
+		clock = strings.TrimSpace(tc.Value() + " " + tc.Kind)
+	}
+	side := "you play white"
+	switch c {
+	case colourBlack:
+		side = "you play black"
+	case colourRandom:
+		side = "you play a random side"
+	}
+	sum := view.SetupSummary{Line: fmt.Sprintf("%s bot · %s · %s", level.Name, clock, side)}
+	if tc.Untimed {
+		sum.Detail = "No clock: take as long as you like. Unrated; nothing to lose."
+		return sum
+	}
+	unit := "minutes"
+	n := estimatedMinutes(tc)
+	if n == 1 {
+		unit = "minute"
+	}
+	sum.Detail = fmt.Sprintf("About %d %s. Unrated; nothing to lose.", n, unit)
+	return sum
+}
+
+func (g *Game) setupView() view.SetupView {
+	c := g.deps.Content
+	level, tc := g.setupLevel(), g.setupTimeControl()
+
+	opponents := make([]view.OpponentChoice, len(c.BotLevels))
+	for i, lv := range c.BotLevels {
+		opponents[i] = view.OpponentChoice{
+			ID: opponentFocusID(lv.ID), Piece: personaPiece(lv.PersonaPiece()),
+			Name: lv.Display(), Level: lv.ID, LevelName: strings.ToLower(lv.Name),
+			Blurb: lv.Blurb, Chosen: lv.ID == g.setup.OpponentID,
 		}
-		return c
+	}
+	times := make([]view.TimeChoice, len(c.TimeControls))
+	for i, t := range c.TimeControls {
+		times[i] = view.TimeChoice{ID: timeFocusID(t.ID), Value: t.Value(), Kind: t.Kind, Chosen: t.ID == g.setup.TimeControlID}
+	}
+	colours := make([]view.ColourChoice, len(colourChoices))
+	for i, col := range colourChoices {
+		colours[i] = view.ColourChoice{ID: colourFocusID(col), Label: col.String(), Side: view.Side(i), Chosen: col == g.setup.Colour}
 	}
 
-	summary := fmt.Sprintf("%s · %s · %s", level.Label(), tc.Label, g.setup.Colour.String())
-	start := field("setup.start", "START", summary)
-	start.Variant = component.Primary
-	start.Disabled = g.setup.Starting || len(g.deps.Content.BotLevels) == 0 || len(g.deps.Content.TimeControls) == 0
+	start := component.Control{ID: startID, Title: "START GAME"}
+	start.Disabled = g.setup.Starting || len(c.BotLevels) == 0 || len(c.TimeControls) == 0
 	if g.setup.Starting {
 		start.Title = "STARTING…"
 	}
 
 	return view.SetupView{
-		Opponent:    field("setup.opponent", "OPPONENT", fmt.Sprintf("%s — %s", level.Label(), levelBlurb(level.ID))),
-		TimeControl: field("setup.time", "TIME", fmt.Sprintf("%s — %s", tc.Label, timeControlBlurb(tc))),
-		Colour:      field("setup.colour", "COLOUR", fmt.Sprintf("%s — %s", g.setup.Colour.String(), colourBlurb(g.setup.Colour))),
-		Start:       start,
+		Shell:     g.shellViewFor(g.setup.Focus, setupHints(), tabPlay),
+		Opponents: opponents, Times: times, Colours: colours,
+		Summary: setupSummary(level, tc, g.setup.Colour),
+		Start:   start,
+	}
+}
+
+// setupHints is the footer of the setup page.
+func setupHints() []component.KeyHint {
+	return []component.KeyHint{
+		{Key: "tab", Label: "next section"}, {Key: "↑↓←→", Label: "move"}, {Key: "enter", Label: "choose"},
+		{Key: "esc", Label: "back"}, {Key: "?", Label: "help"},
 	}
 }

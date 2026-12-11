@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -83,7 +84,7 @@ func (g *Game) startMatchCmd() tea.Cmd {
 		return matchStartedMsg{
 			id: id, sub: sub, seat: humanSeat,
 			engineSub: engineSub, engineSeat: engineSeat,
-			level: level, tcLabel: tc.Label, showBoard: true,
+			level: level, tcID: tc.ID, tcLabel: tc.Label, showBoard: true,
 		}
 	}
 }
@@ -121,7 +122,7 @@ func (g *Game) resumeCmd(id string) tea.Cmd {
 			engineLevel = row.WhiteBot
 		}
 
-		msg := matchStartedMsg{id: id, sub: sub, seat: humanSeat, resumed: true}
+		msg := matchStartedMsg{id: id, sub: sub, seat: humanSeat, resumed: true, tcID: row.TimeControl}
 		if tc, ok := c.TimeControl(row.TimeControl); ok {
 			msg.tcLabel = tc.Label
 		} else {
@@ -159,14 +160,16 @@ func (g *Game) matchStarted(m matchStartedMsg) tea.Cmd {
 	g.seat = m.seat
 	g.flipped = m.seat == match.SeatBlack
 	g.tcLabel = m.tcLabel
+	g.matchLevelID, g.matchTCID = m.level.ID, m.tcID
 	g.haveSnap = false
 	g.input = input.New(homeCursor(m.seat))
-	g.opponent = "OPPONENT"
+	g.opponent, g.opponentDetail = "OPPONENT", ""
 	g.thinking = false
 
 	cmds := []tea.Cmd{g.waitEvent()}
 	if m.engineSub != nil {
-		g.opponent = m.level.Label()
+		g.opponent = m.level.Display()
+		g.opponentDetail = fmt.Sprintf("bot · level %d · %s", m.level.ID, strings.ToLower(m.level.Name))
 		g.thinking = true
 		cmds = append(cmds, g.startDriver(m))
 	}
@@ -245,7 +248,7 @@ func (g *Game) resumeCardNow() *view.ResumeCard {
 	if !g.haveSnap || g.snap.Over() {
 		return nil
 	}
-	card := resumeCard(g.snap, g.seat, g.opponent, g.tcLabel, g.nowMs())
+	card := resumeCard(g.snap, g.seat, g.opponent, g.opponentDetail, g.tcLabel, g.nowMs())
 	return &card
 }
 

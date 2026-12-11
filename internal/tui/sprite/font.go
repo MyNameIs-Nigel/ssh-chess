@@ -122,11 +122,14 @@ type Ink func(pixelRow int) theme.Color
 func Solid(c theme.Color) Ink { return func(int) theme.Color { return c } }
 
 // Gradient is an Ink that blends from top at the first pixel row to bottom at
-// the last.
+// the last. The seven colours are mixed once, here, rather than once for every
+// cell a line draws.
 func Gradient(top, bottom theme.Color) Ink {
-	return func(row int) theme.Color {
-		return theme.Mix(top, bottom, float64(row)/float64(pixelRows-1))
+	var rows [pixelRows]theme.Color
+	for i := range rows {
+		rows[i] = theme.Mix(top, bottom, float64(i)/float64(pixelRows-1))
 	}
+	return func(row int) theme.Color { return rows[max(0, min(row, pixelRows-1))] }
 }
 
 // Text draws s in the display font with its top-left cell at x,y, TextRows

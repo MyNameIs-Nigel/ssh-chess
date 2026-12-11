@@ -80,8 +80,9 @@ func (g *Game) activateResult(id focus.ID) (tea.Model, tea.Cmd) {
 	return g, nil
 }
 
-// rematch reuses the opponent level and time control and swaps White/Black
-// against the seat actually played — never another random roll, even if
+// rematch reuses the opponent level and time control of the game just played
+// (not whatever setup holds, which for a resumed game is only its defaults) and
+// swaps White/Black against the seat actually played — never another random roll, even if
 // the original choice was RANDOM — then creates a fresh match through the
 // normal path.
 func (g *Game) rematch() (tea.Model, tea.Cmd) {
@@ -90,6 +91,13 @@ func (g *Game) rematch() (tea.Model, tea.Cmd) {
 		swapped = colourWhite
 	}
 	g.setup.Colour = swapped
+	if g.matchLevelID != 0 {
+		g.setup.OpponentID = g.matchLevelID
+	}
+	if g.matchTCID != "" {
+		g.setup.TimeControlID = g.matchTCID
+	}
+	g.reconcileSetup()
 	g.leaveMatch()
 	g.setup.Starting = true
 	return g, g.startMatchCmd()

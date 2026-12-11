@@ -1,6 +1,19 @@
+# The four opponents. `id` is the stable level number persisted in the matches
+# table (white_bot / black_bot); nothing here is stored by name, so a name,
+# persona or blurb can be reworded without touching a saved game.
+#
+# `persona` is the chess piece that stands for the bot on screen: its token on
+# the Play page and in setup, and the name its games carry ("vs BISHOP"). It is
+# one of pawn, knight, bishop, rook, queen or king; the screens have art for all
+# six. `blurb` is the one line shown beside it when choosing an opponent. Both
+# are optional, so an older CHESS_DATA_DIR keeps loading: a level with no persona
+# is shown by its name, as a pawn.
+
 [[level]]
 id = 1
 name = "Low"
+persona = "Pawn"
+blurb = "Blunders often. A gentle first game."
 native_depth = 1
 blunder_pct = 25
 min_think_ms = 1
@@ -9,6 +22,8 @@ max_think_ms = 40
 [[level]]
 id = 2
 name = "Easy"
+persona = "Knight"
+blurb = "Spots free material and takes it."
 native_depth = 2
 blunder_pct = 0
 min_think_ms = 1
@@ -17,6 +32,8 @@ max_think_ms = 80
 [[level]]
 id = 3
 name = "Normal"
+persona = "Bishop"
+blurb = "Thinks a few moves ahead. A fair fight."
 native_depth = 4
 blunder_pct = 0
 min_think_ms = 1
@@ -25,6 +42,8 @@ max_think_ms = 200
 [[level]]
 id = 4
 name = "Hard"
+persona = "Queen"
+blurb = "Calculates deep and punishes loose pieces."
 native_depth = 8
 blunder_pct = 0
 min_think_ms = 1

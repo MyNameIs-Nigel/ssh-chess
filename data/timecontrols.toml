@@ -1,9 +1,12 @@
 # Presets offered on the lobby screen. `id` is stable and persisted in
-# matches.time_control; `label` is display-only and may change freely.
+# matches.time_control; `label` is display-only and may change freely. `kind` is
+# the word under the time on setup's chips ("blitz"); it is optional, and a preset
+# without one shows its time alone.
 
 [[timecontrol]]
 id           = "bullet-1-0"
 label        = "1+0 BULLET"
+kind         = "bullet"
 initial_ms   = 60000
 increment_ms = 0
 order        = 10
@@ -11,6 +14,7 @@ order        = 10
 [[timecontrol]]
 id           = "blitz-3-2"
 label        = "3+2 BLITZ"
+kind         = "blitz"
 initial_ms   = 180000
 increment_ms = 2000
 order        = 20
@@ -18,6 +22,7 @@ order        = 20
 [[timecontrol]]
 id           = "blitz-5-3"
 label        = "5+3 BLITZ"
+kind         = "blitz"
 initial_ms   = 300000
 increment_ms = 3000
 order        = 30
@@ -25,6 +30,7 @@ order        = 30
 [[timecontrol]]
 id           = "rapid-10-0"
 label        = "10+0 RAPID"
+kind         = "rapid"
 initial_ms   = 600000
 increment_ms = 0
 order        = 40
@@ -32,6 +38,7 @@ order        = 40
 [[timecontrol]]
 id           = "untimed"
 label        = "UNTIMED"
+kind         = "untimed"
 initial_ms   = 0
 increment_ms = 0
 untimed      = true

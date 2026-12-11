@@ -13,10 +13,13 @@ import (
 type Band struct {
 	Version string
 	// Right is the screen's own line, right-aligned: the opponent and the
-	// time control on the board, a handle and a record on a dashboard. It is
-	// the first thing to give way when the row is too narrow; the mark never
-	// does.
+	// time control on the board. It is the first thing to give way when the row
+	// is too narrow; the mark never does.
 	Right string
+	// Handle and Record are the dashboard's right side instead of Right: who
+	// is playing, in bold ink, and their tally in muted, with the record the
+	// first of the two to be dropped when they do not both fit.
+	Handle, Record string
 }
 
 // bandMargin is the gap between the band's content and the edge of the
@@ -46,9 +49,35 @@ func DrawBand(cv *canvas.Canvas, t theme.ChromeTheme, b Band, r canvas.Rect) {
 		x = cv.Text(x+1, r.Y, versionLabel(b.Version), onBand(s.Faint, t))
 	}
 
-	if b.Right != "" && end-x > 4 {
-		right := ansi.Truncate(b.Right, end-x-2, t.Ellipsis())
-		cv.TextRight(end, r.Y, right, onBand(s.Subtle, t))
+	room := end - x - 2 // what the right side may use: a gap after the version
+	if room < 3 {
+		return
+	}
+	switch {
+	case b.Handle != "" || b.Record != "":
+		drawIdentity(cv, t, s, b, end, r.Y, room)
+	case b.Right != "":
+		cv.TextRight(end, r.Y, ansi.Truncate(b.Right, room, t.Ellipsis()), onBand(s.Subtle, t))
+	}
+}
+
+// drawIdentity draws the handle and record right-aligned to end. Who is playing
+// matters more than their tally, so the record is drawn only when the whole
+// handle fits beside it; otherwise it goes, and the handle is cut with an
+// ellipsis only when it alone is too long.
+func drawIdentity(cv *canvas.Canvas, t theme.ChromeTheme, s canvas.Styles, b Band, end, y, room int) {
+	const gap = 2
+	if b.Record != "" {
+		if rw := canvas.Width(b.Record); b.Handle == "" || rw+gap+canvas.Width(b.Handle) <= room {
+			cv.TextRight(end, y, b.Record, onBand(s.Dim, t))
+			end -= rw + gap
+			room -= rw + gap
+		}
+	}
+	if b.Handle != "" && room >= 3 {
+		st := onBand(s.Ink, t)
+		st.Attr |= canvas.Bold
+		cv.TextRight(end, y, ansi.Truncate(b.Handle, room, t.Ellipsis()), st)
 	}
 }
 

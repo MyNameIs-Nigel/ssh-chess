@@ -10,7 +10,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
-	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -33,7 +32,7 @@ func TestControlSizesAreExact(t *testing.T) {
 	c := Control{
 		ID:          "play.bot",
 		Title:       "PLAY A BOT",
-		Description: "Six strengths and five time controls to choose from before you start.",
+		Description: "Four bots and five time controls to choose from before you start.",
 		Meta:        "READY",
 	}
 	for _, th := range theme.ChromeAll() {
@@ -153,9 +152,13 @@ func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
 	allowed := map[string]bool{"": true, "0": true, "1": true, "2": true, "7": true, "22": true, "27": true}
 	sgr := regexp.MustCompile("\x1b\\[([0-9;]*)m")
 
-	tabs, _ := RenderTabs(th, fourTabs(), 80)
+	tabsCv := canvas.NewFor(th, 80, 1)
+	DrawTabs(tabsCv, th, fourTabs(), canvas.Rect{W: 80, H: 1})
+	tabs := tabsCv.String()
 	badge := RenderBadge(th, "3 LIVE", Warning, 20)
-	keybar := RenderKeybar(th, []KeyHint{{Key: "ENTER", Label: "select"}, {Key: "esc", Label: "back"}}, 80)
+	keyCv := canvas.NewFor(th, 80, 2)
+	DrawKeybar(keyCv, th, []KeyHint{{Key: "ENTER", Label: "select"}, {Key: "esc", Label: "back"}}, canvas.Rect{W: 80, H: 2})
+	keybar := keyCv.String()
 	dialog, _ := RenderDialog(th, Dialog{
 		Title: "CONFIRM — resign?", Body: "Your opponent will win · this cannot be undone.",
 		Actions: []Control{{ID: "ok", Title: "RESIGN", Variant: Danger}, {ID: "cancel", Title: "CANCEL"}},
@@ -177,114 +180,6 @@ func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
 	}
 }
 
-func fourTabs() []Tab {
-	return []Tab{
-		{ID: "tabs.play", Label: "PLAY", Active: true},
-		{ID: "tabs.games", Label: "GAMES"},
-		{ID: "tabs.profile", Label: "PROFILE"},
-		{ID: "tabs.help", Label: "HELP"},
-	}
-}
-
-// TestTabsFullyNamedAt80Columns is the acceptance floor: all four canonical
-// labels must survive uncut at the narrowest supported terminal.
-func TestTabsFullyNamedAt80Columns(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
-		out, rects := RenderTabs(th, fourTabs(), 80)
-		stripped := ansi.Strip(out)
-		for _, label := range []string{"PLAY", "GAMES", "PROFILE", "HELP"} {
-			if !strings.Contains(stripped, label) {
-				t.Errorf("%s: tab strip at 80 columns dropped %q:\n%s", th.Name, label, stripped)
-			}
-		}
-		if len(rects) != 4 {
-			t.Fatalf("%s: got %d tab rectangles, want 4", th.Name, len(rects))
-		}
-	}
-}
-
-// TestTabsConnectedStripAtEveryBand checks the active/inactive bottom-border
-// rule at all three responsive widths.
-func TestTabsConnectedStripAtEveryBand(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
-		for _, w := range []int{80, 100, 120} {
-			out, rects := RenderTabs(th, fourTabs(), w)
-			assertExact(t, out, w, 2)
-			lines := strings.Split(ansi.Strip(out), "\n")
-			row2 := lines[1]
-			runes := []rune(row2)
-
-			active := rects[0] // PLAY is Active in fourTabs.
-			for x := active.X; x < active.X+active.W && x < len(runes); x++ {
-				if runes[x] != ' ' {
-					t.Fatalf("%s w=%d: active tab's row2 col %d = %q, want blank (no bottom border)",
-						th.Name, w, x, string(runes[x]))
-				}
-			}
-
-			inactive := rects[1] // GAMES is inactive.
-			ruleRune := []rune(th.Border.H)[0]
-			hasRule := false
-			for x := inactive.X; x < inactive.X+inactive.W && x < len(runes); x++ {
-				if runes[x] == ruleRune {
-					hasRule = true
-				}
-			}
-			if !hasRule {
-				t.Fatalf("%s w=%d: inactive tab has no bottom border in row2: %q", th.Name, w, row2)
-			}
-		}
-	}
-}
-
-// TestTabsActiveFocusedRemainDistinctStates checks Active and Focused do not
-// collapse into the same rendering.
-func TestTabsActiveFocusedRemainDistinctStates(t *testing.T) {
-	th := theme.DefaultChrome()
-	active, _ := RenderTabs(th, []Tab{{ID: "a", Label: "PLAY", Active: true}}, 40)
-	focused, _ := RenderTabs(th, []Tab{{ID: "a", Label: "PLAY", Focused: true}}, 40)
-	if ansi.Strip(active) == ansi.Strip(focused) {
-		t.Fatal("an Active tab and a merely Focused tab render identically")
-	}
-}
-
-// TestTabsDropBadgeBeforeTruncatingLabel: a badge disappears before the
-// label it belongs to is cut.
-func TestTabsDropBadgeBeforeTruncatingLabel(t *testing.T) {
-	th := theme.DefaultChrome()
-	tabs := []Tab{
-		{ID: "a", Label: "PLAY", Badge: "NEW", Active: true},
-		{ID: "b", Label: "GAMES", Badge: "3"},
-		{ID: "c", Label: "PROFILE"},
-		{ID: "d", Label: "HELP"},
-	}
-	// Wide enough for all four full labels but not for all four badges too.
-	out, _ := RenderTabs(th, tabs, 42)
-	stripped := ansi.Strip(out)
-	for _, label := range []string{"PLAY", "GAMES", "PROFILE", "HELP"} {
-		if !strings.Contains(stripped, label) {
-			t.Fatalf("label %q was truncated before its badge was dropped:\n%s", label, stripped)
-		}
-	}
-}
-
-// TestTabsLongLabelNeverOverflows: a pathologically long label must still
-// produce an exact-width strip rather than an over-wide row.
-func TestTabsLongLabelNeverOverflows(t *testing.T) {
-	tabs := []Tab{
-		{ID: "a", Label: strings.Repeat("VERYLONGTAB ", 8), Active: true, Badge: strings.Repeat("N", 20)},
-		{ID: "b", Label: "GAMES", Badge: "3"},
-		{ID: "c", Label: "PROFILE"},
-		{ID: "d", Label: "HELP"},
-	}
-	for _, th := range theme.ChromeAll() {
-		for _, w := range []int{80, 100, 120} {
-			out, _ := RenderTabs(th, tabs, w)
-			assertExact(t, out, w, 2)
-		}
-	}
-}
-
 func TestBadgeTruncatesAndOmits(t *testing.T) {
 	th := theme.DefaultChrome()
 	if got := RenderBadge(th, "", Ordinary, 20); got != "" {
@@ -300,48 +195,6 @@ func TestBadgeTruncatesAndOmits(t *testing.T) {
 	long := RenderBadge(th, "A VERY LONG STATUS LABEL", Ordinary, 10)
 	if got := lipgloss.Width(long); got > 10 {
 		t.Fatalf("RenderBadge over-wide result is %d columns, want <=10", got)
-	}
-}
-
-// TestKeybarPriorityDrop checks that low-priority hints drop before the
-// output ever exceeds its budget, and that the row is always exactly one
-// line of the requested width.
-func TestKeybarPriorityDrop(t *testing.T) {
-	hints := []KeyHint{
-		{Key: "ENTER", Label: "select"},
-		{Key: "esc", Label: "back"},
-		{Key: "?", Label: "help"},
-		{Key: "tab", Label: "next region"},
-		{Key: "ctrl+c", Label: "disconnect"},
-	}
-	th := theme.DefaultChrome()
-
-	wide := RenderKeybar(th, hints, 100)
-	if !strings.Contains(ansi.Strip(wide), "ENTER") {
-		t.Fatal("wide keybar dropped the highest-priority hint")
-	}
-
-	narrow := RenderKeybar(th, hints, 20)
-	if !strings.Contains(ansi.Strip(narrow), "ENTER") {
-		t.Fatal("narrow keybar dropped the highest-priority hint before a lower one")
-	}
-	if strings.Contains(ansi.Strip(narrow), "disconnect") {
-		t.Fatal("narrow keybar kept the lowest-priority hint instead of dropping it")
-	}
-	for _, w := range []int{0, 1, 20, 40, 80, 120} {
-		out := RenderKeybar(th, hints, w)
-		if w == 0 {
-			if out != "" {
-				t.Fatalf("RenderKeybar(width=0) = %q, want empty", out)
-			}
-			continue
-		}
-		if got := lipgloss.Width(out); got != w {
-			t.Fatalf("RenderKeybar width %d produced %d columns", w, got)
-		}
-		if strings.Contains(out, "\n") {
-			t.Fatalf("RenderKeybar wrapped onto a second row at width %d", w)
-		}
 	}
 }
 
@@ -373,53 +226,6 @@ func TestDialogZeroValueRendersSafely(t *testing.T) {
 		assertExact(t, out, 30, 8)
 		if rects != nil {
 			t.Fatalf("%s: a zero-value dialog produced %d rects, want none", th.Name, len(rects))
-		}
-	}
-}
-
-// TestDialogGridColumnsProduceMultipleRows checks the chooser-style grid
-// layout: six actions at Columns:2 must land in three distinct rows, each
-// with two rects sharing that row's Y, and no rect crossing outside the
-// panel it was drawn into.
-func TestDialogGridColumnsProduceMultipleRows(t *testing.T) {
-	actions := make([]Control, 6)
-	for i := range actions {
-		actions[i] = Control{ID: focus.ID(strings.Repeat("x", i+1)), Title: "OPT"}
-	}
-	th := theme.DefaultChrome()
-	d := Dialog{Title: "CHOOSE", Actions: actions, Columns: 2}
-	out, rects := RenderDialog(th, d, 70, 20)
-	assertExact(t, out, 70, 20)
-	if len(rects) != 6 {
-		t.Fatalf("got %d rects, want 6", len(rects))
-	}
-	rows := map[int]int{}
-	for _, r := range rects {
-		rows[r.Y]++
-		if r.X < 0 || r.Y < 0 || r.X+r.W > 70 || r.Y+r.H > 20 {
-			t.Errorf("rect %+v falls outside the 70x20 panel", r)
-		}
-	}
-	if len(rows) != 3 {
-		t.Fatalf("got %d distinct rows, want 3 (six actions at two columns)", len(rows))
-	}
-	for y, n := range rows {
-		if n != 2 {
-			t.Errorf("row %d has %d actions, want 2", y, n)
-		}
-	}
-}
-
-// TestTabsZeroValueRendersSafely checks a zero-value Tab and an empty slice.
-func TestTabsZeroValueRendersSafely(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
-		out, rects := RenderTabs(th, []Tab{{}}, 30)
-		assertExact(t, out, 30, 2)
-		if len(rects) != 1 {
-			t.Fatalf("%s: zero-value tab produced %d rectangles, want 1", th.Name, len(rects))
-		}
-		if out, rects := RenderTabs(th, nil, 30); out != "" || rects != nil {
-			t.Fatalf("%s: RenderTabs with no tabs = %q/%v, want empty", th.Name, out, rects)
 		}
 	}
 }
@@ -616,7 +422,7 @@ func TestDialogBodyIsStyledAndInsetFromTheBorder(t *testing.T) {
 // exactly where its card was drawn — its corners are border cells.
 func TestDialogRectsAreTheDrawnControls(t *testing.T) {
 	th, _ := theme.ChromeByName("clubhouse")
-	d := Dialog{Title: "CHOOSE", Columns: 2, Actions: []Control{
+	d := Dialog{Title: "CHOOSE", Actions: []Control{
 		{ID: "a", Title: "A"}, {ID: "b", Title: "B"}, {ID: "c", Title: "C", Focused: true},
 	}}
 	cv, rects := DialogCanvas(th, d, 50, 14)
@@ -625,18 +431,6 @@ func TestDialogRectsAreTheDrawnControls(t *testing.T) {
 			if g := cv.At(p[0], p[1]).Glyph; !strings.ContainsAny(g, "┌┐└┘") {
 				t.Errorf("rect %s corner %v holds %q, want a border corner", r.ID, p, g)
 			}
-		}
-	}
-}
-
-func TestFocusedTabIsMarkedWithoutReverseVideo(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
-		out, _ := RenderTabs(th, []Tab{{ID: "a", Label: "PLAY", Active: true}, {ID: "b", Label: "GAMES", Focused: true}}, 40)
-		if sgrParams(out)["7"] {
-			t.Errorf("%s: a focused tab is reverse video", th.Name)
-		}
-		if !strings.Contains(ansi.Strip(out), th.Glyph("arrow")+" GAMES") {
-			t.Errorf("%s: focused tab has no marker:\n%s", th.Name, ansi.Strip(out))
 		}
 	}
 }

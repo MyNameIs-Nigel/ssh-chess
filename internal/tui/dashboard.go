@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -55,6 +56,19 @@ func (t tabID) label() string {
 		return "HELP"
 	}
 	return "PLAY"
+}
+
+// key is the key that switches to the tab, drawn before its label.
+func (t tabID) key() string {
+	switch t {
+	case tabGames:
+		return "2"
+	case tabProfile:
+		return "3"
+	case tabHelp:
+		return "?"
+	}
+	return "1"
 }
 
 func tabFromFocusID(id focus.ID) (tabID, bool) {
@@ -143,21 +157,77 @@ func (g *Game) tabItems() []focus.Item {
 	return items
 }
 
+// botFocusID is the focus id of one of the bots on the Play a Bot card.
+func botFocusID(level int) focus.ID { return focus.ID("content.bot." + strconv.Itoa(level)) }
+
+// playContentItems is the Play page's focus geometry. It reads as the page
+// does, top to bottom: Resume (when there is a game), then Play a Bot with the
+// bots on its card to its right, then Multiplayer. Up and down walk the rows
+// (playMove); left and right walk within one.
 func (g *Game) playContentItems() []focus.Item {
 	var items []focus.Item
 	row := 0
 	if g.resumeAvailable() || g.resumeLoading() {
-		items = append(items, focus.Item{ID: "content.resume", Region: focus.RegionContent, Row: row, Col: 0})
+		items = append(items, focus.Item{ID: "content.resume", Region: focus.RegionContent, Row: row})
 		row++
 	}
-	cols := contentColumns(g.width)
-	peers := []focus.ID{"content.playbot", "content.multiplayer"}
-	for i, id := range peers {
-		items = append(items, focus.Item{
-			ID: id, Region: focus.RegionContent, Row: row + i/cols, Col: i % cols,
-		})
+	items = append(items, focus.Item{ID: "content.playbot", Region: focus.RegionContent, Row: row})
+	ladder := g.playHasLadder()
+	for i, lv := range g.deps.Content.BotLevels {
+		// A ladder lists the bots down the card, a row each; otherwise they stand
+		// along it, to the right of the card's own place.
+		if ladder {
+			items = append(items, focus.Item{ID: botFocusID(lv.ID), Region: focus.RegionContent, Row: row + 1 + i})
+		} else {
+			items = append(items, focus.Item{ID: botFocusID(lv.ID), Region: focus.RegionContent, Row: row, Col: i + 1})
+		}
 	}
+	if ladder {
+		row += len(g.deps.Content.BotLevels)
+	}
+	row++
+	items = append(items, focus.Item{ID: "content.multiplayer", Region: focus.RegionContent, Row: row})
 	return items
+}
+
+// playHasLadder asks the view whether the Play page at this terminal size lists
+// the bots as a ladder, so that the arrow keys walk what is drawn.
+func (g *Game) playHasLadder() bool {
+	var card *view.ResumeCard
+	switch {
+	case g.resumeAvailable():
+		card = g.resumeCardNow()
+	case g.resumeLoading():
+		card = &view.ResumeCard{Loading: true}
+	}
+	w, h := g.termSize()
+	return view.PlayHasLadder(w, h, card, g.appearance.ASCIIOnly(), len(g.deps.Content.BotLevels))
+}
+
+// playMove is up and down on the Play page: to the first control of the row
+// above or below. focus.Move cannot, because it only moves between controls in
+// the same column and the bots on a card are a row of their own.
+func (g *Game) playMove(dir focus.Direction) {
+	layout := g.dashboardLayout()
+	var cur *focus.Item
+	for i := range layout.Items {
+		if layout.Items[i].ID == g.dash.Focus.Item {
+			cur = &layout.Items[i]
+		}
+	}
+	if cur == nil {
+		return
+	}
+	want := cur.Row - 1
+	if dir == focus.Down {
+		want = cur.Row + 1
+	}
+	for _, it := range layout.Items {
+		if it.Region == focus.RegionContent && it.Row == want && it.Col == 0 {
+			g.dash.Focus = focus.State{Region: it.Region, Item: it.ID}
+			return
+		}
+	}
 }
 
 func (g *Game) gamesContentItems() []focus.Item {
@@ -275,6 +345,12 @@ func (g *Game) handleDashboardKey(key string) (tea.Model, tea.Cmd) {
 		return g.activate(g.dash.Focus.Item)
 	case "esc":
 		return g.handleDashboardEscape()
+	case "1":
+		return g, g.gotoTab(tabPlay)
+	case "2":
+		return g, g.gotoTab(tabGames)
+	case "3":
+		return g, g.gotoTab(tabProfile)
 	case "?":
 		g.openHelp()
 		return g, nil
@@ -319,7 +395,11 @@ func (g *Game) handleDirection(dir focus.Direction) (tea.Model, tea.Cmd) {
 	if isAppearancePillID(g.dash.Focus.Item) && (dir == focus.Left || dir == focus.Right) {
 		return g.cycleAppearancePill(dir)
 	}
-	g.dash.Focus = focus.Move(g.dash.Focus, g.dashboardLayout(), dir)
+	if g.dash.Tab == tabPlay && g.dash.Focus.Region == focus.RegionContent && (dir == focus.Up || dir == focus.Down) {
+		g.playMove(dir)
+	} else {
+		g.dash.Focus = focus.Move(g.dash.Focus, g.dashboardLayout(), dir)
+	}
 	g.rememberTabFocus()
 	return g, nil
 }
@@ -386,6 +466,10 @@ func (g *Game) activate(id focus.ID) (tea.Model, tea.Cmd) {
 	case strings.HasPrefix(s, "appearance.size."):
 		return g, g.selectSize(strings.TrimPrefix(s, "appearance.size."))
 	}
+	if n, ok := trimIntSuffix(s, "content.bot."); ok {
+		g.openSetup(id, n)
+		return g, nil
+	}
 	switch id {
 	case "content.resume":
 		if g.resumeAvailable() {
@@ -393,9 +477,7 @@ func (g *Game) activate(id focus.ID) (tea.Model, tea.Cmd) {
 		}
 		return g, nil
 	case "content.playbot":
-		g.screen = scrSetup
-		g.initSetup()
-		g.setup.Focus = focus.State{Region: focus.RegionContent, Item: "setup.opponent"}
+		g.openSetup(id, 0)
 		return g, nil
 	case "content.multiplayer":
 		g.openDialog(dialogLocked, "MULTIPLAYER — LOCKED", multiplayerLockedBody(), g.dash.Focus)
@@ -416,61 +498,111 @@ func (g *Game) activate(id focus.ID) (tea.Model, tea.Cmd) {
 // --- View assembly ---------------------------------------------------------
 
 func (g *Game) shellView() view.ShellView {
+	return g.shellViewFor(g.dash.Focus, g.dashboardHints(), g.dash.Tab)
+}
+
+// shellViewFor is the band, tabs and keys a dashboard page is drawn under, with
+// active the tab shown as chosen and focus the page's one focused item. The tab
+// strip is shown as focused only when focus is in it.
+func (g *Game) shellViewFor(f focus.State, hints []component.KeyHint, active tabID) view.ShellView {
 	tabs := make([]component.Tab, len(tabOrder))
 	for i, t := range tabOrder {
 		tabs[i] = component.Tab{
 			ID:      t.focusID(),
 			Label:   t.label(),
-			Active:  t == g.dash.Tab,
-			Focused: g.dash.Focus.Region == focus.RegionTabs && g.dash.Focus.Item == t.focusID(),
+			Key:     t.key(),
+			Active:  t == active,
+			Focused: f.Region == focus.RegionTabs && f.Item == t.focusID(),
 		}
 	}
 	return view.ShellView{
 		Handle:  g.handle,
 		Version: version.Version,
+		Record:  view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
 		Tabs:    tabs,
-		Focus:   g.dash.Focus,
-		Hints:   g.dashboardHints(),
+		Focus:   f,
+		Hints:   hints,
 	}
 }
 
+// dashboardHints is the footer: the keys that do something right now, most
+// useful first so a narrow terminal drops the least useful from the end.
 func (g *Game) dashboardHints() []component.KeyHint {
+	if g.dash.Tab == tabPlay && g.dash.Focus.Region == focus.RegionContent {
+		return []component.KeyHint{
+			{Key: "↑↓", Label: "move"}, {Key: "enter", Label: g.playEnterLabel()},
+			{Key: "1-3", Label: "tabs"}, {Key: "?", Label: "help"}, {Key: "q", Label: "leave"},
+		}
+	}
 	hints := []component.KeyHint{
 		{Key: "tab", Label: "next region"},
 		{Key: "arrows", Label: "move"},
 		{Key: "enter", Label: "select"},
+		{Key: "1-3", Label: "tabs"},
 	}
 	if g.dash.Tab != tabHelp {
 		hints = append(hints, component.KeyHint{Key: "?", Label: "help"})
 	}
-	hints = append(hints, component.KeyHint{Key: "q", Label: "disconnect"})
-	return hints
+	return append(hints, component.KeyHint{Key: "q", Label: "leave"})
+}
+
+// playEnterLabel names what enter does on the focused control of the Play page.
+func (g *Game) playEnterLabel() string {
+	id := string(g.dash.Focus.Item)
+	switch {
+	case id == "content.resume":
+		return "resume"
+	case id == "content.multiplayer":
+		return "details"
+	case strings.HasPrefix(id, "content.bot."):
+		if n, ok := trimIntSuffix(id, "content.bot."); ok {
+			if lv, ok := g.deps.Content.BotLevel(n); ok {
+				return "new game vs " + strings.ToLower(lv.Display())
+			}
+		}
+	}
+	return "new game"
+}
+
+// numberWord spells a small count, for copy like "Four bots".
+func numberWord(n int) string {
+	words := []string{"No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"}
+	if n >= 0 && n < len(words) {
+		return words[n]
+	}
+	return strconv.Itoa(n)
 }
 
 func (g *Game) playView() view.PlayView {
+	c := g.deps.Content
+	nBots, nClocks := len(c.BotLevels), len(c.TimeControls)
+	desc := fmt.Sprintf("%s %s, %s time %s, a real clock.", numberWord(nBots), plural(nBots, "bot", "bots"),
+		strings.ToLower(numberWord(nClocks)), plural(nClocks, "control", "controls"))
+	bots := make([]view.BotToken, len(c.BotLevels))
+	for i, lv := range c.BotLevels {
+		bots[i] = view.BotToken{
+			ID: botFocusID(lv.ID), Piece: personaPiece(lv.PersonaPiece()), Name: strings.ToUpper(lv.Name),
+			Persona: lv.Display(), Level: lv.ID, LevelName: strings.ToLower(lv.Name), Blurb: lv.Blurb,
+		}
+	}
 	v := view.PlayView{
-		Shell: g.shellView(),
-		PlayBot: component.Control{
-			ID: "content.playbot", Title: "PLAY A BOT",
-			Description: "Six strengths and five time controls to choose from.",
-			Variant:     component.Primary,
-			Focused:     g.dash.Focus.Item == "content.playbot",
-		},
+		Shell:   g.shellView(),
+		PlayBot: component.Control{ID: "content.playbot", Title: "PLAY A BOT", Description: desc},
+		Bots:    bots,
 		Multi: component.Control{
 			ID: "content.multiplayer", Title: "MULTIPLAYER",
-			Description: "Quick match, a challenge, or a friend code.",
-			Locked:      multiplayerLocked, Meta: "arrives in a future release",
-			Focused: g.dash.Focus.Item == "content.multiplayer",
+			Description: "Quick match, challenges and friend codes.",
+			Locked:      multiplayerLocked,
 		},
 	}
 	switch {
 	case g.resumeAvailable():
 		v.Resume = g.resumeCardNow()
 	case g.resumeLoading():
-		// Honest loading state (00-ux-vision, "Honest states"): a resumable
-		// match is attached but its snapshot has not arrived, so activation
-		// is a no-op (see activate's content.resume case) until it does.
-		v.Resume = &view.ResumeCard{Opponent: "your unfinished game", TimeControl: "loading…"}
+		// Honest loading state: a resumable match is attached but its snapshot
+		// has not arrived, so activation is a no-op (see activate's
+		// content.resume case) until it does.
+		v.Resume = &view.ResumeCard{Loading: true}
 	}
 	return v
 }
@@ -553,4 +685,19 @@ func (g *Game) helpView() view.HelpView {
 			Focused:     g.dash.Focus.Item == "footer.disconnect",
 		},
 	}
+}
+
+// trimIntSuffix reads the number after prefix in s: "content.bot.3" with the
+// prefix "content.bot." is 3. It reports false when s does not start with the
+// prefix or what follows is not a plain number.
+func trimIntSuffix(s, prefix string) (int, bool) {
+	rest, ok := strings.CutPrefix(s, prefix)
+	if !ok || rest == "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	if err != nil || n < 0 {
+		return 0, false
+	}
+	return n, true
 }

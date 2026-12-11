@@ -36,7 +36,7 @@ persist.
 
 By the end of Phase 2 you can:
 
-- Choose a bot strength (six levels) and a time control (bullet through rapid, or untimed).
+- Choose a bot strength (four levels) and a time control (bullet through rapid, or untimed).
 - Play a full legal game — castling, en passant, promotion, threefold repetition, the 50-move
   rule, insufficient material — with a clock that flags you if you dawdle.
 - Disconnect mid-game and find the position, the clock and the move list waiting when you return.
@@ -92,7 +92,7 @@ be wrong, change it *here* first, then update every doc that cites it.
 | Bot strength | Stockfish over UCI, native negamax fallback | `phase2/03` |
 | Clocks | Server-authoritative, real-time, from Phase 1 | `01-…-architecture.md`, `phase2/02` |
 | Time controls | 1+0, 3+2, 5+3, 10+0, untimed | `data/timecontrols.toml`, `phase2/05` |
-| Bot levels | Six: PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING | `data/botlevels.toml`, `phase2/03` |
+| Bot levels | Four, each a piece: PAWN (Low), KNIGHT (Easy), BISHOP (Normal), QUEEN (Hard) | `data/botlevels.toml`, `phase2/03` |
 | Matchmaking | Unrated; pair by longest wait; plus challenge codes | `phase3/01` |
 | Disconnect policy | Clock keeps running; reconnect any time | `phase3/02` |
 | Input | Cursor + mouse + typed algebraic, all three | `phase1/04` |
