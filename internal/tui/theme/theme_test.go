@@ -40,29 +40,31 @@ func defaultAppearance() Appearance {
 
 func TestRegistry(t *testing.T) {
 	chromes, boards := ChromeAll(), BoardAll()
-	if len(chromes) != 5 {
-		t.Fatalf("ChromeAll() returned %d themes, want 5", len(chromes))
+	if len(chromes) != 6 {
+		t.Fatalf("ChromeAll() returned %d themes, want 6", len(chromes))
 	}
-	if len(boards) != 5 {
-		t.Fatalf("BoardAll() returned %d themes, want 5", len(boards))
+	if len(boards) != 6 {
+		t.Fatalf("BoardAll() returned %d themes, want 6", len(boards))
 	}
-	if got := DefaultChrome().Name; got != "ivory" {
-		t.Fatalf("DefaultChrome().Name = %q, want ivory — the high-contrast tournament look every "+
-			"player can read regardless of their own terminal's colour scheme", got)
+	if got := DefaultChrome().Name; got != "clubhouse" {
+		t.Fatalf("DefaultChrome().Name = %q, want clubhouse — the finished GAMBIT look", got)
 	}
-	if got := DefaultBoard().Name; got != "ivory" {
-		t.Fatalf("DefaultBoard().Name = %q, want ivory", got)
-	}
-
-	want := []string{"phosphor", "ivory", "brutalist", "neon", "parchment"}
-	if got := ChromeNames(); strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("ChromeNames() = %v, want %v (registration order is display order)", got, want)
-	}
-	if got := BoardNames(); strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("BoardNames() = %v, want %v (registration order is display order)", got, want)
+	if got := DefaultBoard().Name; got != "walnut" {
+		t.Fatalf("DefaultBoard().Name = %q, want walnut", got)
 	}
 
-	for _, name := range want {
+	// Registration order is display order. The two registries no longer share
+	// names: the default pairing is clubhouse chrome with the walnut board.
+	wantChrome := []string{"clubhouse", "phosphor", "ivory", "brutalist", "neon", "parchment"}
+	wantBoard := []string{"walnut", "phosphor", "ivory", "brutalist", "neon", "parchment"}
+	if got := ChromeNames(); strings.Join(got, ",") != strings.Join(wantChrome, ",") {
+		t.Fatalf("ChromeNames() = %v, want %v (registration order is display order)", got, wantChrome)
+	}
+	if got := BoardNames(); strings.Join(got, ",") != strings.Join(wantBoard, ",") {
+		t.Fatalf("BoardNames() = %v, want %v (registration order is display order)", got, wantBoard)
+	}
+
+	for _, name := range wantChrome {
 		th, ok := ChromeByName(name)
 		if !ok {
 			t.Fatalf("ChromeByName(%q) not found", name)
@@ -76,7 +78,8 @@ func TestRegistry(t *testing.T) {
 		if th.Border.H == "" || th.Border.V == "" || th.Border.TL == "" {
 			t.Errorf("chrome %s has an incomplete border set", name)
 		}
-
+	}
+	for _, name := range wantBoard {
 		bd, ok := BoardByName(name)
 		if !ok {
 			t.Fatalf("BoardByName(%q) not found", name)
@@ -348,21 +351,22 @@ func TestRule(t *testing.T) {
 
 func TestSortedNamesIsStableForErrorMessages(t *testing.T) {
 	got := ChromeSortedNames()
-	want := []string{"brutalist", "ivory", "neon", "parchment", "phosphor"}
+	want := []string{"brutalist", "clubhouse", "ivory", "neon", "parchment", "phosphor"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("ChromeSortedNames() = %v, want %v", got, want)
 	}
 	// ChromeNames() must not be perturbed by ChromeSortedNames sorting a
 	// shared slice.
-	if ChromeNames()[0] != "phosphor" {
+	if ChromeNames()[0] != "clubhouse" {
 		t.Fatal("ChromeSortedNames mutated the registry order")
 	}
 
 	gotBoard := BoardSortedNames()
-	if strings.Join(gotBoard, ",") != strings.Join(want, ",") {
-		t.Fatalf("BoardSortedNames() = %v, want %v", gotBoard, want)
+	wantBoard := []string{"brutalist", "ivory", "neon", "parchment", "phosphor", "walnut"}
+	if strings.Join(gotBoard, ",") != strings.Join(wantBoard, ",") {
+		t.Fatalf("BoardSortedNames() = %v, want %v", gotBoard, wantBoard)
 	}
-	if BoardNames()[0] != "phosphor" {
+	if BoardNames()[0] != "walnut" {
 		t.Fatal("BoardSortedNames mutated the registry order")
 	}
 }
@@ -391,5 +395,115 @@ func TestParseBoardSize(t *testing.T) {
 	}
 	if got := BoardSize(99).String(); got != "auto" {
 		t.Errorf("an unknown size stringifies to %q, want the auto fallback", got)
+	}
+}
+
+// TestClubhouseIsTheDocumentedPalette pins every hex value to the token table
+// in docs/redesign-v2/README.md. Changing one is a design decision, so it
+// should take a change to this test and that table together.
+func TestClubhouseIsTheDocumentedPalette(t *testing.T) {
+	c, ok := ChromeByName("clubhouse")
+	if !ok {
+		t.Fatal("clubhouse is not registered")
+	}
+	for name, pair := range map[string][2]Color{
+		"Ground (Bg)":    {c.Bg, "#0d1512"},
+		"Ground (Panel)": {c.Panel, "#0d1512"},
+		"Band":           {c.Band, "#111c18"},
+		"Lift":           {c.Lift, "#1b2b24"},
+		"Line":           {c.Line, "#2a3c34"},
+		"Ink":            {c.Ink, "#eee6d2"},
+		"Subtle":         {c.Subtle, "#bdb6a2"},
+		"Muted (Dim)":    {c.Dim, "#87958c"},
+		"Faint":          {c.Faint, "#55655c"},
+		"Brass (Accent)": {c.Accent, "#e8b860"},
+		"BrassDim":       {c.AccentDim, "#8f6f37"},
+		"Good":           {c.Good, "#8fdc96"},
+		"Warn":           {c.Warn, "#f4a64a"},
+		"Bad (Danger)":   {c.Danger, "#ff6b5e"},
+	} {
+		if pair[0] != pair[1] {
+			t.Errorf("clubhouse %s = %q, want %q", name, pair[0], pair[1])
+		}
+	}
+	if c.Border.TL != "┌" || c.Border.H != "─" || c.Border.V != "│" {
+		t.Errorf("clubhouse borders must be the light single line, got %+v", c.Border)
+	}
+
+	w, ok := BoardByName("walnut")
+	if !ok {
+		t.Fatal("walnut is not registered")
+	}
+	for name, pair := range map[string][2]Color{
+		"light square": {w.LightSquare, "#c9a774"},
+		"dark square":  {w.DarkSquare, "#86583a"},
+		"white piece":  {w.LightPiece, "#fff9ec"},
+		"black piece":  {w.DarkPiece, "#231c17"},
+	} {
+		if pair[0] != pair[1] {
+			t.Errorf("walnut %s = %q, want %q", name, pair[0], pair[1])
+		}
+	}
+	if w.Squares != SquareTinted {
+		t.Error("walnut must be a tinted board")
+	}
+}
+
+// TestClubhouseTextIsLegible holds every text token to a WCAG ratio on the
+// ground it is drawn on. Body text and anything a player must read to act
+// (ink, subtle, muted, the semantic colours) clears AA; Faint is the one
+// deliberately quiet token — locked and disabled text — and is held to 3:1.
+func TestClubhouseTextIsLegible(t *testing.T) {
+	c, _ := ChromeByName("clubhouse")
+	for _, tc := range []struct {
+		name string
+		fg   Color
+		min  float64
+	}{
+		{"Ink", c.Ink, 7}, {"Subtle", c.Subtle, 7}, {"Dim", c.Dim, 4.5},
+		{"Accent", c.Accent, 7}, {"Good", c.Good, 4.5}, {"Warn", c.Warn, 4.5}, {"Danger", c.Danger, 4.5},
+		{"Faint", c.Faint, 3},
+	} {
+		if got := ContrastRatio(tc.fg, c.Panel); got < tc.min {
+			t.Errorf("%s on the ground is %.2f:1, want >= %.1f:1", tc.name, got, tc.min)
+		}
+	}
+	// A focused card sits on Lift: what is read there must still clear AA.
+	for name, fg := range map[string]Color{"Ink": c.Ink, "Subtle": c.Subtle, "Accent": c.Accent, "Dim": c.Dim} {
+		if got := ContrastRatio(fg, c.Lift); got < 4.5 {
+			t.Errorf("%s on Lift is %.2f:1, want >= 4.5:1", name, got)
+		}
+	}
+}
+
+// TestEveryColouredChromeCarriesTheWholeTokenLadder: renderers rely on the
+// ladder being complete, so a theme that predates it must have it derived.
+func TestEveryColouredChromeCarriesTheWholeTokenLadder(t *testing.T) {
+	for _, c := range ChromeAll() {
+		tokens := map[string]Color{
+			"Band": c.Band, "Lift": c.Lift, "Line": c.Line, "Subtle": c.Subtle, "Faint": c.Faint, "AccentDim": c.AccentDim,
+		}
+		for name, v := range tokens {
+			switch {
+			case c.ASCIIOnly && v != "":
+				t.Errorf("%s (ASCII-only) has a %s token %q; it must stay colourless", c.Name, name, v)
+			case !c.ASCIIOnly && v == "":
+				t.Errorf("%s has no %s token", c.Name, name)
+			}
+		}
+		if !c.ASCIIOnly && c.Lift == c.Panel {
+			t.Errorf("%s: Lift equals Panel, so a focused card would have no fill", c.Name)
+		}
+	}
+}
+
+func TestDimStyleUsesFaintOnlyWhereThereIsNoColour(t *testing.T) {
+	club, _ := ChromeByName("clubhouse")
+	if s := club.DimStyle().Render("x"); strings.Contains(s, "\x1b[2;") || strings.Contains(s, "\x1b[2m") {
+		t.Errorf("a coloured theme must dim by colour alone, got %q", s)
+	}
+	br, _ := ChromeByName("brutalist")
+	if s := br.DimStyle().Render("x"); !strings.Contains(s, "\x1b[2m") {
+		t.Errorf("the plain theme has no colour, so dim text must be faint, got %q", s)
 	}
 }

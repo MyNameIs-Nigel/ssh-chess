@@ -52,7 +52,7 @@ func RenderTabs(t theme.ChromeTheme, tabs []Tab, width int) (string, []TabRect) 
 
 	if remainder := width - x; remainder > 0 {
 		lines[0] += t.Fill(remainder)
-		lines[1] += t.FgBg(t.Dim, t.Panel).Render(strings.Repeat(t.Border.H, remainder))
+		lines[1] += t.FgBg(t.Line, t.Panel).Render(strings.Repeat(t.Border.H, remainder))
 	}
 	lines[0] = t.PadRow(lines[0], width)
 	lines[1] = t.PadRow(lines[1], width)
@@ -119,7 +119,14 @@ func renderTabCell(t theme.ChromeTheme, tab Tab, label, badge string, w int) (ro
 	case tab.Active:
 		labelStyle = t.AccentStyle()
 	case tab.Focused:
-		labelStyle = labelStyle.Reverse(true)
+		labelStyle = t.AccentStyle()
+	}
+
+	// Focus is a marker in the tab's own padding, never reverse video: the
+	// padding cell is there on every tab, so focusing one moves nothing.
+	mark := t.Fill(1)
+	if tab.Focused {
+		mark = t.AccentStyle().Render(t.Glyph("arrow"))
 	}
 
 	content := label
@@ -131,16 +138,16 @@ func renderTabCell(t theme.ChromeTheme, tab Tab, label, badge string, w int) (ro
 	pad := max(0, w-4-lipgloss.Width(content))
 	inner := styled + t.Fill(pad)
 
-	border := t.FgBg(t.Dim, t.Panel)
+	border := t.FgBg(t.Line, t.Panel)
 	if tab.Active {
 		border = t.FgBg(t.Accent, t.Panel)
 	}
 
 	if tab.Active {
-		row1 = border.Render(t.Border.TL) + t.Fill(1) + inner + t.Fill(1) + border.Render(t.Border.TR)
+		row1 = border.Render(t.Border.TL) + mark + inner + t.Fill(1) + border.Render(t.Border.TR)
 		row2 = t.Fill(w)
 	} else {
-		row1 = t.Fill(2) + inner + t.Fill(2)
+		row1 = mark + t.Fill(1) + inner + t.Fill(2)
 		row2 = border.Render(strings.Repeat(t.Border.H, w))
 	}
 	return row1, row2

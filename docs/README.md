@@ -9,10 +9,12 @@ contract that keeps parallel work compatible: read it first, then
 file, then the referenced source in the sibling projects.
 
 **Where the build is:** Phases 1 and 2 are complete — the game is playable against bots, with
-clocks, persistence and a container image. **Redesign/Phase 2.5 is next**: the seven tasks in
-[`redesign/`](redesign/README.md) replace the visual shell before multiplayer work resumes.
-Phase 3 is downstream of `redesign/07` and still starts with `phase3/02` (two human seats), *not*
-`phase3/01`. Two corrections to the completed specs, both found by building them:
+clocks, persistence and a container image. The Phase 2.5 tabbed shell in
+[`redesign/`](redesign/README.md) is built, and its visual vocabulary is being replaced by the
+**Clubhouse overhaul** in [`redesign-v2/`](redesign-v2/README.md), delivered as five pull requests
+(Canvas, Board, Play, Profile, Finish); the Canvas PR is the first. That sequence finishes before
+multiplayer work resumes. Phase 3 is downstream of it and still starts with `phase3/02` (two human
+seats), *not* `phase3/01`. Two corrections to the completed specs, both found by building them:
 `phase2/06`'s ~120 MB image budget is unreachable (Stockfish embeds a ~64 MB evaluation network,
 and it must — an external net file cannot be read from the read-only rootfs the same doc
 requires), and `phase2/05`'s acceptance list says a reconnect "lands on the board" while its own
@@ -75,10 +77,11 @@ allows.
 | `internal/log/` | 1 | `slog` setup |
 | `internal/identity/` | 1 | Direct + proxied identity resolution |
 | `internal/server/` | 1 | wish server, middleware, PTY guard, shutdown hooks |
-| `internal/tui/theme/` | 1, R | Five themes; redesign splits chrome, board and size preferences |
+| `internal/tui/theme/` | 1, R, v2 | Chrome and board themes (Clubhouse and Walnut are the defaults), colour tokens and mixing |
+| `internal/tui/canvas/` | v2 | Pure cell grid every frame is painted on: styled cells, boxes, overlays, pixel blits, run-grouped SGR |
 | `internal/tui/focus/` | R | Semantic focus ids, regions, movement and reflow reconciliation |
 | `internal/tui/component/` | R | Pure tabs, controls, badges, keybars and dialogs |
-| `internal/tui/view/` | 1, R | View-model structs + **pure** render functions. No bubbletea import |
+| `internal/tui/view/` | 1, R, v2 | View-model structs + **pure** render functions drawn onto a canvas. No bubbletea import |
 | `internal/tui/hitbox/` | 1 | Mouse hit registry |
 | `internal/tui/` | 1 | The Bubble Tea model: input, event subscription, view-model assembly |
 | `internal/sim/` | 2 | The pure chess engine: rules, clocks, FEN/SAN/UCI, replay |
@@ -124,6 +127,10 @@ Phase 2.5 — Tabbed TUI Redesign
   R4b:             redesign/05 setup + results + dialogs
                    (after redesign/04; may overlap redesign/06)
   R5:              redesign/07 integration + accessibility + regression
+
+Phase 2.6 — Clubhouse overhaul (redesign-v2, five PRs against main)
+  V1: canvas + tokens + focus    V2: sprites + board    V3: header, Play, setup
+  V4: profile + appearance       V5: result, games, help, dialogs, 80x24, plain
 
 Phase 3 — Multiplayer (Beta)
   3a:              phase3/02 two human seats + reconnect
@@ -219,6 +226,7 @@ Every task file follows the same shape so agents can execute without extra conte
 | [`redesign/05-play-setup-results-and-dialogs.md`](redesign/05-play-setup-results-and-dialogs.md) | Boxed setup/results and shared dialog behavior |
 | [`redesign/06-scalable-board-and-gameplay-layout.md`](redesign/06-scalable-board-and-gameplay-layout.md) | Variable board cells, largest-fit policy and adaptive gameplay layout |
 | [`redesign/07-integration-accessibility-and-regression.md`](redesign/07-integration-accessibility-and-regression.md) | End-to-end, accessibility, responsive and architecture regression gate |
+| [`redesign-v2/README.md`](redesign-v2/README.md) | **Visual overhaul keystone.** Clubhouse tokens, canvas, pixel sprites, per-screen layouts and the five-PR rollout; amends `redesign/00`'s visual vocabulary |
 | [`phase3/01-matchmaking-queue-and-challenges.md`](phase3/01-matchmaking-queue-and-challenges.md) | The queue actor, pairing by wait time, challenge codes |
 | [`phase3/02-two-human-seats-and-reconnect.md`](phase3/02-two-human-seats-and-reconnect.md) | Two human subscribers, presence, reconnect, the running clock |
 | [`phase3/03-spectating.md`](phase3/03-spectating.md) | Spectator subscribers, the watch list, privacy defaults |

@@ -3,14 +3,14 @@
 │┌ PLAY ┐  GAMES    PROFILE    HELP                                                                │
 │        ──────────────────────────────────────────────────────────────────────────────────────────│
 │                                                                                                  │
-│┌ ▸ RESUME ──────────────────────────────────────────────────────────────────────────────────────┐│
-││vs THUNDEROUS KNIGHT #9dm1 · 3+2 BLITZ · move 27 · 0:09.4 · YOUR MOVE                           ││
-││YOUR MOVE                                                                                       ││
+│┌────────────────────────────────────────────────────────────────────────────────────────────────┐│
+││ ▸ RESUME                                                                             YOUR MOVE ││
+││   vs THUNDEROUS KNIGHT #9dm1 · 3+2 BLITZ · move 27 · 0:09.4                                    ││
 │└────────────────────────────────────────────────────────────────────────────────────────────────┘│
-│┌ ▸ PLAY A BOT ────────────────────────────────┐  ┌ ⚿ MULTIPLAYER ───────────────────────────────┐│
-││Six strengths and five time controls to choose│  │Quick match, a challenge, or a friend code.   ││
-││from.                                         │  │                                              ││
-││                                              │  │arrives in a future release                   ││
+│┌──────────────────────────────────────────────┐  ┌──────────────────────────────────────────────┐│
+││   PLAY A BOT                                 │  │   MULTIPLAYER  arrives in a future release ⚿ ││
+││   Six strengths and five time controls to    │  │   Quick match, a challenge, or a friend      ││
+││   choose from.                               │  │   code.                                      ││
 │└──────────────────────────────────────────────┘  └──────────────────────────────────────────────┘│
 │                                                                                                  │
 │                                                                                                  │

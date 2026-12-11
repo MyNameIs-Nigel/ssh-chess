@@ -42,7 +42,7 @@ func (t ChromeTheme) Rule(w int, accent Color) string {
 		return ""
 	}
 	if accent == "" {
-		accent = t.Dim
+		accent = t.Line
 	}
 	return t.FgBg(accent, t.Panel).Render(strings.Repeat(t.Border.H, w))
 }

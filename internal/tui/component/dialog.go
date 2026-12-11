@@ -1,10 +1,9 @@
 package component
 
 import (
-	"strings"
+	"github.com/charmbracelet/x/ansi"
 
-	"charm.land/lipgloss/v2"
-
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
@@ -30,39 +29,54 @@ type DialogActionRect struct {
 // (six opponent levels, five time controls) need more than one row to stay
 // readable; every other dialog leaves Columns at its zero value and keeps
 // the original single-row behaviour.
+//
+// It is the string form of DialogCanvas.
 func RenderDialog(t theme.ChromeTheme, d Dialog, w, h int) (string, []DialogActionRect) {
+	cv, rects := DialogCanvas(t, d, w, h)
+	return t.Fold(cv.String()), rects
+}
+
+// DialogCanvas draws d onto a fresh w-by-h canvas, ready to be placed over a
+// screen with Canvas.Overlay, and returns each action's rectangle relative to
+// that canvas.
+func DialogCanvas(t theme.ChromeTheme, d Dialog, w, h int) (*canvas.Canvas, []DialogActionRect) {
+	cv := canvas.NewFor(t, w, h)
+	s := canvas.StylesFor(t)
+	accent := dialogAccent(t, d.Variant)
+	border := canvas.Style{Fg: accent}
+	cv.Box(canvas.Rect{W: w, H: h}, t.Border, border, "")
+	if w >= 4 && h >= 3 && d.Title != "" {
+		label := t.Border.TitleOpen + d.Title + t.Border.TitleClose
+		label = ansi.Truncate(label, w-2, t.Ellipsis())
+		cv.Text(1, 0, label, canvas.Style{Fg: accent, Attr: canvas.Bold})
+	}
+
 	iw := max(0, w-2)
 	rows := max(0, h-2)
 
 	actionRows := 0
-	var actionLines []string
-	var rects []DialogActionRect
+	var layout []actionCell
 	if len(d.Actions) > 0 && rows >= 4 {
-		actionLines, rects = renderDialogActions(t, d.Actions, iw, d.Columns)
-		actionRows = len(actionLines)
+		layout = layoutDialogActions(d.Actions, iw, d.Columns)
+		for _, a := range layout {
+			actionRows = max(actionRows, a.y+a.h)
+		}
 	}
 
 	bodyBudget := max(0, rows-actionRows)
-	var out []string
-	out = append(out, wrapLines(t, d.Body, iw, bodyBudget)...)
-	for len(out) < bodyBudget {
-		out = append(out, "")
-	}
-	out = append(out, actionLines...)
-	out = padLines(out, rows)
-
-	// Action rects were computed relative to the action block's own top-left
-	// corner; offset them by where that block actually landed — one column
-	// for the panel's left border, one row for its top border plus however
-	// many body rows precede the actions.
-	for i := range rects {
-		rects[i].X += 1
-		rects[i].Y += 1 + bodyBudget
+	for i, line := range wrapLines(t, d.Body, max(0, iw-2), bodyBudget) {
+		cv.Text(2, 1+i, line, s.Ink)
 	}
 
-	accent := dialogAccent(t, d.Variant)
-	panel := t.Fold(theme.Panel(t, d.Title, w, h, strings.Join(out, "\n"), accent))
-	return panel, rects
+	// Actions sit below the body block, offset one cell for the left border
+	// and by however many rows the body budget claimed plus the top border.
+	var rects []DialogActionRect
+	for _, a := range layout {
+		r := canvas.Rect{X: 1 + a.x, Y: 1 + bodyBudget + a.y, W: a.w, H: a.h}
+		DrawControl(cv, t, a.c, r)
+		rects = append(rects, DialogActionRect{ID: a.c.ID, X: r.X, Y: r.Y, W: r.W, H: r.H})
+	}
+	return cv, rects
 }
 
 func dialogAccent(t theme.ChromeTheme, v Variant) theme.Color {
@@ -76,65 +90,29 @@ func dialogAccent(t theme.ChromeTheme, v Variant) theme.Color {
 	}
 }
 
-// renderDialogActions renders every action as an equal-width Control, either
+// actionCell is one dialog action's place in the action block, relative to the
+// block's own top-left corner.
+type actionCell struct {
+	c          Control
+	x, y, w, h int
+}
+
+// layoutDialogActions places every action as an equal-width Control, either
 // as one row (columns <= 1 or columns >= len(actions)) or as a grid of the
 // given column count — so a dialog's buttons are always full-control mouse
 // targets exactly like a dashboard card, whichever layout it uses.
-func renderDialogActions(t theme.ChromeTheme, actions []Control, width, columns int) ([]string, []DialogActionRect) {
+func layoutDialogActions(actions []Control, width, columns int) []actionCell {
 	if len(actions) == 0 || width <= 0 {
-		return nil, nil
-	}
-	if columns < 1 || columns >= len(actions) {
-		return renderDialogActionRow(t, actions, width, 0)
-	}
-
-	rowsN := (len(actions) + columns - 1) / columns
-	var out []string
-	var rects []DialogActionRect
-	for r := 0; r < rowsN; r++ {
-		start := r * columns
-		end := min(start+columns, len(actions))
-		rowLines, rowRects := renderDialogActionRow(t, actions[start:end], width, len(out))
-		out = append(out, rowLines...)
-		rects = append(rects, rowRects...)
-	}
-	return out, rects
-}
-
-// renderDialogActionRow renders one row of actions at equal width, returning
-// rects with Y offset by yOffset — the number of rows already emitted by
-// earlier grid rows, so a multi-row grid's rects land on the right line.
-func renderDialogActionRow(t theme.ChromeTheme, actions []Control, width, yOffset int) ([]string, []DialogActionRect) {
-	if len(actions) == 0 || width <= 0 {
-		return nil, nil
+		return nil
 	}
 	const rowH = 3
-	each := max(4, width/len(actions))
-	blocks := make([]string, len(actions))
-	rects := make([]DialogActionRect, len(actions))
-	x := 0
+	if columns < 1 || columns >= len(actions) {
+		columns = len(actions)
+	}
+	each := max(4, width/columns)
+	out := make([]actionCell, 0, len(actions))
 	for i, a := range actions {
-		blocks[i] = RenderControl(t, a, each, rowH)
-		rects[i] = DialogActionRect{ID: a.ID, X: x, Y: yOffset, W: each, H: rowH}
-		x += each
+		out = append(out, actionCell{c: a, x: (i % columns) * each, y: (i / columns) * rowH, w: each, h: rowH})
 	}
-	joined := lipgloss.JoinHorizontal(lipgloss.Top, blocks...)
-	lines := strings.Split(joined, "\n")
-	for i := range lines {
-		lines[i] = t.PadRow(lines[i], width)
-	}
-	return lines, rects
-}
-
-func padLines(lines []string, n int) []string {
-	if n < 0 {
-		n = 0
-	}
-	if len(lines) > n {
-		return lines[:n]
-	}
-	for len(lines) < n {
-		lines = append(lines, "")
-	}
-	return lines
+	return out
 }

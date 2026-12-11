@@ -1,9 +1,11 @@
 package theme
 
-// The five identities, each registered once into the chrome registry and
-// once into the board registry. Each is a complete visual identity rather
-// than a hue rotation — a player picking between them should feel like they
-// picked a different program.
+// The identities, each registered once into the chrome registry and once
+// into the board registry. Clubhouse (chrome) and Walnut (board) are the
+// finished GAMBIT look and the defaults; the five older identities stay
+// selectable until docs/redesign-v2 retires them. Each is a complete visual
+// identity rather than a hue rotation — a player picking between them should
+// feel like they picked a different program.
 //
 // Palettes are unexported <name>C consts grouped per theme, so retuning one
 // is a one-line diff and no colour is ever spelled out at a use site. Chrome
@@ -28,6 +30,46 @@ var solidPieces = [6]string{"♚︎", "♛︎", "♜︎", "♝︎", "♞︎", "�
 // letterPieces is the FEN alphabet: uppercase for White, lowercased for Black
 // by Appearance.Piece.
 var letterPieces = [6]string{"K", "Q", "R", "B", "N", "P"}
+
+// ── clubhouse ───────────────────────────────────────────────────────────────
+// A chess club after dark: billiard-green ground, ivory ink, brass for focus
+// and for the player's own clock. The default chrome. The values are the
+// Clubhouse token table in docs/redesign-v2/README.md; change one there and
+// here together.
+//
+// Ground and panel are the same colour — Clubhouse has no inner frame to set
+// apart — and cards are told apart by Line (idle) and Lift (focused) instead.
+const (
+	clubhouseGroundC   = "#0d1512"
+	clubhouseBandC     = "#111c18"
+	clubhouseLiftC     = "#1b2b24"
+	clubhouseLineC     = "#2a3c34"
+	clubhouseInkC      = "#eee6d2"
+	clubhouseSubtleC   = "#bdb6a2"
+	clubhouseMutedC    = "#87958c"
+	clubhouseFaintC    = "#55655c"
+	clubhouseBrassC    = "#e8b860"
+	clubhouseBrassDimC = "#8f6f37"
+	clubhouseGoodC     = "#8fdc96"
+	clubhouseWarnC     = "#f4a64a"
+	clubhouseBadC      = "#ff6b5e"
+)
+
+// ── walnut ──────────────────────────────────────────────────────────────────
+// The default board: light and dark walnut squares, ivory and espresso
+// pieces. State colours are tint targets (TintStates): a selected square is
+// its own colour mixed 55% toward brass, the last move 38%, check 75% toward
+// red. The sprite board (docs/redesign-v2 PR 2) adds corner notches on top.
+const (
+	walnutLightSqC = "#c9a774"
+	walnutDarkSqC  = "#86583a"
+	walnutLightPC  = "#fff9ec"
+	walnutDarkPC   = "#231c17"
+	walnutSelC     = "#e8b860"
+	walnutLegalC   = "#8a9a5b"
+	walnutLastC    = "#e8b860"
+	walnutCheckC   = "#d8432f"
+)
 
 // ── phosphor ────────────────────────────────────────────────────────────────
 // The fleet house style. Continuous with MOON MINER and IDLE FARMER, so a
@@ -130,6 +172,45 @@ const (
 )
 
 func init() {
+	registerChrome(ChromeTheme{
+		Name:        "clubhouse",
+		Description: "The GAMBIT look — billiard-green ground, ivory ink, brass focus",
+		Bg:          clubhouseGroundC,
+		Panel:       clubhouseGroundC,
+		Band:        clubhouseBandC,
+		Lift:        clubhouseLiftC,
+		Line:        clubhouseLineC,
+		Ink:         clubhouseInkC,
+		Subtle:      clubhouseSubtleC,
+		Dim:         clubhouseMutedC,
+		Faint:       clubhouseFaintC,
+		Accent:      clubhouseBrassC,
+		AccentDim:   clubhouseBrassDimC,
+		Warn:        clubhouseWarnC,
+		Danger:      clubhouseBadC,
+		Good:        clubhouseGoodC,
+		Selected:    clubhouseBrassC,
+		Border: BorderSet{
+			TL: "┌", TR: "┐", BL: "└", BR: "┘", H: "─", V: "│",
+			TitleOpen: " ", TitleClose: " ",
+		},
+	})
+	registerBoard(BoardTheme{
+		Name:        "walnut",
+		Description: "Walnut squares, ivory and espresso pieces — the default board",
+		LightSquare: walnutLightSqC,
+		DarkSquare:  walnutDarkSqC,
+		LightPiece:  walnutLightPC,
+		DarkPiece:   walnutDarkPC,
+		Selected:    walnutSelC,
+		LegalMove:   walnutLegalC,
+		LastMove:    walnutLastC,
+		CheckSquare: walnutCheckC,
+		Pieces:      PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: " "},
+		Squares:     SquareTinted,
+		TintStates:  true,
+	})
+
 	registerChrome(ChromeTheme{
 		Name:        "phosphor",
 		Description: "Fleet house style — navy ground, cyan phosphor glow",

@@ -8,7 +8,9 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
 // TestHighlightPrecedence walks the documented order, highest first. Each case
@@ -85,12 +87,21 @@ func TestCursorIsAnOverlay(t *testing.T) {
 		t.Fatal("the cursor was swallowed by the check highlight")
 	}
 
-	// And it shows up in the render as reverse video, in every theme. The
-	// attribute is merged into a combined SGR ("\x1b[7;38;2;...m"), so the
+	// And it shows up in the render: as reverse video on the boards with no
+	// square backgrounds to tint, and as a pair of brackets (never reverse
+	// video, which swaps piece and square and hides the piece) on tinted ones.
+	// The attribute is merged into a combined SGR ("\x1b[7;38;2;...m"), so the
 	// check is on the parameter list rather than on a literal "\x1b[7m".
 	for _, a := range testAppearances() {
 		cell := renderCell(v, a, 60)
-		if !hasSGRParam(cell, "7") {
+		if a.SquareStyle() == theme.SquareTinted {
+			if hasSGRParam(cell, "7") {
+				t.Errorf("%s: a tinted board's cursor must not be reverse video: %q", a.Chrome.Name, cell)
+			}
+			if s := ansi.Strip(cell); !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
+				t.Errorf("%s: cursor cell %q has no brackets", a.Chrome.Name, s)
+			}
+		} else if !hasSGRParam(cell, "7") {
 			t.Errorf("%s: cursor cell has no reverse video: %q", a.Chrome.Name, cell)
 		}
 		// And the square underneath still shows its own highlight.
@@ -277,4 +288,140 @@ func isBorderRune(r []rune, col int) bool {
 		return true
 	}
 	return false
+}
+
+// squareCells reads the cells of one square out of a rendered Large board
+// (6x3 cells), given the board drawn at x0,y0 with white at the bottom.
+func squareCells(t *testing.T, out string, w, h, x0, y0, sq int) [][]canvas.Cell {
+	t.Helper()
+	cv := canvas.FromANSI(out, w, h)
+	f, r := FileOf(sq), RankOf(sq)
+	cells := make([][]canvas.Cell, 3)
+	for row := range cells {
+		for col := 0; col < 6; col++ {
+			cells[row] = append(cells[row], cv.At(x0+RankGutter+f*6+col, y0+(7-r)*3+row))
+		}
+	}
+	return cells
+}
+
+// TestTintedStatesFillTheWholeSquare is the regression for the bright band:
+// on a tinted board every square state is one background across all three
+// rows of the square (so no row is picked out), no state is drawn as reverse
+// video, the tint is the square's own colour mixed toward the state's, and the
+// piece keeps at least the legibility it had on the plain square.
+func TestTintedStatesFillTheWholeSquare(t *testing.T) {
+	walnut := theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeLarge}
+	if !walnut.Board.TintStates {
+		t.Fatal("test setup: the default board is expected to tint its states")
+	}
+
+	const w, h, x0, y0 = 40, 26, 0, 0
+	g := LargeBoardGeometry()
+	for _, tc := range []struct {
+		name  string
+		sq    int
+		mut   func(*BoardView)
+		mixTo theme.Color
+		ratio float64
+	}{
+		{"selected", 12, func(v *BoardView) { v.Selected = 12 }, walnut.Board.Selected, 0.55},
+		{"last move", 12, func(v *BoardView) { v.LastFrom = 12 }, walnut.Board.LastMove, 0.38},
+		{"check", 12, func(v *BoardView) { v.CheckAt = 12 }, walnut.Board.CheckSquare, 0.75},
+	} {
+		v := startingBoard() // e2 holds a white pawn
+		v.Selected, v.LastFrom, v.LastTo, v.CheckAt, v.Cursor = -1, -1, -1, -1, -1
+		tc.mut(&v)
+		out := strings.Join(RenderBoardGrid(v, walnut, g), "\n")
+		base := walnut.Board.LightSquare
+		if !squareIsLight(tc.sq) {
+			base = walnut.Board.DarkSquare
+		}
+		want := theme.Mix(base, tc.mixTo, tc.ratio)
+		for row, cells := range squareCells(t, out, w, h, x0, y0, tc.sq) {
+			for col, c := range cells {
+				if c.Bg != want {
+					t.Errorf("%s: row %d col %d bg = %s, want the whole square %s", tc.name, row, col, c.Bg, want)
+				}
+			}
+		}
+		if hasSGRParam(out, "7") {
+			t.Errorf("%s: the board uses reverse video", tc.name)
+		}
+		// The white pawn glyph is on the centre row; it must read as well as
+		// on the unhighlighted square, within a small tolerance.
+		glyph := squareCells(t, out, w, h, x0, y0, tc.sq)[1][3]
+		if glyph.Fg != walnut.Board.LightPiece {
+			t.Fatalf("%s: glyph cell is %+v", tc.name, glyph)
+		}
+		if got, plain := theme.ContrastRatio(glyph.Fg, want), theme.ContrastRatio(glyph.Fg, base); got < plain*0.8 {
+			t.Errorf("%s: piece contrast %.2f is much worse than on the plain square (%.2f)", tc.name, got, plain)
+		}
+	}
+}
+
+// TestCursorOnATintedBoardIsBracketsAndKeepsTheTint: aiming at the selected
+// piece must not hide the piece or the highlight.
+func TestCursorOnATintedBoardIsBracketsAndKeepsTheTint(t *testing.T) {
+	walnut := theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeLarge}
+	v := startingBoard()
+	v.Selected, v.Cursor, v.LastFrom, v.LastTo, v.CheckAt = 12, 12, -1, -1, -1
+	out := strings.Join(RenderBoardGrid(v, walnut, LargeBoardGeometry()), "\n")
+	if hasSGRParam(out, "7") {
+		t.Fatal("the cursor is reverse video")
+	}
+	cells := squareCells(t, out, 40, 26, 0, 0, 12)
+	want := theme.Mix(walnut.Board.DarkSquare, walnut.Board.Selected, 0.55) // e2 is a light square? checked below
+	if squareIsLight(12) {
+		want = theme.Mix(walnut.Board.LightSquare, walnut.Board.Selected, 0.55)
+	}
+	for row, r := range cells {
+		for col, c := range r {
+			if c.Bg != want {
+				t.Errorf("row %d col %d bg = %s, want %s: the cursor changed the tint", row, col, c.Bg, want)
+			}
+		}
+	}
+	if cells[1][0].Glyph != "[" || cells[1][5].Glyph != "]" {
+		t.Errorf("cursor brackets missing on the middle row: %q %q", cells[1][0].Glyph, cells[1][5].Glyph)
+	}
+	if !strings.Contains(cells[1][3].Glyph, "♟") && !strings.Contains(cells[1][2].Glyph, "♟") {
+		t.Errorf("the piece is hidden under the cursor: %q", cells[1])
+	}
+	for _, row := range []int{0, 2} {
+		if cells[row][0].Glyph != " " {
+			t.Errorf("brackets drawn on row %d; they belong on the middle row only", row)
+		}
+	}
+}
+
+// TestCapturesAreWashedAndEmptyLegalSquaresCarryADot: a legal destination is
+// the existing dot marker when empty, and a light wash when a piece stands on
+// it, so a capture is not left unmarked.
+func TestCapturesAreWashedAndEmptyLegalSquaresCarryADot(t *testing.T) {
+	walnut := theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeLarge}
+	v := startingBoard()
+	v.Selected, v.Cursor, v.LastFrom, v.LastTo, v.CheckAt = -1, -1, -1, -1, -1
+	v.LegalTo = []int{20, 52} // e3 (empty) and e7 (a black pawn)
+	out := strings.Join(RenderBoardGrid(v, walnut, LargeBoardGeometry()), "\n")
+
+	empty := squareCells(t, out, 40, 26, 0, 0, 20)
+	base := walnut.Board.DarkSquare
+	if squareIsLight(20) {
+		base = walnut.Board.LightSquare
+	}
+	if empty[0][0].Bg != base {
+		t.Errorf("an empty legal square must keep its own colour, got %s want %s", empty[0][0].Bg, base)
+	}
+	if !strings.Contains(empty[1][2].Glyph+empty[1][3].Glyph, "·") {
+		t.Errorf("an empty legal square has no dot: %q", empty[1])
+	}
+	capture := squareCells(t, out, 40, 26, 0, 0, 52)
+	cbase := walnut.Board.DarkSquare
+	if squareIsLight(52) {
+		cbase = walnut.Board.LightSquare
+	}
+	if capture[0][0].Bg == cbase || capture[0][0].Bg != theme.Mix(cbase, walnut.Board.LegalMove, 0.30) {
+		t.Errorf("an occupied legal square should carry the 30%% wash, got %s", capture[0][0].Bg)
+	}
 }

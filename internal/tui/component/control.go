@@ -5,59 +5,152 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-// RenderControl draws c as an exact w-by-h bordered rectangle. w and h
-// include the border, so the smallest legal call is (w>=4, h>=3): one row
-// of title, no description. h==4 fits one description line, h==5 fits two
-// plus a meta/status row — the caller picks h from its own layout plan, this
-// function only ever fits within whatever it is given.
+// Control layout, inside the border (every offset is in cells):
 //
-// Content is wrapped and truncated with x/ansi before theme.Panel places it,
-// never with lipgloss's Style.Width, which would wrap unpredictably and
-// change the row's height instead of just its content.
+//	┌──────────────────────────────┐
+//	│ ▸ TITLE            meta  ⚿ ✓ │   title row: marker, title, then state
+//	│   description wraps here     │   description rows
+//	│   and here                   │
+//	└──────────────────────────────┘
+//
+// The title lives on its own row inside the card, not in the border, so
+// nothing that marks state can crowd it out: the focus marker has a two-cell
+// slot of its own that is reserved whether or not it is shown (so focusing a
+// card never moves its text), and the lock, cross and tick sit at the right
+// edge. Meta text and the shortcut share the title row to the left of those.
+//
+// Focus is three cues at once, so it survives a terminal with no colour: the
+// ▸ marker, a bold accent border, and a lifted fill. No text is ever
+// reverse-videoed.
+
+// RenderControl draws c as an exact w-by-h bordered rectangle. w and h
+// include the border, so the smallest card with a title is (w>=4, h>=3): the
+// border plus one title row. h==4 adds one description line, h==5 two.
+//
+// It is the string form of DrawControl, for callers (and tests) that want the
+// rectangle on its own; a screen being composed draws straight onto its
+// canvas instead.
 func RenderControl(t theme.ChromeTheme, c Control, w, h int) string {
-	body := strings.Join(controlBody(t, c, w-2, h-2), "\n")
-	title := controlTitle(t, c)
-	accent := controlAccent(t, c)
-	return t.Fold(theme.Panel(t, title, w, h, body, accent))
+	return t.Fold(ControlCanvas(t, c, w, h).String())
 }
 
-// controlTitle prefixes the redundant, colour-independent state markers this
-// package's contract requires (redesign/01: "Focused may not be expressed
-// by colour alone") directly into the title row, since that is the one row
-// theme.Panel always keeps visible down to a four-column interior.
-//
-// The four markers are order-independent booleans, so every combination —
-// including the two the spec calls out by name, Focused+Chosen and
-// Focused+Locked — produces a distinct string even after colour is
-// stripped.
-func controlTitle(t theme.ChromeTheme, c Control) string {
-	marker := ""
+// ControlCanvas draws c onto a fresh w-by-h canvas.
+func ControlCanvas(t theme.ChromeTheme, c Control, w, h int) *canvas.Canvas {
+	cv := canvas.NewFor(t, w, h)
+	DrawControl(cv, t, c, canvas.Rect{W: w, H: h})
+	return cv
+}
+
+// DrawControl paints c into r on cv. Content is wrapped and truncated to the
+// rectangle; nothing is drawn outside it.
+func DrawControl(cv *canvas.Canvas, t theme.ChromeTheme, c Control, r canvas.Rect) {
+	if r.Empty() {
+		return
+	}
+	s := canvas.StylesFor(t)
+
+	fill := t.Panel
+	if c.Focused {
+		fill = t.Lift
+	}
+	cv.Fill(r, canvas.Style{Fg: cv.Ground().Fg, Bg: fill})
+	border := canvas.Style{Fg: controlBorder(t, c)}
+	if c.Focused {
+		border.Attr = canvas.Bold
+	}
+	cv.Box(r, t.Border, border, "")
+
+	// The interior, less one cell of padding each side when there is room.
+	iw := r.W - 2
+	if iw < 3 || r.H < 3 {
+		return
+	}
+	pad := 1
+	if iw < 8 {
+		pad = 0
+	}
+	left := r.X + 1 + pad
+	right := r.X + r.W - 1 - pad // exclusive
+	y := r.Y + 1
+
+	// Marker slot: reserved even when empty so text never shifts on focus.
+	if c.Focused {
+		cv.Text(left, y, t.Glyph("arrow"), s.Accent)
+	}
+	titleX := left + 2
+
+	// Right edge, built leftward: state glyphs first (they are the markers
+	// that must never be lost), then meta and shortcut if there is room.
+	edge := right
+	var glyphs []string
 	if c.Disabled {
-		marker += t.Glyph("cross")
+		glyphs = append(glyphs, t.Glyph("cross"))
 	}
 	if c.Locked {
-		marker += t.Glyph("lock")
-	}
-	if c.Focused {
-		marker += t.Glyph("arrow")
-	}
-	title := c.Title
-	if marker != "" {
-		title = marker + " " + title
+		glyphs = append(glyphs, t.Glyph("lock"))
 	}
 	if c.Chosen {
-		title += " " + t.Glyph("check")
+		glyphs = append(glyphs, t.Glyph("check"))
 	}
-	return title
+	if len(glyphs) > 0 {
+		g := strings.Join(glyphs, " ")
+		edge -= canvas.Width(g)
+		st := s.Dim
+		if c.Chosen && !c.Locked && !c.Disabled {
+			st = s.Accent
+		}
+		cv.Text(edge, y, g, st)
+		edge-- // a gap before whatever sits to its left
+	}
+
+	title := c.Title
+	titleW := canvas.Width(title)
+	if info := controlMeta(c); info != "" {
+		// The title is entitled to all of its width plus a two-cell gap; meta
+		// takes what is left, truncated, and is dropped when too little
+		// remains.
+		room := edge - (titleX + titleW) - 2
+		if room >= 3 {
+			info = ansi.Truncate(info, room, t.Ellipsis())
+			edge -= canvas.Width(info)
+			cv.Text(edge, y, info, controlMetaStyle(s, c))
+			edge--
+		}
+	}
+
+	if avail := edge - titleX; titleW > avail {
+		title = ansi.Truncate(title, max(0, avail), t.Ellipsis())
+	}
+	cv.Text(titleX, y, title, controlTitleStyle(s, c))
+
+	// Description rows below the title.
+	rows := r.H - 3
+	if rows <= 0 || c.Description == "" {
+		return
+	}
+	body := s.Subtle
+	switch {
+	case (c.Locked || c.Disabled) && c.Focused:
+		body = s.Dim // Faint is too quiet on the lifted fill
+	case c.Locked || c.Disabled:
+		body = s.Faint
+	}
+	for i, line := range wrapLines(t, c.Description, right-titleX, rows) {
+		cv.Text(titleX, y+1+i, line, body)
+	}
 }
 
-func controlAccent(t theme.ChromeTheme, c Control) theme.Color {
+// controlBorder picks the border colour. Disabled wins, then the semantic
+// variants (a destructive action stays red even while focused: the marker,
+// weight and fill carry the focus), then focus, then a primary card at rest.
+func controlBorder(t theme.ChromeTheme, c Control) theme.Color {
 	switch {
 	case c.Disabled:
-		return t.Dim
+		return t.Line
 	case c.Variant == Danger:
 		return t.Danger
 	case c.Variant == Warning:
@@ -65,61 +158,39 @@ func controlAccent(t theme.ChromeTheme, c Control) theme.Color {
 	case c.Focused:
 		return t.Accent
 	case c.Variant == Primary:
-		return t.Accent
-	default:
-		return t.Dim
+		return t.AccentDim
 	}
+	return t.Line
 }
 
-// controlBody lays out description and meta text within iw-by-rows: up to
-// two description lines (one if a meta row must also fit), then the meta
-// row last, per redesign/01's "Meta/status sits on the final interior row
-// when present."
-func controlBody(t theme.ChromeTheme, c Control, iw, rows int) []string {
-	if rows <= 0 {
-		return nil
+func controlTitleStyle(s canvas.Styles, c Control) canvas.Style {
+	var st canvas.Style
+	switch {
+	case c.Locked || c.Disabled:
+		st = s.Dim
+	case c.Variant == Danger:
+		st = s.Danger
+	case c.Variant == Warning:
+		st = s.Warn
+	case c.Focused:
+		st = s.Accent
+	default:
+		st = s.Ink
 	}
+	st.Attr |= canvas.Bold
+	return st
+}
 
-	meta := controlMeta(c)
-	metaRows := 0
-	if meta != "" {
-		metaRows = 1
+func controlMetaStyle(s canvas.Styles, c Control) canvas.Style {
+	switch {
+	case c.Locked || c.Disabled:
+		return s.Faint
+	case c.Variant == Danger:
+		return s.Danger
+	case c.Variant == Warning:
+		return s.Warn
 	}
-	descBudget := min(2, rows-metaRows)
-	if descBudget < 0 {
-		descBudget = 0
-	}
-
-	textStyle := t.InkStyle()
-	if c.Locked || c.Disabled {
-		textStyle = t.DimStyle()
-	}
-	if c.Focused {
-		textStyle = textStyle.Reverse(true)
-	}
-
-	out := make([]string, 0, rows)
-	for _, d := range wrapLines(t, c.Description, iw, descBudget) {
-		out = append(out, textStyle.Render(d))
-	}
-	for len(out) < rows-metaRows {
-		out = append(out, "")
-	}
-
-	if metaRows == 1 {
-		metaStyle := t.DimStyle()
-		switch c.Variant {
-		case Danger:
-			metaStyle = t.DangerStyle()
-		case Warning:
-			metaStyle = t.WarnStyle()
-		}
-		if c.Focused {
-			metaStyle = metaStyle.Reverse(true)
-		}
-		out = append(out, metaStyle.Render(ansi.Truncate(meta, iw, t.Ellipsis())))
-	}
-	return out
+	return s.Dim
 }
 
 func controlMeta(c Control) string {

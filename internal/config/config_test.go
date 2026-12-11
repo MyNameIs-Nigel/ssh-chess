@@ -74,7 +74,7 @@ func TestLoadDefaults(t *testing.T) {
 		{"AutosaveInterval", cfg.AutosaveInterval, 10 * time.Second},
 		{"DataDir", cfg.DataDir, ""},
 		{"ProxyKeysPath", cfg.ProxyKeysPath, ""},
-		{"Theme", cfg.Theme, "ivory"},
+		{"Theme", cfg.Theme, "clubhouse"},
 		{"BoardTheme", cfg.BoardTheme, "match"},
 		{"BoardSize", cfg.BoardSize, "auto"},
 		{"DevMode", cfg.DevMode, false},
@@ -259,7 +259,7 @@ func TestUnknownThemeListsTheValidNames(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unknown theme was accepted")
 	}
-	for _, name := range []string{"phosphor", "ivory", "brutalist", "neon", "parchment"} {
+	for _, name := range []string{"clubhouse", "phosphor", "ivory", "brutalist", "neon", "parchment"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not list the valid theme %q", err, name)
 		}
@@ -276,7 +276,7 @@ func TestUnknownBoardThemeListsTheValidNames(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unknown board theme was accepted")
 	}
-	for _, name := range []string{"phosphor", "ivory", "brutalist", "neon", "parchment"} {
+	for _, name := range []string{"walnut", "phosphor", "ivory", "brutalist", "neon", "parchment"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not list the valid board theme %q", err, name)
 		}
@@ -315,16 +315,27 @@ func TestBoardThemeAcceptsTheMatchSentinel(t *testing.T) {
 	}
 }
 
-// TestEveryRegisteredThemeIsAcceptedByConfig keeps the two lists from drifting:
-// a theme that exists but cannot be selected is not a theme.
+// TestEveryRegisteredThemeIsAcceptedByConfig keeps the registries and the
+// config's validation from drifting: a theme that exists but cannot be
+// selected is not a theme. Chrome and board names are independent now (the
+// default pairing is clubhouse and walnut), so each registry is checked
+// against its own variable.
 func TestEveryRegisteredThemeIsAcceptedByConfig(t *testing.T) {
 	for _, name := range theme.ChromeNames() {
-		t.Run(name, func(t *testing.T) {
+		t.Run("chrome/"+name, func(t *testing.T) {
 			clearEnv(t)
 			t.Setenv("CHESS_THEME", name)
-			t.Setenv("CHESS_BOARD_THEME", name)
 			if _, err := Load(); err != nil {
 				t.Fatalf("CHESS_THEME=%s rejected: %v", name, err)
+			}
+		})
+	}
+	for _, name := range theme.BoardNames() {
+		t.Run("board/"+name, func(t *testing.T) {
+			clearEnv(t)
+			t.Setenv("CHESS_BOARD_THEME", name)
+			if _, err := Load(); err != nil {
+				t.Fatalf("CHESS_BOARD_THEME=%s rejected: %v", name, err)
 			}
 		})
 	}

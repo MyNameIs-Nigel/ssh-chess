@@ -1,13 +1,13 @@
 ┌ PLAY / NEW BOT GAME ─────────────────────────────────────────────────────────────────────────────┐
-│┌ OPPONENT ────────────────────────────────────┐  ┌ TIME ────────────────────────────────────────┐│
-││BISHOP · LEVEL 3 — has a plan, occasionally a │  │3+2 BLITZ — 3 minutes + 2 seconds per move    ││
-││bad one                                       │  │                                              ││
-││                                              │  │                                              ││
+│┌──────────────────────────────────────────────┐  ┌──────────────────────────────────────────────┐│
+││   OPPONENT                                   │  │   TIME                                       ││
+││   BISHOP · LEVEL 3 — has a plan,             │  │   3+2 BLITZ — 3 minutes + 2 seconds per move ││
+││   occasionally a bad one                     │  │                                              ││
 │└──────────────────────────────────────────────┘  └──────────────────────────────────────────────┘│
-│┌ COLOUR ──────────────────────────────────────┐  ┌ ▸ START ─────────────────────────────────────┐│
-││WHITE — you play the white pieces             │  │BISHOP · 3+2 BLITZ · WHITE — a six-level bot, ││
-││                                              │  │a real clock.                                 ││
-││                                              │  │LEFT/RIGHT CHANGE · ENTER CHOOSE              ││
+│┌──────────────────────────────────────────────┐  ┌──────────────────────────────────────────────┐│
+││   COLOUR                                     │  │ ▸ START     LEFT/RIGHT CHANGE · ENTER CHOOSE ││
+││   WHITE — you play the white pieces          │  │   BISHOP · 3+2 BLITZ · WHITE — a six-level   ││
+││                                              │  │   bot, a real clock.                         ││
 │└──────────────────────────────────────────────┘  └──────────────────────────────────────────────┘│
 │                                                                                                  │
 │                                                                                                  │

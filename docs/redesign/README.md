@@ -17,6 +17,11 @@ Read, in order:
    for the visual and interaction contract.
 4. The numbered task being implemented.
 
+> **Visual vocabulary superseded.** [`../redesign-v2/`](../redesign-v2/README.md) replaces the five
+> chrome identities, the reverse-video focus cue and the title-in-border box anatomy described below
+> with the single Clubhouse look. The information architecture, focus regions, semantic ids and
+> responsive policy in this folder still stand.
+
 ## Where this sits
 
 Redesign is a **Phase 2.5 prerequisite**, not part of Phase 3:

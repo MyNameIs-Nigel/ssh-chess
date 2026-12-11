@@ -92,10 +92,25 @@ func capturedTray(a theme.Appearance, pieces []Piece) string {
 				continue
 			}
 			white := p.Color() == White
-			b.WriteString(a.BoardFgBg(a.PieceColor(white), a.Chrome.Panel).Render(a.Piece(int(p.Type()), white)))
+			b.WriteString(a.BoardFgBg(a.PieceColor(white), trayGround(a, white)).Render(a.Piece(int(p.Type()), white)))
 		}
 	}
 	return b.String()
+}
+
+// trayGround is the background a captured piece sits on. A piece is drawn in
+// its own colour, which is only legible against a square of the other tone: an
+// espresso pawn on a dark panel, or an ivory one on a light panel, vanishes.
+// So a captured white piece sits on a dark square's colour and a captured
+// black piece on a light one's, whatever the chrome behind the tray is.
+func trayGround(a theme.Appearance, white bool) theme.Color {
+	switch {
+	case white && a.Board.DarkSquare != "":
+		return a.Board.DarkSquare
+	case !white && a.Board.LightSquare != "":
+		return a.Board.LightSquare
+	}
+	return a.Chrome.Panel
 }
 
 // presence marks whether a player's session is attached. It matters more here

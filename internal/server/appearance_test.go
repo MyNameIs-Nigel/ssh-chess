@@ -3,6 +3,7 @@ package server
 import (
 	"testing"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	applog "github.com/mynameis-nigel/ssh-chess/internal/log"
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
@@ -189,5 +190,41 @@ func TestResolveAppearanceReadsTheStore(t *testing.T) {
 	}
 	if resolved.Preference.Chrome != "parchment" || resolved.Preference.Board != "ivory" || resolved.Preference.Size != "large" {
 		t.Errorf("Preference = %+v, want the literal stored values", resolved.Preference)
+	}
+}
+
+// TestNewPlayersGetClubhouseAndWalnut: with the shipped configuration
+// defaults (CHESS_THEME unset, CHESS_BOARD_THEME=match) a player with nothing
+// stored gets the finished look. Walnut is not named "clubhouse", so this also
+// proves the "match" sentinel falls through to the default board rather than
+// to a board that does not exist.
+func TestNewPlayersGetClubhouseAndWalnut(t *testing.T) {
+	t.Setenv("CHESS_THEME", "")
+	t.Setenv("CHESS_BOARD_THEME", "")
+	t.Setenv("CHESS_BOARD_SIZE", "")
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.HostKeyPath, cfg.DBPath = testConfig(t).HostKeyPath, testConfig(t).DBPath
+	srv, err := New(cfg, applog.New("error", "text"), identity.NewResolver("default", nil), tui.Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, tc := range map[string]struct {
+		pref                  store.AppearancePreference
+		wantChrome, wantBoard string
+	}{
+		"nothing stored":                                  {store.AppearancePreference{}, "clubhouse", "walnut"},
+		"clubhouse stored, no board":                      {store.AppearancePreference{Chrome: "clubhouse"}, "clubhouse", "walnut"},
+		"new names round-trip":                            {store.AppearancePreference{Chrome: "clubhouse", Board: "walnut"}, "clubhouse", "walnut"},
+		"an existing player keeps ivory":                  {store.AppearancePreference{Chrome: "ivory", Board: "ivory", Size: "large"}, "ivory", "ivory"},
+		"an old chrome-only row keeps its matching board": {store.AppearancePreference{Chrome: "neon"}, "neon", "neon"},
+	} {
+		got := srv.resolveAppearanceFrom(tc.pref)
+		if got.Chrome.Name != tc.wantChrome || got.Board.Name != tc.wantBoard {
+			t.Errorf("%s: got %s/%s, want %s/%s", name, got.Chrome.Name, got.Board.Name, tc.wantChrome, tc.wantBoard)
+		}
 	}
 }

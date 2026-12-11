@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -186,20 +187,60 @@ func joinColumns(a theme.Appearance, left, right []string, leftW, gap int) []str
 	return out
 }
 
-// frame draws the chrome every screen shares: size guard, width cap, titled
-// panel, centred in the terminal. build receives the usable interior width
-// and row count and returns the body rows.
-func frame(a theme.Appearance, title string, w, h int, build func(inner, rows int) []string) string {
+// newScreen returns the canvas a whole frame is painted on: every cell the
+// colour of the screen ground (or a plain canvas for an ASCII-only theme), so
+// nothing the layout forgets to paint can show the terminal's own background.
+func newScreen(a theme.Appearance, w, h int) *canvas.Canvas {
+	if a.ASCIIOnly() {
+		return canvas.NewPlain(w, h)
+	}
+	return canvas.New(w, h, canvas.Style{Fg: a.Chrome.Ink, Bg: a.Chrome.Bg})
+}
+
+// paintFrame draws the chrome every screen shares — size guard, width cap,
+// the titled panel centred in the terminal — onto a ground-filled canvas and
+// hands paint the interior rectangle in screen coordinates. It returns the
+// serialised frame.
+func paintFrame(a theme.Appearance, title string, w, h int, paint func(cv *canvas.Canvas, in canvas.Rect)) string {
 	if !Fits(w, h) {
 		return ResizePrompt(a, w, h)
 	}
+	t := a.Chrome
+	s := canvas.StylesFor(t)
+	cv := newScreen(a, w, h)
+
 	cw := contentWidth(w)
-	inner, rows := cw-2, h-2
-	body := padTo(build(inner, rows), rows)
-	fr := centreBlock(a, theme.Panel(a.Chrome, title, cw, h, strings.Join(body, "\n"), ""), w)
+	panel := canvas.Rect{X: (w - cw) / 2, W: cw, H: h}
+	cv.Fill(panel, canvas.Style{Fg: t.Ink, Bg: t.Panel})
+	cv.Box(panel, t.Border, s.Line, "")
+	if title != "" {
+		label := ansi.Truncate(t.Border.TitleOpen+title+t.Border.TitleClose, panel.W-2, t.Ellipsis())
+		cv.Text(panel.X+1, 0, label, s.Heading)
+	}
+
+	paint(cv, panel.Inset(1))
 	// Fold last, on the composed frame, so nothing that entered from outside
 	// this package can smuggle a non-ASCII rune into an ASCII-only theme.
-	return a.Fold(fr)
+	return a.Fold(cv.String())
+}
+
+// frame is paintFrame for a body built as styled string rows: build receives
+// the interior width and row count and returns the rows. The rows are pasted
+// onto the panel, so a run the string left on the default background takes the
+// panel's, and a row that overruns is clipped instead of breaking the border.
+//
+// It is the bridge for screens still assembled as strings (the board and the
+// legacy menus); the dashboard draws straight onto its canvas instead.
+func frame(a theme.Appearance, title string, w, h int, build func(inner, rows int) []string) string {
+	return paintFrame(a, title, w, h, func(cv *canvas.Canvas, in canvas.Rect) {
+		for i, row := range padTo(build(in.W, in.H), in.H) {
+			// A row that overruns ends in the theme's ellipsis, as it always has.
+			if lipgloss.Width(row) > in.W {
+				row = ansi.Truncate(row, in.W, a.Chrome.Ellipsis())
+			}
+			cv.PasteANSIIn(canvas.Rect{X: in.X, Y: in.Y + i, W: in.W, H: 1}, row)
+		}
+	})
 }
 
 // menuRows renders a selectable list. Locked items are dimmed, carry the

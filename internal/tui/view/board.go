@@ -164,8 +164,35 @@ func markers(st squareState, light bool) (string, string) {
 	return ":", ":"
 }
 
-// stateColor is the background a tinted board paints for a state.
-func stateColor(a theme.Appearance, st squareState, light bool) theme.Color {
+// stateColor is the background a tinted board paints for a state. occupied
+// is whether a piece stands on the square.
+//
+// A board with TintStates mixes each square toward the state's colour, so the
+// light/dark checker survives under every highlight and the piece glyph keeps
+// the contrast it had on the plain square: selected 55%, last move 38%, check
+// 75%. A legal destination is left alone when empty (it carries a dot) and
+// washed 30% toward LegalMove when a piece stands on it, so a capture is still
+// marked. Other boards paint the state's flat colour.
+func stateColor(a theme.Appearance, st squareState, light, occupied bool) theme.Color {
+	base := a.Board.DarkSquare
+	if light {
+		base = a.Board.LightSquare
+	}
+	if a.Board.TintStates {
+		switch st {
+		case stateCheck:
+			return theme.Mix(base, a.Board.CheckSquare, 0.75)
+		case stateSelected:
+			return theme.Mix(base, a.Board.Selected, 0.55)
+		case stateLastMove:
+			return theme.Mix(base, a.Board.LastMove, 0.38)
+		case stateLegal:
+			if occupied {
+				return theme.Mix(base, a.Board.LegalMove, 0.30)
+			}
+		}
+		return base
+	}
 	switch st {
 	case stateCheck:
 		return a.Board.CheckSquare
@@ -176,10 +203,23 @@ func stateColor(a theme.Appearance, st squareState, light bool) theme.Color {
 	case stateLastMove:
 		return a.Board.LastMove
 	}
-	if light {
-		return a.Board.LightSquare
+	return base
+}
+
+// legalDotInk is the colour of the dot on an empty legal destination: the
+// board's LegalMove colour on a flat board, and on a tinted one the square
+// itself darkened, which reads on light and dark squares alike.
+func legalDotInk(a theme.Appearance, bg theme.Color) theme.Color {
+	if a.Board.TintStates {
+		return theme.Mix(bg, "#000000", 0.45)
 	}
-	return a.Board.DarkSquare
+	return a.Board.LegalMove
+}
+
+// cursorInk is the colour of the cursor's brackets: whichever piece colour
+// reads better on the square, so they show on every tint.
+func cursorInk(a theme.Appearance, bg theme.Color) theme.Color {
+	return theme.Contrasting(bg, a.Board.LightPiece, a.Board.DarkPiece)
 }
 
 // renderCell draws one square: three display columns, always.
@@ -206,7 +246,7 @@ func renderCell(v BoardView, a theme.Appearance, sq int) string {
 		// An empty legal destination shows a dot, so where you may go reads at
 		// a glance rather than only as a tint.
 		glyph = a.Chrome.Glyph("dot")
-		fg = a.Board.LegalMove
+		fg = legalDotInk(a, stateColor(a, st, light, false))
 	}
 
 	// The reverse attribute is threaded into each style rather than wrapped
@@ -235,7 +275,15 @@ func renderCell(v BoardView, a theme.Appearance, sq int) string {
 		return frame.Render(l) + body + frame.Render(r)
 
 	default:
-		return a.BoardFgBg(fg, stateColor(a, st, light)).Reverse(cursor).Render(" " + glyph + " ")
+		bg := stateColor(a, st, light, !empty)
+		if cursor {
+			// The cursor is a pair of brackets, never reverse video: inverting
+			// swaps the piece and square colours and hides the piece.
+			ink := cursorInk(a, bg)
+			return a.BoardFgBg(ink, bg).Bold(true).Render("[") + a.BoardFgBg(fg, bg).Render(glyph) +
+				a.BoardFgBg(ink, bg).Bold(true).Render("]")
+		}
+		return a.BoardFgBg(fg, bg).Render(" " + glyph + " ")
 	}
 }
 
@@ -433,10 +481,10 @@ func sidePanel(v BoardView, a theme.Appearance, w, rows int, showTray, showSpect
 
 	out := make([]string, 0, rows)
 	out = append(out, head...)
-	out = append(out, a.Chrome.Rule(w, a.Chrome.Dim))
+	out = append(out, a.Chrome.Rule(w, a.Chrome.Line))
 	out = append(out, padTo(moveListRows(a, v.Moves, w, listRows), listRows)...)
 	out = append(out, meta)
-	out = append(out, a.Chrome.Rule(w, a.Chrome.Dim))
+	out = append(out, a.Chrome.Rule(w, a.Chrome.Line))
 	out = append(out, foot...)
 	return padTo(out, rows)
 }

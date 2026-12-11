@@ -381,6 +381,7 @@ func freshPlay() view.PlayView {
 func resumeYourMovePlay() view.PlayView {
 	v := freshPlay()
 	v.Shell.Focus = focus.State{Region: focus.RegionContent, Item: "content.resume"}
+	v.PlayBot.Focused = false // exactly one thing is focused
 	v.Shell.Handle = longCopyHandle
 	v.Resume = &view.ResumeCard{
 		Opponent: "THUNDEROUS KNIGHT #9dm1", TimeControl: "3+2 BLITZ",
@@ -465,7 +466,7 @@ func appearanceChoices(prefix string, names []string, chosen string, focusedName
 func baseProfile() view.ProfileView {
 	return view.ProfileView{
 		Shell: shell(view.ScreenProfile, "IRON BISHOP #7fq3",
-			focus.State{Region: focus.RegionContent, Item: "appearance.chrome.ivory"}, dashboardHints()),
+			focus.State{Region: focus.RegionContent, Item: "appearance.chrome.clubhouse"}, dashboardHints()),
 		Since:  "2026-06-14",
 		Record: view.RecordLine{Wins: 12, Losses: 8, Draws: 3},
 		Stats: []view.StatLine{
@@ -473,8 +474,8 @@ func baseProfile() view.ProfileView {
 			{Label: "FAVOURITE TIME CONTROL", Value: "3+2 BLITZ"},
 			{Label: "LONGEST GAME", Value: "88 moves"},
 		},
-		Chrome:        appearanceChoices("appearance.chrome", theme.ChromeNames(), "ivory", "ivory"),
-		Board:         appearanceChoices("appearance.board", theme.BoardNames(), "ivory", ""),
+		Chrome:        appearanceChoices("appearance.chrome", theme.ChromeNames(), "clubhouse", "clubhouse"),
+		Board:         appearanceChoices("appearance.board", theme.BoardNames(), "walnut", ""),
 		Size:          appearanceChoices("appearance.size", theme.BoardSizeNames(), "auto", ""),
 		RequestedSize: "AUTO", EffectiveSize: "STANDARD",
 	}
@@ -496,7 +497,7 @@ func longCopyProfile() view.ProfileView {
 	v.EffectiveSize = "STANDARD"
 	v.SizeNote = "stepped down — terminal too narrow for LARGE"
 	v.Chrome = appearanceChoices("appearance.chrome", theme.ChromeNames(), "parchment", "brutalist")
-	v.Board = appearanceChoices("appearance.board", theme.BoardNames(), "ivory", "")
+	v.Board = appearanceChoices("appearance.board", theme.BoardNames(), "walnut", "")
 	return v
 }
 

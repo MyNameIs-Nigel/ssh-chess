@@ -3,15 +3,15 @@
 │┌ PLAY ┐  GAMES    PROFILE    HELP                                            │
 │        ──────────────────────────────────────────────────────────────────────│
 │                                                                              │
-│┌ ▸ PLAY A BOT ──────────────────────────────────────────────────────────────┐│
-││Six strengths and five time controls to choose from.                        ││
+│┌────────────────────────────────────────────────────────────────────────────┐│
+││ ▸ PLAY A BOT               error: could not reach the bot pool — try again ││
+││   Six strengths and five time controls to choose from.                     ││
 ││                                                                            ││
-││error: could not reach the bot pool — try again                             ││
 │└────────────────────────────────────────────────────────────────────────────┘│
-│┌ ⚿ MULTIPLAYER ─────────────────────────────────────────────────────────────┐│
-││Quick match, create a challenge, or accept a friend code. Quick match,      ││
-││create a challenge, or accept a friend code. Quick match, create a…         ││
-││arrives in a future release                                                 ││
+│┌────────────────────────────────────────────────────────────────────────────┐│
+││   MULTIPLAYER                                arrives in a future release ⚿ ││
+││   Quick match, create a challenge, or accept a friend code. Quick match,   ││
+││   create a challenge, or accept a friend code. Quick match, create a…      ││
 │└────────────────────────────────────────────────────────────────────────────┘│
 │                                                                              │
 │                                                                              │

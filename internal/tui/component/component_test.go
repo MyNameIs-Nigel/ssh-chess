@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
@@ -419,6 +420,223 @@ func TestTabsZeroValueRendersSafely(t *testing.T) {
 		}
 		if out, rects := RenderTabs(th, nil, 30); out != "" || rects != nil {
 			t.Fatalf("%s: RenderTabs with no tabs = %q/%v, want empty", th.Name, out, rects)
+		}
+	}
+}
+
+// sgrParams returns every SGR parameter in s, so a test can ask whether a
+// particular attribute was ever switched on.
+func sgrParams(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range regexp.MustCompile("\x1b\\[([0-9;]*)m").FindAllStringSubmatch(s, -1) {
+		for _, p := range strings.Split(m[1], ";") {
+			out[p] = true
+		}
+	}
+	return out
+}
+
+// TestNoControlIsEverReverseVideo is the focus contract's negative half:
+// text is never inverted to show focus. Reverse video on a card's text is what
+// produced the black highlight bars across descriptions, and it is wrong in a
+// coloured theme and in the plain one alike.
+func TestNoControlIsEverReverseVideo(t *testing.T) {
+	for _, th := range theme.ChromeAll() {
+		for _, focused := range []bool{false, true} {
+			for _, variant := range []Variant{Ordinary, Primary, Warning, Danger} {
+				c := Control{
+					ID: "c", Title: "OPPONENT", Description: "Bishop, level 3", Meta: "meta",
+					Shortcut: "o", Variant: variant, Focused: focused, Chosen: focused,
+				}
+				if sgrParams(RenderControl(th, c, 40, 5))["7"] {
+					t.Errorf("%s variant=%d focused=%v: control uses reverse video", th.Name, variant, focused)
+				}
+			}
+		}
+	}
+}
+
+// TestFocusIsMoreThanColour checks the three cues independently, on the cells
+// themselves: the marker glyph, the border, and the fill each change when a
+// control takes focus. The first two survive a terminal with no colour (the
+// border by weight), which is the point of having three.
+func TestFocusIsMoreThanColour(t *testing.T) {
+	th, _ := theme.ChromeByName("clubhouse")
+	idle := ControlCanvas(th, Control{ID: "c", Title: "PLAY A BOT", Description: "d"}, 30, 5)
+	focused := ControlCanvas(th, Control{ID: "c", Title: "PLAY A BOT", Description: "d", Focused: true}, 30, 5)
+
+	if got := focused.At(2, 1).Glyph; got != th.Glyph("arrow") {
+		t.Errorf("focused marker cell = %q, want %q", got, th.Glyph("arrow"))
+	}
+	if got := idle.At(2, 1).Glyph; got != " " {
+		t.Errorf("idle marker cell = %q, want blank", got)
+	}
+	// The title does not move when focus arrives.
+	if idle.At(4, 1).Glyph != "P" || focused.At(4, 1).Glyph != "P" {
+		t.Errorf("title moved on focus: idle %q focused %q", idle.At(4, 1).Glyph, focused.At(4, 1).Glyph)
+	}
+
+	if b := focused.At(0, 0); b.Fg != th.Accent || b.Attr&canvas.Bold == 0 {
+		t.Errorf("focused border = %+v, want a bold accent border", b)
+	}
+	if b := idle.At(0, 0); b.Fg != th.Line || b.Attr != 0 {
+		t.Errorf("idle border = %+v, want a quiet Line border", b)
+	}
+	if got := focused.At(10, 3).Bg; got != th.Lift {
+		t.Errorf("focused fill = %s, want Lift %s", got, th.Lift)
+	}
+	if got := idle.At(10, 3).Bg; got != th.Panel {
+		t.Errorf("idle fill = %s, want Panel %s", got, th.Panel)
+	}
+}
+
+// TestMarkersNeverTruncateTheTitle is the bug that cut "IVORY" to "IVORY…":
+// markers used to be spliced into a fixed-width title. Now a title that fits
+// the card is drawn whole in every state, however many markers it carries.
+func TestMarkersNeverTruncateTheTitle(t *testing.T) {
+	for _, th := range theme.ChromeAll() {
+		for _, title := range []string{"IVORY", "PARCHMENT", "CLUBHOUSE", "BRUTALIST"} {
+			for bits := 0; bits < 16; bits++ {
+				c := Control{
+					ID: "c", Title: title,
+					Focused: bits&1 != 0, Chosen: bits&2 != 0, Locked: bits&4 != 0, Disabled: bits&8 != 0,
+				}
+				// A card needs its border, one cell of padding each side and a
+				// two-cell marker slot, plus two cells for every state glyph
+				// at the right edge (the glyph and a gap before it).
+				w := len(title) + 6
+				for _, on := range []bool{c.Chosen, c.Locked, c.Disabled} {
+					if on {
+						w += 2
+					}
+				}
+				out := ansi.Strip(RenderControl(th, c, w, 3))
+				if !strings.Contains(out, title) {
+					t.Errorf("%s: state %04b cut the title %q at width %d:\n%s", th.Name, bits, title, w, out)
+				}
+			}
+		}
+	}
+}
+
+// TestEveryStateComboIsDistinctWithoutColour widens the existing
+// idle/focused/chosen/locked/disabled check to all sixteen combinations of the
+// four flags: no two may read the same once colour is stripped.
+func TestEveryStateComboIsDistinctWithoutColour(t *testing.T) {
+	for _, th := range theme.ChromeAll() {
+		seen := map[string]int{}
+		for bits := 0; bits < 16; bits++ {
+			c := Control{
+				ID: "c", Title: "TITLE", Description: "text",
+				Focused: bits&1 != 0, Chosen: bits&2 != 0, Locked: bits&4 != 0, Disabled: bits&8 != 0,
+			}
+			out := ansi.Strip(RenderControl(th, c, 30, 4))
+			if other, dup := seen[out]; dup {
+				t.Errorf("%s: states %04b and %04b render identically without colour:\n%s", th.Name, bits, other, out)
+			}
+			seen[out] = bits
+		}
+	}
+}
+
+// TestMetaSharesTheTitleRowAndYieldsToTheTitle: meta and the shortcut sit on
+// the title row, and when there is not enough room for them they go first.
+func TestMetaSharesTheTitleRowAndYieldsToTheTitle(t *testing.T) {
+	th, _ := theme.ChromeByName("clubhouse")
+	c := Control{ID: "c", Title: "RESUME", Meta: "YOUR MOVE", Shortcut: "r", Description: "vs bishop"}
+	rows := strings.Split(ansi.Strip(RenderControl(th, c, 40, 4)), "\n")
+	if !strings.Contains(rows[1], "RESUME") || !strings.Contains(rows[1], "YOUR MOVE  [r]") {
+		t.Errorf("title row = %q, want the title and its meta together", rows[1])
+	}
+	if !strings.Contains(rows[2], "vs bishop") {
+		t.Errorf("description row = %q", rows[2])
+	}
+	// Too narrow for both: the title survives, the meta is dropped.
+	rows = strings.Split(ansi.Strip(RenderControl(th, c, 18, 4)), "\n")
+	if !strings.Contains(rows[1], "RESUME") || strings.Contains(rows[1], "YOUR") {
+		t.Errorf("narrow title row = %q, want the title kept and the meta dropped", rows[1])
+	}
+}
+
+func TestPlainControlFocusIsBoldNotColour(t *testing.T) {
+	br, _ := theme.ChromeByName("brutalist")
+	out := RenderControl(br, Control{ID: "c", Title: "OPPONENT", Focused: true}, 30, 3)
+	params := sgrParams(out)
+	if !params["1"] {
+		t.Error("a focused plain control must be bold")
+	}
+	for p := range params {
+		if p == "38" || p == "48" {
+			t.Errorf("plain output carries a colour parameter %q", p)
+		}
+	}
+	if !strings.Contains(ansi.Strip(out), ">") {
+		t.Errorf("plain focus marker missing:\n%s", ansi.Strip(out))
+	}
+}
+
+// TestControlDrawsOnlyInsideItsRectangle draws a card into the middle of a
+// larger canvas and checks the cells around it are untouched.
+func TestControlDrawsOnlyInsideItsRectangle(t *testing.T) {
+	th, _ := theme.ChromeByName("clubhouse")
+	cv := canvas.NewFor(th, 30, 12)
+	before := canvas.FromANSI(cv.String(), 30, 12)
+	r := canvas.Rect{X: 5, Y: 3, W: 20, H: 5}
+	DrawControl(cv, th, Control{ID: "c", Title: "TITLE", Description: strings.Repeat("long text ", 20), Focused: true, Meta: strings.Repeat("m", 40)}, r)
+	for y := 0; y < 12; y++ {
+		for x := 0; x < 30; x++ {
+			inside := x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H
+			if !inside && cv.At(x, y) != before.At(x, y) {
+				t.Fatalf("cell %d,%d outside the card changed: %+v", x, y, cv.At(x, y))
+			}
+		}
+	}
+}
+
+func TestDialogBodyIsStyledAndInsetFromTheBorder(t *testing.T) {
+	th, _ := theme.ChromeByName("clubhouse")
+	cv, _ := DialogCanvas(th, Dialog{Title: "CONFIRM", Body: "Resign this game?"}, 40, 8)
+	// Body starts two columns in: border, then one cell of inset.
+	if got := cv.At(2, 1); got.Glyph != "R" || got.Fg != th.Ink {
+		t.Errorf("first body cell = %+v, want ink text at column 2", got)
+	}
+	if got := cv.At(1, 1); got.Glyph != " " {
+		t.Errorf("body touches the border: %+v", got)
+	}
+	for y := 0; y < 8; y++ {
+		for x := 0; x < 40; x++ {
+			if cv.At(x, y).Bg == "" {
+				t.Fatalf("dialog cell %d,%d has no background", x, y)
+			}
+		}
+	}
+}
+
+// TestDialogRectsAreTheDrawnControls: a dialog action's hitbox rectangle is
+// exactly where its card was drawn — its corners are border cells.
+func TestDialogRectsAreTheDrawnControls(t *testing.T) {
+	th, _ := theme.ChromeByName("clubhouse")
+	d := Dialog{Title: "CHOOSE", Columns: 2, Actions: []Control{
+		{ID: "a", Title: "A"}, {ID: "b", Title: "B"}, {ID: "c", Title: "C", Focused: true},
+	}}
+	cv, rects := DialogCanvas(th, d, 50, 14)
+	for _, r := range rects {
+		for _, p := range [][2]int{{r.X, r.Y}, {r.X + r.W - 1, r.Y}, {r.X, r.Y + r.H - 1}, {r.X + r.W - 1, r.Y + r.H - 1}} {
+			if g := cv.At(p[0], p[1]).Glyph; !strings.ContainsAny(g, "┌┐└┘") {
+				t.Errorf("rect %s corner %v holds %q, want a border corner", r.ID, p, g)
+			}
+		}
+	}
+}
+
+func TestFocusedTabIsMarkedWithoutReverseVideo(t *testing.T) {
+	for _, th := range theme.ChromeAll() {
+		out, _ := RenderTabs(th, []Tab{{ID: "a", Label: "PLAY", Active: true}, {ID: "b", Label: "GAMES", Focused: true}}, 40)
+		if sgrParams(out)["7"] {
+			t.Errorf("%s: a focused tab is reverse video", th.Name)
+		}
+		if !strings.Contains(ansi.Strip(out), th.Glyph("arrow")+" GAMES") {
+			t.Errorf("%s: focused tab has no marker:\n%s", th.Name, ansi.Strip(out))
 		}
 	}
 }
