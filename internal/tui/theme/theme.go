@@ -73,6 +73,18 @@ type ChromeTheme struct {
 	ASCIIOnly   bool   // no box drawing, no figurines, no colour beyond bold/dim/reverse
 
 	Bg, Panel, Ink, Dim, Accent, Warn, Danger, Good Color
+
+	// The Clubhouse token ladder. Every coloured theme carries all of them:
+	// registerChrome derives any a theme leaves unset, so a renderer may rely
+	// on them being non-empty without a per-theme fallback of its own.
+	//
+	//	Band       a header strip a step off the ground
+	//	Lift       the fill of the focused card — a step above the panel
+	//	Line       an idle card's border and every rule
+	//	Subtle     secondary body text, between Ink and Dim
+	//	Faint      locked and disabled text, below Dim
+	//	AccentDim  the accent at rest: an unfocused primary card's border
+	Band, Lift, Line, Subtle, Faint, AccentDim Color
 	// Selected is the current menu row / focused-and-chosen control. It is a
 	// chrome concern distinct from BoardTheme.Selected, the board's picked-up
 	// piece highlight — the two happened to share a value in the old
@@ -330,9 +342,18 @@ func (t ChromeTheme) chrome(fg Color) lipgloss.Style {
 // InkStyle is body text.
 func (t ChromeTheme) InkStyle() lipgloss.Style { return t.chrome(t.Ink) }
 
-// DimStyle is de-emphasised text. It stays legible with colour off because
-// it also sets the faint attribute.
-func (t ChromeTheme) DimStyle() lipgloss.Style { return t.chrome(t.Dim).Faint(true) }
+// DimStyle is de-emphasised text. A coloured theme dims by colour alone: the
+// faint attribute on top of an already-muted hue halves it again on terminals
+// that implement faint as alpha, and drops legibility below usable. With no
+// colour to carry the difference (ASCII-only themes, or a theme that left Dim
+// unset) it falls back to the faint attribute, so it still reads as secondary.
+func (t ChromeTheme) DimStyle() lipgloss.Style {
+	s := t.chrome(t.Dim)
+	if t.ASCIIOnly || t.Dim == "" {
+		s = s.Faint(true)
+	}
+	return s
+}
 
 // AccentStyle is the theme's signature colour, bolded.
 func (t ChromeTheme) AccentStyle() lipgloss.Style { return t.chrome(t.Accent).Bold(true) }
@@ -441,8 +462,10 @@ func (t ChromeTheme) Glyph(name string) string {
 var chromeRegistry []ChromeTheme
 var boardRegistry []BoardTheme
 
-func registerChrome(t ChromeTheme) { chromeRegistry = append(chromeRegistry, t) }
-func registerBoard(b BoardTheme)   { boardRegistry = append(boardRegistry, b) }
+func registerChrome(t ChromeTheme) {
+	chromeRegistry = append(chromeRegistry, t.withDerivedTokens())
+}
+func registerBoard(b BoardTheme) { boardRegistry = append(boardRegistry, b) }
 
 // ChromeAll returns every chrome theme in registration order, which is
 // display order.
@@ -482,12 +505,12 @@ func ChromeByName(name string) (ChromeTheme, bool) {
 	return ChromeTheme{}, false
 }
 
-// DefaultChrome is the chrome a player gets without asking: ivory, a light,
-// high-contrast tournament look, chosen over the fleet house style
-// (phosphor) because it is the one every player can read regardless of the
-// colour scheme their own terminal already brings with it.
+// DefaultChrome is the chrome a player gets without asking: clubhouse, the
+// finished GAMBIT look — billiard-green ground, ivory ink, brass focus. It
+// paints every cell itself, so it reads the same whatever colour scheme the
+// player's terminal brings.
 func DefaultChrome() ChromeTheme {
-	t, ok := ChromeByName("ivory")
+	t, ok := ChromeByName("clubhouse")
 	if !ok {
 		return ChromeTheme{}
 	}
@@ -528,12 +551,38 @@ func BoardByName(name string) (BoardTheme, bool) {
 	return BoardTheme{}, false
 }
 
-// DefaultBoard is the board a player gets without asking: ivory, matching
-// DefaultChrome.
+// DefaultBoard is the board a player gets without asking: walnut, the
+// board that sits in the clubhouse.
 func DefaultBoard() BoardTheme {
-	b, ok := BoardByName("ivory")
+	b, ok := BoardByName("walnut")
 	if !ok {
 		return BoardTheme{}
 	}
 	return b
+}
+
+// withDerivedTokens fills the Clubhouse ladder a theme left unset, so the
+// four themes that predate it keep their own look. Each fallback is chosen to
+// leave an existing theme's rendering as it was, except Lift (focused cards
+// had no fill before) and AccentDim (a primary card's border now rests one
+// step below a focused one).
+//
+// ASCII-only themes carry no colour tokens at all and are returned as they
+// are.
+func (t ChromeTheme) withDerivedTokens() ChromeTheme {
+	if t.ASCIIOnly {
+		return t
+	}
+	fill := func(dst *Color, v Color) {
+		if *dst == "" {
+			*dst = v
+		}
+	}
+	fill(&t.Band, t.Panel)
+	fill(&t.Lift, Mix(t.Panel, t.Ink, 0.08))
+	fill(&t.Line, t.Dim)
+	fill(&t.Subtle, t.Ink)
+	fill(&t.Faint, t.Dim)
+	fill(&t.AccentDim, Mix(t.Panel, t.Accent, 0.6))
+	return t
 }

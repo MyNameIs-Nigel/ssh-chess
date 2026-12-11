@@ -64,7 +64,7 @@ func Load() (Config, error) {
 		LogLevel:      envOr("CHESS_LOG_LEVEL", "info"),
 		LogFormat:     envOr("CHESS_LOG_FORMAT", "text"),
 		DBPath:        envOr("CHESS_DB_PATH", "var/chess.db"),
-		Theme:         envOr("CHESS_THEME", "ivory"),
+		Theme:         envOr("CHESS_THEME", "clubhouse"),
 		BoardTheme:    envOr("CHESS_BOARD_THEME", "match"),
 		BoardSize:     envOr("CHESS_BOARD_SIZE", "auto"),
 		EnableHard:    os.Getenv("CHESS_ENABLE_HARD") == "true",
