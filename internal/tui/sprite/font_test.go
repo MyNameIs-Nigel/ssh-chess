@@ -27,14 +27,44 @@ func TestEveryGlyphIsSevenRowsOfOneWidth(t *testing.T) {
 	}
 }
 
-func TestTheFontCoversTheClocksAndTheWordsThatSitBesideThem(t *testing.T) {
-	for _, r := range "0123456789:.-— GAMBITCHEKLWDR" {
+func TestTheFontCoversTheClocksAndEveryCapitalLetter(t *testing.T) {
+	for _, r := range "0123456789:.-— ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
 		if !HasGlyph(r) {
 			t.Errorf("the font cannot draw %q", r)
 		}
 	}
-	if HasGlyph('z') {
+	if HasGlyph('z') || HasGlyph('!') {
 		t.Error("the font claims a glyph it does not have")
+	}
+}
+
+// A headline is a word the screen picks from how the game ended, so every
+// letter must be a shape of its own: two that drew the same would let a typo in
+// a word read as another one.
+func TestNoTwoGlyphsDrawTheSame(t *testing.T) {
+	seen := map[[pixelRows]string]rune{}
+	for r, rows := range glyphSource {
+		if other, dup := seen[rows]; dup {
+			t.Errorf("%q and %q draw the same shape", r, other)
+		}
+		seen[rows] = r
+	}
+}
+
+// The words a result screen can headline, pinned as the block art they draw, so
+// the letters added for them (N, O, P, S, V) are seen in use.
+func TestHeadlineWordsAsBlockArt(t *testing.T) {
+	for _, tc := range []struct{ s, want string }{
+		{"SNOW", "" +
+			"▄▀▀▀▀ █▄  █ ▄▀▀▀▄ █   █ \n" +
+			"▀▄▄▄  █ █ █ █   █ █ ▄ █ \n" +
+			"    █ █  ▀█ █   █ █▄▀▄█ \n" +
+			"▀▀▀▀  ▀   ▀  ▀▀▀  ▀   ▀ \n" +
+			"                        \n"},
+	} {
+		if got := textGrid(tc.s, Solid(brass)); got != tc.want {
+			t.Errorf("%q:\n%s\nwant:\n%s", tc.s, got, tc.want)
+		}
 	}
 }
 
