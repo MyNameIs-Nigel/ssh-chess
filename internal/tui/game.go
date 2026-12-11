@@ -16,6 +16,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"image/color"
 	"log/slog"
 	"time"
@@ -423,19 +424,19 @@ func playerMessage(err error) string {
 	switch {
 	case err == nil:
 		return ""
-	case is(err, match.ErrNotYourTurn):
+	case errors.Is(err, match.ErrNotYourTurn):
 		return "not your turn"
-	case is(err, match.ErrIllegalMove):
+	case errors.Is(err, match.ErrIllegalMove):
 		return "that move is not legal here"
-	case is(err, match.ErrMatchOver):
+	case errors.Is(err, match.ErrMatchOver):
 		return "the game is over"
-	case is(err, match.ErrOfferTooSoon):
+	case errors.Is(err, match.ErrOfferTooSoon):
 		return "you offered a draw very recently"
-	case is(err, match.ErrOfferOutstanding):
+	case errors.Is(err, match.ErrOfferOutstanding):
 		return "there is already an offer on the table"
-	case is(err, match.ErrNoOffer):
+	case errors.Is(err, match.ErrNoOffer):
 		return "there is nothing to answer"
-	case is(err, match.ErrNotClaimable):
+	case errors.Is(err, match.ErrNotClaimable):
 		return "that draw cannot be claimed yet"
 	}
 	return "that did not work"
@@ -518,20 +519,6 @@ func (g *Game) showError(err error) {
 	g.openDialog(dialogProblem, "PROBLEM", "Something went wrong. Your game state has not changed.",
 		g.currentFocusState())
 	g.deps.Log.Error("session error", "error", err)
-}
-
-func is(err, target error) bool {
-	for e := err; e != nil; {
-		if e == target {
-			return true
-		}
-		u, ok := e.(interface{ Unwrap() error })
-		if !ok {
-			return false
-		}
-		e = u.Unwrap()
-	}
-	return false
 }
 
 func wrap(i, n int) int {

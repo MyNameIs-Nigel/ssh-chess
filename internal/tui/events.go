@@ -191,10 +191,11 @@ func (g *Game) applyOffer(ev match.EventOffer) {
 // (docs/redesign/04, "Play page").
 func (g *Game) finish() {
 	g.stopDriver()
-	if g.screen == scrBoard {
+	switch g.screen {
+	case scrBoard:
 		g.screen = scrResult
 		g.initResult()
-	} else if g.screen == scrDashboard {
+	case scrDashboard:
 		g.reconcileDashboardFocus()
 	}
 	// An asynchronous result may make Resign or Promotion obsolete mid-dialog

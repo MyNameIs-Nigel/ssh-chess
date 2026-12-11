@@ -44,8 +44,9 @@ func TestFingerprintIsStableAndDistinct(t *testing.T) {
 	a := newKey(t)
 	b := newKey(t)
 
-	if Fingerprint(a) != Fingerprint(a) {
-		t.Fatal("the same key produced two fingerprints")
+	first, second := Fingerprint(a), Fingerprint(a)
+	if first != second {
+		t.Fatalf("the same key produced two fingerprints: %q then %q", first, second)
 	}
 	if Fingerprint(a) == Fingerprint(b) {
 		t.Fatal("two different keys share a fingerprint")

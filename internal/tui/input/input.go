@@ -216,15 +216,15 @@ func (s State) handleTyping(k Key, src LegalMoveSource) (State, Move, bool) {
 }
 
 func (s State) handlePromoting(k Key, src LegalMoveSource) (State, Move, bool) {
-	switch {
-	case k.Type == KeyEsc:
+	switch k.Type {
+	case KeyEsc:
 		// Back to holding, not to browsing: the player still has the pawn.
 		s.Mode = ModeHolding
 		s.Pending = Move{}
 		s.Err = ""
 		return s, Move{}, false
 
-	case k.Type == KeyRune:
+	case KeyRune:
 		pt, ok := promotionFromLetter(k.Rune)
 		if !ok {
 			return s, Move{}, false

@@ -111,7 +111,7 @@ func TestParseMoveRejects(t *testing.T) {
 			if !errors.Is(err, c.want) {
 				t.Fatalf("ParseMove(%q) = %v, want %v", c.in, err, c.want)
 			}
-			if !strings.Contains(err.Error(), strings.TrimSpace(c.in)) && c.want != ErrEmpty {
+			if !strings.Contains(err.Error(), strings.TrimSpace(c.in)) && !errors.Is(c.want, ErrEmpty) {
 				t.Errorf("error %q does not quote the offending input %q", err, c.in)
 			}
 		})

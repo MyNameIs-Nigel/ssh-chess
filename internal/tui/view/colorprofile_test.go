@@ -70,24 +70,11 @@ func (f family) has(c theme.Color) bool {
 }
 
 var (
-	brown   = family{"brown", 22, 48, 0.8, 0.4, 0.7} // walnut dark: a saturated, mid-dark orange-yellow
-	tan     = family{"tan", 22, 48, 0.3, 0.75, 0}    // walnut light
-	gold    = family{"gold", 32, 50, 0.45, 0.45, 0}  // brass, and the brass tints on both squares
-	red     = family{"red", 345, 15, 0.5, 0.7, 0}    // check
-	neutral = family{"neutral", 0, 360, 0, 0, 0}
+	brown = family{"brown", 22, 48, 0.8, 0.4, 0.7} // walnut dark: a saturated, mid-dark orange-yellow
+	tan   = family{"tan", 22, 48, 0.3, 0.75, 0}    // walnut light
+	gold  = family{"gold", 32, 50, 0.45, 0.45, 0}  // brass, and the brass tints on both squares
+	red   = family{"red", 345, 15, 0.5, 0.7, 0}    // check
 )
-
-func luminanceOrder(t *testing.T, names []string, colours map[string]theme.Color) {
-	t.Helper()
-	prev := -1.0
-	for _, n := range names {
-		l := theme.Luminance(quantise(colours[n]))
-		if l <= prev {
-			t.Errorf("in ANSI256 %s (%s) is not lighter than the one before it: ground, band, lift and line must stay four distinct steps", n, quantise(colours[n]))
-		}
-		prev = l
-	}
-}
 
 // TestWordmarkStaysGoldInANSI256: every one of the seven rows of the GAMBIT
 // wordmark's brass gradient lands on a gold or a tan, never the olive or the rose

@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/charmbracelet/ssh"
+
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 )
 
@@ -41,7 +42,7 @@ func (l *SessionLimits) Middleware() func(ssh.Handler) ssh.Handler {
 				} else {
 					_, _ = io.WriteString(s, "Public key authentication is required.\r\n")
 				}
-				s.Exit(1)
+				_ = s.Exit(1)
 				return
 			}
 			fp := resolved.Identity.Fingerprint
@@ -49,7 +50,7 @@ func (l *SessionLimits) Middleware() func(ssh.Handler) ssh.Handler {
 				_, _ = io.WriteString(s, fmt.Sprintf(
 					"Too many active sessions (global max %d, per-key max %d).\r\n",
 					l.maxGlobal, l.maxPerKey))
-				s.Exit(1)
+				_ = s.Exit(1)
 				return
 			}
 			defer l.release(fp)

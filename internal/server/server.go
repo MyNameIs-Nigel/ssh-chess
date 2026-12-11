@@ -145,7 +145,7 @@ func (srv *Server) attachSession() func(ssh.Handler) ssh.Handler {
 				} else {
 					_, _ = io.WriteString(s, "Could not verify identity. Please try again.\r\n")
 				}
-				s.Exit(1)
+				_ = s.Exit(1)
 				return
 			}
 

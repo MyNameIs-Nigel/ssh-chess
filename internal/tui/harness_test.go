@@ -338,21 +338,6 @@ func (h *harness) awaitOver() {
 	h.t.Fatalf("the match never finished (ply %d)", h.game.snap.Ply())
 }
 
-// awaitDialog pumps until the given dialog is showing.
-func (h *harness) awaitDialog(want dialogKind) {
-	h.t.Helper()
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		if h.game.dialog.Kind == want {
-			return
-		}
-		if !h.pump() {
-			time.Sleep(time.Millisecond)
-		}
-	}
-	h.t.Fatalf("dialog = %v, want %v", h.game.dialog.Kind, want)
-}
-
 // awaitOffer pumps until the model's mirrored offer state matches want.
 func (h *harness) awaitOffer(want bool) {
 	h.t.Helper()

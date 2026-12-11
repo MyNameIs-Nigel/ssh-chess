@@ -246,7 +246,7 @@ func TestAlwaysReturnsALegalMove(t *testing.T) {
 func TestNoLegalMovesIsAnError(t *testing.T) {
 	// Black is checkmated; there is nothing to play.
 	g := gameFrom(t, "6k1/5ppp/8/8/8/8/8/R5K1 b - - 0 1")
-	g, err := sim.Replay(g.Start, "", sim.TimeControl{Untimed: true})
+	_, err := sim.Replay(g.Start, "", sim.TimeControl{Untimed: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestPrefersTheFasterMate(t *testing.T) {
 		t.Fatal(err)
 	}
 	after := sim.Make(g.Position, mv)
-	if !(len(sim.LegalMoves(after)) == 0 && sim.InCheck(after)) {
+	if len(sim.LegalMoves(after)) != 0 || !sim.InCheck(after) {
 		t.Errorf("played %s instead of the mate in one", sim.UCI(mv))
 	}
 }
