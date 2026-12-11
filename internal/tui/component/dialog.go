@@ -57,7 +57,7 @@ func DialogCanvas(t theme.ChromeTheme, d Dialog, w, h int) (*canvas.Canvas, []Di
 	actionRows := 0
 	var layout []actionCell
 	if len(d.Actions) > 0 && rows >= 4 {
-		layout = layoutDialogActions(d.Actions, iw, d.Columns)
+		layout = layoutDialogActions(d.Actions, iw, d.Columns, d.ActionHeight)
 		for _, a := range layout {
 			actionRows = max(actionRows, a.y+a.h)
 		}
@@ -101,11 +101,14 @@ type actionCell struct {
 // as one row (columns <= 1 or columns >= len(actions)) or as a grid of the
 // given column count — so a dialog's buttons are always full-control mouse
 // targets exactly like a dashboard card, whichever layout it uses.
-func layoutDialogActions(actions []Control, width, columns int) []actionCell {
+func layoutDialogActions(actions []Control, width, columns, height int) []actionCell {
 	if len(actions) == 0 || width <= 0 {
 		return nil
 	}
-	const rowH = 3
+	rowH := 3
+	if height > rowH {
+		rowH = height
+	}
 	if columns < 1 || columns >= len(actions) {
 		columns = len(actions)
 	}

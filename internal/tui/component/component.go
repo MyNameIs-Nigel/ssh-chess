@@ -27,6 +27,8 @@ const (
 	Primary
 	Warning
 	Danger
+	// Success marks a good outcome: a win. Only chips use it so far.
+	Success
 )
 
 // Control is one bordered, focusable action: a dashboard card, a setup
@@ -77,4 +79,7 @@ type Dialog struct {
 	Variant Variant
 	Actions []Control
 	Columns int
+	// ActionHeight is how tall each action is drawn. Zero is the usual
+	// three-row card; a dialog whose actions carry a picture asks for more.
+	ActionHeight int
 }
