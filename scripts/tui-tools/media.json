@@ -13,7 +13,7 @@
       "out": "docs/media/social-preview.png",
       "screen": "docs/media/board.png",
       "title": "GAMBIT",
-      "tagline": "Chess over SSH with real clocks. Play a bot at one of six strengths.",
+      "tagline": "Chess over SSH with real clocks. Play a bot at one of four strengths.",
       "points": ["Bullet, blitz, rapid or untimed", "Arrows, mouse or typed notation", "Unrated: play the sharp line"],
       "accent": "#d9a066",
       "window": "ssh ssharcade.dev · GAMBIT"

@@ -76,7 +76,7 @@ func (r Role) String() string {
 }
 
 // EngineSpec describes a seat driven by the game's own engine rather than by
-// a person: which of the six strength levels holds it.
+// a person: which of the bot strength levels holds it.
 //
 // The actor never reads this. It exists so Create can record the seat in the
 // matches table (white_bot / black_bot) and so phase2/03 knows what to start

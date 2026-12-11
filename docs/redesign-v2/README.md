@@ -307,6 +307,36 @@ turns into bytes); Standard and Compact keep figurines; the cursor never hides a
   wordmark. Persona names Pawn/Knight/Bishop/Queen; the docs' "six strengths" copy corrected to four.
 - Setup rewritten as the single screen above.
 
+*As built.* The shell has no frame: the band and both rules run edge to edge, and everything else
+sits in one column of at most 132 cells, centred (`view/shell.go`). Tab chips are one row, drawn by
+`component.DrawTabs`; a chip's hitbox is exactly its cells, and the focus marker `▸` lives in the gap
+before it. `1`, `2`, `3` switch tabs from any dashboard page and from setup; `?` opens Help.
+
+*Play.* `layoutPlay` measures the page once and everything reads it. The cards take the richest
+heights that fit — Resume 11 or 8 rows, Play a Bot 8, 7 or 4, Multiplayer 4 or 3 — so detail goes in a
+fixed order (the thumbnail, then the air, then the piece sprites for one-row tokens) rather than a card
+being clipped. The hero is chosen from four fixed sizes of knight (a 40, 30, 22 or 18 pixel wide figure;
+the 30 is the mockup's), centred on its own axis, and is absent below 100 columns; a rasterised knight is
+cached per size and a frame only reads it back. Cards and hero are centred vertically in the page, which
+is what keeps a fresh player's page (no Resume) from being a short stack at the top. The bots on the
+Play a Bot card are targets of their own (`content.bot.N`): enter or a click opens setup with that
+opponent chosen. Resume's clock is the same derived reading as before (nothing new ticks): warm while it
+is your move, the danger colour under ten seconds, muted while it waits.
+
+*Bots.* A level's persona (Pawn, Knight, Bishop, Queen), its blurb and each time control's kind live in
+`data/botlevels.toml` and `data/timecontrols.toml`; the persona is the opponent's name on screen
+("vs BISHOP"), with "bot · level 3 · normal" under it. Nothing stores a bot by name (the matches table
+holds the level number), so no record needed mapping. Hard is off unless `CHESS_ENABLE_HARD` is set, so
+production shows three bots and the copy counts what is configured.
+
+*Setup.* One page of four sections, each its own focus region: arrows move within a section and clamp,
+Tab and Shift+Tab move between sections (landing on the chosen choice), enter or space chooses, enter on
+START starts, esc returns to the control that opened setup. At 100 columns and 24 rows or more it is the
+two-column page of the mockup; below that, or on a short terminal, every choice is a single line in one
+column, which is what fits 80×24. The estimated length in the summary is
+`ceil(2 × (initial + 40 × increment) / 60)` minutes, rounded up to the next five from 15. The four
+chooser dialogs and the dialog grid layout are gone.
+
 *Acceptance:* Play fills its frame at 120×32 and degrades at 100×30 and 80×24 without clipping a
 control; setup is keyboard-complete and every card, chip and button has an exact hitbox; START is the
 only filled button.

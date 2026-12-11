@@ -26,7 +26,7 @@ and nothing to sign up for. Pick GAMBIT from the arcade menu and you are on a bo
 
 ## What it is
 
-Real chess with real clocks. Play a bot at one of six strengths, or queue up against another
+Real chess with real clocks. Play a bot at one of four strengths, or queue up against another
 person connected to the same arcade. Bullet, blitz, rapid, or untimed. Move with the arrow keys,
 the mouse, or by typing algebraic notation — whichever you reach for first.
 
@@ -35,7 +35,7 @@ reason not to play the sharp line.
 
 ## Status
 
-**Alpha.** Bot play works end to end: six strengths, five time controls, server-authoritative
+**Alpha.** Bot play works end to end: four strengths, five time controls, server-authoritative
 clocks, and a game you can walk away from and come back to. Human-vs-human is built for but not
 switched on — the current lobby shows `MULTIPLAYER` locked.
 
