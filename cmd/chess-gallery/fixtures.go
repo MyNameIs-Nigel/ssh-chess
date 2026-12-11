@@ -280,7 +280,7 @@ func defaultBoard() view.BoardView {
 		Captured: []view.Piece{view.BlackPawn, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "THUNDEROUS KNIGHT #9dm1", Role: "opponent · black", ClockMs: 192000, Connected: true,
+		Handle: "BISHOP", Role: "bot · level 3 · normal", ClockMs: 192000, Connected: true,
 		Captured: []view.Piece{view.WhitePawn, view.WhitePawn, view.WhiteKnight},
 	}
 	return v
@@ -296,8 +296,8 @@ func asBlackBoard() view.BoardView {
 	v.Cursor = at("e4")
 	v.Detail = "Knight f6 selected · 5 moves, 1 capture"
 	v.White.Active, v.Black.Active = false, true
-	v.White.Role, v.Black.Role = "opponent · white", "you · black"
-	v.White.Handle, v.Black.Handle = "THUNDEROUS KNIGHT #9dm1", "IRON BISHOP #7fq3"
+	v.White.Role, v.Black.Role = "bot · level 3 · normal", "you · black"
+	v.White.Handle, v.Black.Handle = "BISHOP", "IRON BISHOP #7fq3"
 	v.White.ClockMs, v.Black.ClockMs = 192000, 298000
 	return v
 }
@@ -312,6 +312,7 @@ func spectatingBoard() view.BoardView {
 	v.Detail = "You are watching · moves appear as they are played"
 	v.Hints = []component.KeyHint{{Key: "f", Label: "flip"}, {Key: "esc", Label: "dashboard"}, {Key: "?", Label: "help"}}
 	v.White.Role, v.Black.Role = "white", "black"
+	v.White.Handle, v.Black.Handle = "STONE ROOK #2kp8", "THUNDEROUS KNIGHT #9dm1"
 	return v
 }
 
@@ -357,7 +358,7 @@ func promotionBoard() view.BoardView {
 		Captured: []view.Piece{view.BlackQueen, view.BlackKnight, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "ROOK · LEVEL 4", Role: "bot · black", ClockMs: 378000, Connected: true,
+		Handle: "QUEEN", Role: "bot · level 4 · hard", ClockMs: 378000, Connected: true,
 		Captured: []view.Piece{view.WhiteRook, view.WhitePawn},
 	}
 	return v
@@ -421,7 +422,7 @@ func mateBoard() view.BoardView {
 		Captured: []view.Piece{view.BlackKnight, view.BlackKnight, view.BlackPawn, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "THUNDEROUS KNIGHT #9dm1", Role: "opponent · black", ClockMs: 0, Connected: false,
+		Handle: "BISHOP", Role: "bot · level 3 · normal", ClockMs: 0, Connected: false,
 		Captured: []view.Piece{view.WhitePawn, view.WhiteKnight},
 	}
 	return v

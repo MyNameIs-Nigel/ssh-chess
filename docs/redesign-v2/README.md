@@ -1,6 +1,7 @@
 # Redesign v2 — Clubhouse
 
-**Reference doc and build plan.** This is the keystone for GAMBIT's second visual overhaul. It
+**Reference doc and build plan, complete and as built.** All five pull requests have merged (the last,
+PR 5, is described under [PR 5](#pr-5--finish--redesign-v2-05-finish)). This is the keystone for GAMBIT's second visual overhaul. It
 amends the *visual vocabulary* of [`../redesign/00`](../redesign/00-ux-vision-and-information-architecture.md)
 and keeps its product principles: keyboard first with the mouse equal, honest locked states,
 focus never carried by colour alone, the ASCII path as a tested product mode, and a usable 80×24
@@ -123,22 +124,23 @@ its single-column form in plain mode at every size, since there is no colour to 
 background and bold/faint/reverse each. A wide glyph is replaced by one `?` per column it would
 have taken. Operations: `Fill`, `FillBG`, `Text` (clipped), `TextRight`, `TextCentred`, `Box`,
 `HRule`, `Overlay` (a sub-canvas, opaque — how dialogs are placed), `Window` (a clipped, zero-copy view of part of a canvas), `Blit` of a
-half-block `Pixels` layer, and `PasteANSI`, the adapter that lets a string renderer draw onto a
-canvas. `String()` writes SGR only where the style changes between neighbours, as a delta where it
-can, and closes every row.
+half-block `Pixels` layer, and `Put`/`PutQuad` for pre-measured glyphs. `String()` writes SGR only where
+the style changes between neighbours, as a delta where it can, and closes every row. There is no way to
+draw a styled string onto a canvas: the parser that reads a frame back out of its serialisation lives in
+`canvas/canvastest`, which only tests import.
 
 Two rules make holes impossible. A frame starts as a canvas filled with the ground, so a cell no
 one draws is still ground. And colours default sensibly: an empty foreground is the canvas ink and
-an empty background is *transparent*, keeping whatever is underneath — which is also how
-`PasteANSI` treats a string run left on the terminal default. The no-holes test reads every
+an empty background is *transparent*, keeping whatever is underneath. The no-holes test reads every
 gallery scenario back out of the final string and requires an explicit background on every cell.
 
 Dashboard pages draw natively on a `surface`: a `canvas.Window` onto the frame (shared cells,
 local coordinates, writes clipped to the window), so overruns clip, nothing is copied, and
 hitboxes translate by the window's origin. The board and gameplay screen draw natively too
 (PR 2): `drawBoard` paints onto the screen canvas and `layoutGameplay` measures every part once,
-so drawing, hitboxes and tests read the same rectangles. Only the legacy menus (title, lobby,
-archive) still pass through `frame`, which pastes strings; PR 3 and PR 5 retire it.
+so drawing, hitboxes and tests read the same rectangles. Every screen now paints a `view.Frame` (a canvas
+and the appearance it was drawn with); a dialog is laid over a frame with `Frame.ShowDialog`, never over a
+string read back in (PR 5).
 
 `PutQuad` draws one cell of 2×2 quadrant pixels (`canvas.Quad`) and `Put` one pre-measured glyph;
 the sprites use them, because a cell's two colours stay the same across all its patterns and the
@@ -274,6 +276,12 @@ a two-column facts list (opponent, time control, both clocks, record); three act
 shortcuts: **REMATCH** `r` (same bot and clock, colours swapped), **NEW GAME** `n`, **BACK TO PLAY**
 `esc`. The locked Archive card is gone; one line saying the game was saved does its job.
 
+### Games, Help and dialogs
+
+Built in PR 5 and described under it below. The Games and Help pages and every dialog use the card
+language of the pages above; there are no mockups of them, so the screens in the repository's gallery
+(`go run ./cmd/chess-gallery -screen games`, `-screen help`, `-dialog resign`…) are the reference.
+
 ## Rollout
 
 Five pull requests against `main`, in this order. Each leaves the game shippable, keeps `go build`,
@@ -284,7 +292,7 @@ scenarios.
 
 The foundation, plus the dashboard losing its worst bugs *without* layout change.
 
-- `internal/tui/canvas`: cell grid, `Fill`/`Text`/`Box`/`HRule`/`Overlay`/`Window`/`Blit`/`PasteANSI`,
+- `internal/tui/canvas`: cell grid, `Fill`/`Text`/`Box`/`HRule`/`Overlay`/`Window`/`Blit`,
   run-grouped serialisation, plain mode.
 - `clubhouse` chrome and `walnut` board registered and made the defaults for new players; the token
   ladder added to every coloured theme; stored `ivory`/`phosphor`/… players keep their look.
@@ -437,6 +445,73 @@ the media in `docs/media` and the README images regenerated and committed; no pr
 `PasteANSI` or `FromANSI` (the string bridge — `frame`, the dialog's re-read of its base frame, tabs,
 keybar, help and the legacy rows — exists only for tests, or is deleted); plain mode has no doubled
 borders where a card touches the frame (the brutalist setup and profile pages show `||` today).
+
+*As built.* All of it holds, and `TestEveryScreenFitsCompactAndComfortableInBothLooks` (in
+`cmd/chess-gallery`) is the proof: every distinct screen of the manifest at 80×24 and 120×32, in both
+looks, is exactly the terminal's size, has every hitbox inside the screen, has no bordered control
+clipped (all four corners of a card's hitbox are borders or none are), and in plain mode has no two ASCII
+borders touching.
+
+*The bridge is gone.* `PasteANSI`, `FromANSI`, `frame`, `paintFrame`, the title, lobby and archive
+renderers (nothing reached them), `theme.Panel`, `PadRow`, `Rule`, `Fill` and the lipgloss style
+constructors, and `component.RenderBadge` are deleted. The parser that reads a frame back out of its
+string moved to `canvas/canvastest`, which only tests import. Every screen paints a `view.Frame`
+(`PaintPlay`, `PaintGames`, `PaintProfile`, `PaintHelp`, `PaintSetup`, `PaintBoard`, `PaintGameplay`,
+`PaintResult`, and `Paint` for the gallery), and `Frame.ShowDialog` lays a modal over one; the string
+forms (`RenderPlay`…) are test helpers.
+
+*Result.* Layout is `layoutResult`: the board is the largest the preference allows whose block fits beside
+a column at least 30 wide and between the band and the keys (the same `candidateGeometries` the board
+uses), and the column takes the richest of nine plans that fits its rows, giving up detail in a fixed
+order: the big headline, then the separate clock rows (the two clocks merge into one line first), then the
+record, then the air between cards. The cards are `component.Control`s three rows tall with the
+description on the title row and the key as a badge; a plain screen never uses a plan whose cards touch.
+Words by termination: CHECKMATE, STALEMATE, RESIGNED, TIME, REPETITION, ABANDONED, and DRAW for an agreed
+draw, the fifty-move rule and insufficient material (the quiet line says which). The verdict and the quiet
+line are built from the finished game only (the mating move, who resigned, whose flag fell). The headline
+is the 7-pixel font in a gradient (`TestResultHeadlinesKeepTheirHueInANSI256` holds every row to a green, a
+red or an ivory once quantised) and falls back to bold coloured text when the word is wider than the
+column or the look is plain. There is no replay: the result has no playback to drive, so the keybar does
+not offer left and right. `result.archive` is gone; the ids are `result.rematch`, `result.new` and
+`result.dashboard`, with `r`, `n` and `esc` as their keys. A rematch is one match however often `r` is
+pressed, and the finished game is let go only when its replacement exists, so a failed rematch keeps the
+result on screen. Departures from the mockup: pieces are the real sprites; the quiet line is read off the
+game ("Qxf7# was checkmate.") rather than being copy; the fact list says "Clocks" with both times in one
+line at 80×24; and "Saved to your games." is added to the quiet line when the column has room for the
+whole of it.
+
+*Games.* Two cards, side by side from 96 columns and stacked below it, centred in the page: Archive
+states the real count of finished games in 7-pixel digits (a sentence at 80×24 and in plain) and says that
+browsing arrives in a future release; Watch Live is locked with an `IN BETA` badge and its copy in the
+faint ink. No lock glyph sits beside copy any more: a locked card says so with a badge, and a locked
+control with none keeps its glyph.
+
+*Help.* Two columns of keys in brass (DASHBOARD and GAMEPLAY), written once in `tui/help.go` and shared with
+the gameplay-help dialog, every label short enough for the 36-cell column at the 80×24 floor. Under them,
+the Disconnect card on the left, and on the right the version with a `RELEASE` or `DEV BUILD` badge, the
+terminal RTT line, and where releases live. `internal/version` carries a version and no channel (a release
+sets it from its tag, a local build leaves it as `dev`), so the badge is what can be told from the version
+and no channel is invented; there is no support address, and the page says where release information lives
+(the repository's GitHub releases) instead.
+
+*Dialogs.* One anatomy in `component.DialogCanvas`: a title row in the variant's colour with an optional
+badge (`IN BETA`), the body, optional rows of keys in brass, and action cards one cell inside the border
+and one apart, so no two borders touch in either look. A dialog is as tall as its content
+(`component.DialogSize`). Actions are the same `component.Control`s as every other card, with their keys
+as badges: CANCEL `esc`, RESIGN and DISCONNECT `y`, CLOSE `esc`, and the promotion pieces `q r b n`.
+Resign, disconnect, problem, locked (Multiplayer and Watch Live), the Archive explanation, the gameplay
+help and promotion all use it. A draw offer is not a dialog: it is the inline strip on the board (a warning
+chip and the keys in the keybar), as `redesign/00` requires, so a running clock is never covered.
+
+*Resize prompt.* Below 80×24 the frame is painted on the canvas: the mark in brass, "Make this terminal
+larger", the size needed in the danger colour and the size the terminal is. The wording shortens, then
+drops lines, as the terminal shrinks; the two sizes are the last thing to go.
+
+*Plain.* Plain mode keeps a row of air where a card or a token box would touch another border (Play, Help,
+Result), and Setup is the single column of one-line choices at every size, as Profile already was.
+
+*Also.* The bot's plate says "bot · level 3 · normal" under its persona's name, from the model's
+opponent detail (the line the Resume card already used).
 
 ## What this supersedes
 

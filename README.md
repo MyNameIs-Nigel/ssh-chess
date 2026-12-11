@@ -10,19 +10,7 @@ ssh ssharcade.dev
 Part of the **ssharcade** fleet. Your SSH public key is your account; there is nothing to install
 and nothing to sign up for. Pick GAMBIT from the arcade menu and you are on a board.
 
-```
-┌◇ GAMBIT ──────────────────────────────── 3+2 BLITZ ┐
-│  8 ♜ ♞ ♝ ♛ ♚ ♝ ♞ ♜    QUIET ROOK #9dm1    04:58    │
-│  7 ♟ ♟ ♟ ♟ ♟ ♟ ♟ ♟    ● to move                    │
-│  6 · · · · · · · ·                                 │
-│  5 · · · · · · · ·     1. e4    e5                 │
-│  4 · · · · ♙ · · ·     2. Nf3   Nc6                │
-│  3 · · · · · · · ·                                 │
-│  2 ♙ ♙ ♙ ♙ · ♙ ♙ ♙     IRON BISHOP #7fq3  04:52    │
-│  1 ♖ ♘ ♗ ♕ ♔ ♗ ♘ ♖                                 │
-│    a b c d e f g h                                 │
-└─ ↑↓←→ MOVE · ENTER SELECT · TYPE NOTATION · ? HELP ┘
-```
+![GAMBIT: the board, the clocks and the move list](docs/media/board.png)
 
 ## What it is
 
@@ -33,17 +21,28 @@ the mouse, or by typing algebraic notation — whichever you reach for first.
 Games are unrated. There is no ladder to climb and no number to protect, which means there is no
 reason not to play the sharp line.
 
+![The Play page: Resume with a running clock, the four bots, and the hero](docs/media/play.png)
+
+A game ends on a screen of its own: the final position, how it ended in a word, the facts of the
+game, and a rematch one key away.
+
+![The result screen after a checkmate](docs/media/result.png)
+
+The look is one thing, a chess club after dark: billiard-green ground, ivory ink, brass for focus
+and for your own clock, a walnut board and pixel-art pieces that fill their squares. Choose
+Tournament (green) or Slate (blue) squares, figurine or letter pieces, or the plain mode (no colour,
+ASCII only) on the Profile page. Everything has a keyboard path and a mouse path, and the smallest
+terminal it draws on is 80x24.
+
 ## Status
 
 **Alpha.** Bot play works end to end: four strengths, five time controls, server-authoritative
 clocks, and a game you can walk away from and come back to. Human-vs-human is built for but not
 switched on — the current lobby shows `MULTIPLAYER` locked.
 
-**Phase 2.5 is next:** a documentation-first
-[Tabbed Clubhouse redesign](docs/redesign/README.md) replaces the title/lobby row menu with boxed
-controls, `PLAY | GAMES | PROFILE | HELP`, independent chrome/board appearance and scalable boards.
-Its implementation PRs merge into the dedicated `redesign` branch. Phase 3 starts only after that
-sequence lands.
+**The Clubhouse overhaul is done:** Play, Games, Profile, Help, New game, the board, the result
+screen and every dialog share one design ([`docs/redesign-v2/`](docs/redesign-v2/README.md)).
+**Phase 3 is next:** two human seats, then matchmaking, spectating and the archive.
 
 See [`docs/README.md`](docs/README.md) — the `docs/` folder is the complete specification, split
 into delivery phases:
@@ -52,8 +51,8 @@ into delivery phases:
 | --- | --- | --- |
 | **1 — Proof of Concept** | Repo skeleton, theme system, the standalone screen gallery, SSH server | done |
 | **2 — Single Player (Alpha)** | Rules engine, match actor, clocks, bot opponents, persistence | done |
-| **2.5 — TUI Redesign** | Tabbed dashboard, boxed controls, composed appearance, scalable board | next |
-| **3 — Multiplayer (Beta)** | Matchmaking queue, friend challenges, spectating, archive + PGN | downstream |
+| **2.5 — TUI Redesign** | Tabbed dashboard, boxed controls, the Clubhouse look, pixel pieces, scalable board | done |
+| **3 — Multiplayer (Beta)** | Matchmaking queue, friend challenges, spectating, archive + PGN | next |
 
 Phase 3 adds no new actor concepts, and that is a design constraint rather than an observation.
 Seats take drivers, so a bot is an ordinary subscriber and swapping one for a second human is not
@@ -72,12 +71,14 @@ go test ./internal/sim -run 'TestPerft'     # single test
 ```
 
 Preview the current look without running the game — every screen, on every board and in every piece
-style, from fixture data. The planned scenario-based redesign CLI is specified in
-[`docs/redesign/03-gallery-and-responsive-prototypes.md`](docs/redesign/03-gallery-and-responsive-prototypes.md).
+style, in Clubhouse or plain, from fixture data. The scenario gallery is specified in
+[`docs/redesign/03-gallery-and-responsive-prototypes.md`](docs/redesign/03-gallery-and-responsive-prototypes.md);
+`scripts/tui-tools` turns its output into the images above (`node scripts/tui-tools/tui.mjs media scripts/tui-tools/media.json`).
 
 ```bash
 go run ./cmd/chess-gallery -list
 go run ./cmd/chess-gallery -screen=board -board-theme=slate -pieces=letters
+go run ./cmd/chess-gallery -screen=result -fixture=result-win -width=120 -height=32
 go run ./cmd/chess-gallery -screen=profile -plain
 go run ./cmd/chess-gallery -all
 ```

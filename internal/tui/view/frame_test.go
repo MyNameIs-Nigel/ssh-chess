@@ -290,3 +290,13 @@ func BenchmarkRenderBoard120x32(b *testing.B) {
 		_ = RenderBoard(bv, a, 120, 32, reg)
 	}
 }
+
+func BenchmarkRenderResult120x32(b *testing.B) {
+	a := defaultAppearance()
+	v := resultFixture()
+	reg := hitbox.New()
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = RenderResult(v, a, 120, 32, reg)
+	}
+}
