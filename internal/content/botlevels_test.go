@@ -93,3 +93,87 @@ func TestLoadOverrideDirNeedsBotLevelsToo(t *testing.T) {
 		t.Fatalf("error %q does not name the missing file", err)
 	}
 }
+
+// TestShippedPersonasAreThePiecesOfTheLadder pins the owner's decision: the
+// four levels are a pawn, a knight, a bishop and a queen, in that order, each
+// with a line about how it plays — read from the data, not from code.
+func TestShippedPersonasAreThePiecesOfTheLadder(t *testing.T) {
+	c, err := LoadWithHard("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ name, persona, display string }{
+		{"Low", "Pawn", "PAWN"}, {"Easy", "Knight", "KNIGHT"},
+		{"Normal", "Bishop", "BISHOP"}, {"Hard", "Queen", "QUEEN"},
+	}
+	for i, w := range want {
+		lv := c.BotLevels[i]
+		if lv.Name != w.name || lv.Persona != w.persona || lv.Display() != w.display {
+			t.Errorf("level %d = %q/%q/%q, want %q/%q/%q", i+1, lv.Name, lv.Persona, lv.Display(), w.name, w.persona, w.display)
+		}
+		if lv.Blurb == "" {
+			t.Errorf("level %d has no blurb: the copy lives in botlevels.toml", i+1)
+		}
+		if len(lv.Blurb) > 44 {
+			t.Errorf("level %d blurb is %d characters; setup's ladder shows it on one line at 120 columns", i+1, len(lv.Blurb))
+		}
+	}
+}
+
+// TestAnOlderOverrideWithoutPersonasStillLoads: CHESS_DATA_DIR replaces the
+// whole embedded data set, so an operator's botlevels.toml written before
+// personas existed must keep working, shown by level name.
+func TestAnOlderOverrideWithoutPersonasStillLoads(t *testing.T) {
+	c, err := Load(writeBotLevels(t, validBotLevelsTOML))
+	if err != nil {
+		t.Fatalf("a botlevels.toml with no persona failed to load: %v", err)
+	}
+	lv := c.BotLevels[0]
+	if lv.Display() != "ONE" || lv.PersonaPiece() != "pawn" || lv.Blurb != "" {
+		t.Fatalf("level with no persona = display %q piece %q blurb %q, want ONE/pawn/empty", lv.Display(), lv.PersonaPiece(), lv.Blurb)
+	}
+}
+
+func TestLoadRejectsBadPersonas(t *testing.T) {
+	with := func(old, with string) string {
+		out := strings.Replace(validBotLevelsTOML, old, with, 1)
+		if out == validBotLevelsTOML {
+			t.Fatalf("fixture replace of %q changed nothing", old)
+		}
+		return out
+	}
+	_, err := Load(writeBotLevels(t, with(`name = "ONE"`, "name = \"ONE\"\npersona = \"Dragon\"")))
+	if err == nil || !strings.Contains(err.Error(), `persona "Dragon" must be a chess piece`) {
+		t.Fatalf("a persona that is not a piece: error = %v", err)
+	}
+
+	twice := with(`name = "ONE"`, "name = \"ONE\"\npersona = \"Pawn\"")
+	twice = strings.Replace(twice, `name = "TWO"`, "name = \"TWO\"\npersona = \"pawn\"", 1)
+	if _, err := Load(writeBotLevels(t, twice)); err == nil || !strings.Contains(err.Error(), "must be unique") {
+		t.Fatalf("two levels sharing a persona: error = %v, want a uniqueness error", err)
+	}
+}
+
+func TestTimeControlValueAndKind(t *testing.T) {
+	c, err := Load("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]string{
+		"bullet-1-0": {"1+0", "bullet"}, "blitz-3-2": {"3+2", "blitz"}, "blitz-5-3": {"5+3", "blitz"},
+		"rapid-10-0": {"10+0", "rapid"}, "untimed": {"", "untimed"},
+	}
+	for _, tc := range c.TimeControls {
+		w, ok := want[tc.ID]
+		if !ok {
+			t.Errorf("unexpected shipped time control %q", tc.ID)
+			continue
+		}
+		if tc.Value() != w[0] || tc.Kind != w[1] {
+			t.Errorf("%s: value %q kind %q, want %q %q", tc.ID, tc.Value(), tc.Kind, w[0], w[1])
+		}
+	}
+	if got := (TimeControl{InitialMs: 30000, IncrementMs: 0}).Value(); got != "30s+0" {
+		t.Errorf("a 30-second game reads %q, want 30s+0", got)
+	}
+}
