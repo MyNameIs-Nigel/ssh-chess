@@ -92,7 +92,7 @@ type plate struct {
 
 // draw paints the plate into r, which is exactly tier.rows() tall.
 func (p plate) draw(cv *canvas.Canvas, r canvas.Rect) {
-	t := p.a.Chrome
+	t := p.a.Look
 	fill := t.Panel
 	if p.card.Active {
 		fill = t.Lift
@@ -181,14 +181,14 @@ func (p plate) draw(cv *canvas.Canvas, r canvas.Rect) {
 // one — and reports whether there was one to draw. Only a coloured, tinted
 // board has pixel art to offer.
 func (p plate) drawToken(cv *canvas.Canvas, x, y int) bool {
-	if cv.Plain() || p.a.SquareStyle() != theme.SquareTinted {
+	if cv.Plain() {
 		return false
 	}
 	king, bg := sprite.BlackKing, p.a.Board.LightSquare
 	if p.side == White {
 		king, bg = sprite.WhiteKing, p.a.Board.DarkSquare
 	}
-	sprite.Draw(cv, x, y, sprite.Square{Bg: bg, Piece: king, Letters: true}, sprite.LookOf(p.a.Board))
+	sprite.Draw(cv, x, y, sprite.Square{Bg: bg, Piece: king, Letters: p.a.Labels}, sprite.LookOf(p.a.Board))
 	return true
 }
 
@@ -236,7 +236,7 @@ func clockLabel(a theme.Appearance, c PlayerCard) string {
 	if c.Untimed {
 		return "untimed"
 	}
-	text := FormatClock(c.ClockMs, c.Untimed, a.ASCIIOnly())
+	text := FormatClock(c.ClockMs, c.Untimed, a.Plain())
 	if len(text) > 2 && text[0] == '0' && text[1] >= '0' && text[1] <= '9' {
 		return text[1:]
 	}
@@ -250,7 +250,7 @@ func (p plate) lowTime() bool { return !p.card.Untimed && p.card.ClockMs < 10000
 // clockColour is the colour of the time: brass while the clock runs, faint
 // while it waits, and the danger colour once it is low, running or not.
 func (p plate) clockColour() theme.Color {
-	t := p.a.Chrome
+	t := p.a.Look
 	switch {
 	case p.lowTime():
 		return t.Danger
@@ -331,13 +331,10 @@ func drawTray(cv *canvas.Canvas, a theme.Appearance, x, y, room int, pieces []Pi
 
 // trayGround is the background a captured man sits on: a dark square for a
 // white man and a light one for a black man, whatever the chrome behind the
-// tray is.
+// tray is. (Plain mode draws no colour, so there it is only the letter.)
 func trayGround(a theme.Appearance, white bool) theme.Color {
-	switch {
-	case white && a.Board.DarkSquare != "":
+	if white {
 		return a.Board.DarkSquare
-	case !white && a.Board.LightSquare != "":
-		return a.Board.LightSquare
 	}
-	return a.Chrome.Panel
+	return a.Board.LightSquare
 }

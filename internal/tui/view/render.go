@@ -17,29 +17,29 @@ func RenderTitle(v TitleView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 	return frame(a, "GAMBIT", w, h, func(inner, rows int) []string {
 		out := []string{""}
 
-		out = append(out, centreText(a, a.Chrome.HeadingStyle().Render(a.Chrome.Headline("GAMBIT")), inner))
-		out = append(out, centreText(a, a.Chrome.AccentStyle().Render(strings.Repeat(a.Chrome.Border.H, 24)), inner))
+		out = append(out, centreText(a, a.Look.HeadingStyle().Render("GAMBIT"), inner))
+		out = append(out, centreText(a, a.Look.AccentStyle().Render(strings.Repeat(a.Look.Border.H, 24)), inner))
 
 		version := v.Version
 		if version != "" {
 			version = "v" + version
 		}
-		out = append(out, centreText(a, a.Chrome.DimStyle().Render(version), inner))
+		out = append(out, centreText(a, a.Look.DimStyle().Render(version), inner))
 		out = append(out, "")
 		if v.Tagline != "" {
-			out = append(out, centreText(a, a.Chrome.InkStyle().Render(v.Tagline), inner))
+			out = append(out, centreText(a, a.Look.InkStyle().Render(v.Tagline), inner))
 		}
 		out = append(out, "")
 		if v.Handle != "" {
 			out = append(out, centreText(a,
-				a.Chrome.DimStyle().Render("playing as ")+a.Chrome.AccentStyle().Render(v.Handle), inner))
+				a.Look.DimStyle().Render("playing as ")+a.Look.AccentStyle().Render(v.Handle), inner))
 		}
 		out = append(out, "")
 
 		out = append(out, centreRowsH(a, menuRows(a, v.Menu, v.Selected, inner-2), inner)...)
 
 		out = padTo(out, rows-1)
-		out = append(out, centreText(a, a.Chrome.DimStyle().Render(hint(a, "↑↓ move", "enter select", "q quit")), inner))
+		out = append(out, centreText(a, a.Look.DimStyle().Render(hint(a, "↑↓ move", "enter select", "q quit")), inner))
 		return out
 	})
 }
@@ -55,24 +55,24 @@ func RenderLobby(v LobbyView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 		if handle == "" {
 			handle = "UNKNOWN"
 		}
-		out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render("PLAYING AS")+a.Chrome.Fill(2)+a.Chrome.AccentStyle().Render(handle))
+		out = append(out, a.Look.Fill(1)+a.Look.DimStyle().Render("PLAYING AS")+a.Look.Fill(2)+a.Look.AccentStyle().Render(handle))
 		out = append(out, "")
 
 		if v.Resume != nil {
 			card := resumeCardRows(a, *v.Resume, min(inner-2, 56))
 			for _, row := range card {
-				out = append(out, a.Chrome.Fill(1)+row)
+				out = append(out, a.Look.Fill(1)+row)
 			}
 			out = append(out, "")
 		}
 
 		for _, row := range menuRows(a, v.Modes, v.Selected, inner-2) {
-			out = append(out, a.Chrome.Fill(1)+row)
+			out = append(out, a.Look.Fill(1)+row)
 		}
 		out = append(out, "")
 
 		if len(v.Watchable) > 0 {
-			out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render("WATCHING NOW"))
+			out = append(out, a.Look.Fill(1)+a.Look.DimStyle().Render("WATCHING NOW"))
 			for _, row := range v.Watchable {
 				line := fmt.Sprintf("%s vs %s", row.White, row.Black)
 				meta := strings.Join([]string{
@@ -80,12 +80,12 @@ func RenderLobby(v LobbyView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 					fmt.Sprintf("move %d", row.Move),
 					fmt.Sprintf("%d watching", row.Spectators),
 				}, sep(a))
-				out = append(out, a.Chrome.Fill(1)+spread(a, a.Chrome.Fill(2)+a.Chrome.InkStyle().Render(line), a.Chrome.DimStyle().Render(meta), inner-2))
+				out = append(out, a.Look.Fill(1)+spread(a, a.Look.Fill(2)+a.Look.InkStyle().Render(line), a.Look.DimStyle().Render(meta), inner-2))
 			}
 		}
 
 		out = padTo(out, rows-1)
-		out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(hint(a, "↑↓ move", "enter select", "q quit")))
+		out = append(out, a.Look.Fill(1)+a.Look.DimStyle().Render(hint(a, "↑↓ move", "enter select", "q quit")))
 		return out
 	})
 }
@@ -101,10 +101,10 @@ func resumeCardRows(a theme.Appearance, r ResumeCard, w int) []string {
 		fmt.Sprintf("vs %s", r.Opponent),
 		r.TimeControl,
 		fmt.Sprintf("move %d", r.Move),
-		FormatClock(r.ClockMs, r.Untimed, a.ASCIIOnly()),
+		FormatClock(r.ClockMs, r.Untimed, a.Plain()),
 		turn,
 	}, sep(a))
-	panel := theme.Panel(a.Chrome, "RESUME", w, 3, a.Chrome.Fill(1)+a.Chrome.WarnStyle().Render(body), a.Chrome.Warn)
+	panel := theme.Panel(a.Look, "RESUME", w, 3, a.Look.Fill(1)+a.Look.WarnStyle().Render(body), a.Look.Warn)
 	return strings.Split(panel, "\n")
 }
 
@@ -115,7 +115,7 @@ func RenderArchive(v ArchiveView, a theme.Appearance, w, h int, reg ...*hitbox.R
 
 		header := fmt.Sprintf("  %-6s %-18s %-6s %-8s %-12s %-9s %s",
 			"ID", "OPPONENT", "TC", "RESULT", "TERMINATION", "MOVES", "WHEN")
-		out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(a.Chrome.PadRow(header, inner-2)))
+		out = append(out, a.Look.Fill(1)+a.Look.DimStyle().Render(a.Look.PadRow(header, inner-2)))
 
 		listRows := max(1, (rows-10)/1)
 		if listRows > len(v.Rows) {
@@ -125,32 +125,32 @@ func RenderArchive(v ArchiveView, a theme.Appearance, w, h int, reg ...*hitbox.R
 			r := v.Rows[i]
 			line := fmt.Sprintf("%-6s %-18s %-6s %-8s %-12s %-9d %s",
 				r.ID, r.Opponent, r.TimeControl, r.Result, r.Termination, r.Moves, r.Age)
-			marker := a.Chrome.Fill(2)
-			styled := a.Chrome.InkStyle().Render(line)
+			marker := a.Look.Fill(2)
+			styled := a.Look.InkStyle().Render(line)
 			if i == v.Selected {
-				marker = a.Chrome.AccentStyle().Render(a.Chrome.Glyph("arrow")) + a.Chrome.Fill(1)
-				styled = a.Chrome.SelectedStyle().Render(line)
+				marker = a.Look.AccentStyle().Render(a.Look.Glyph("arrow")) + a.Look.Fill(1)
+				styled = a.Look.SelectedStyle().Render(line)
 			}
-			out = append(out, a.Chrome.Fill(1)+a.Chrome.PadRow(marker+styled, inner-2))
+			out = append(out, a.Look.Fill(1)+a.Look.PadRow(marker+styled, inner-2))
 		}
 
 		if v.Pages > 0 {
 			out = append(out, "")
-			out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(fmt.Sprintf("page %d of %d", v.Page, v.Pages)))
+			out = append(out, a.Look.Fill(1)+a.Look.DimStyle().Render(fmt.Sprintf("page %d of %d", v.Page, v.Pages)))
 		}
 
 		out = append(out, "")
 		pgnRows := rows - len(out) - 2
 		if pgnRows > 2 {
 			body := padTo(wrapPGN(a, v.PGN, inner-4), pgnRows-2)
-			panel := theme.Panel(a.Chrome, "PGN", inner-2, pgnRows, strings.Join(body, "\n"), a.Chrome.Dim)
+			panel := theme.Panel(a.Look, "PGN", inner-2, pgnRows, strings.Join(body, "\n"), a.Look.Dim)
 			for _, row := range strings.Split(panel, "\n") {
-				out = append(out, a.Chrome.Fill(1)+row)
+				out = append(out, a.Look.Fill(1)+row)
 			}
 		}
 
 		out = padTo(out, rows-1)
-		out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(hint(a, "↑↓ select", "select the text to copy it", "q back")))
+		out = append(out, a.Look.Fill(1)+a.Look.DimStyle().Render(hint(a, "↑↓ select", "select the text to copy it", "q back")))
 		return out
 	})
 }
@@ -174,53 +174,21 @@ func wrapPGN(a theme.Appearance, pgn string, w int) []string {
 			case lipgloss.Width(line)+1+lipgloss.Width(word) <= w:
 				line += " " + word
 			default:
-				out = append(out, a.Chrome.InkStyle().Render(line))
+				out = append(out, a.Look.InkStyle().Render(line))
 				line = word
 			}
 		}
 		if line != "" {
-			out = append(out, a.Chrome.InkStyle().Render(line))
+			out = append(out, a.Look.InkStyle().Render(line))
 		}
 	}
 	return out
 }
 
-// RenderLegacyProfile draws the Phase 1/2 profile screen: handle, record and
-// lifetime stats, with no Appearance section. It is superseded by the
-// Appearance-aware ProfileView/RenderProfile in dashboard.go; internal/tui
-// still calls this one.
-func RenderLegacyProfile(v LegacyProfileView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return frame(a, "PROFILE", w, h, func(inner, rows int) []string {
-		out := []string{""}
-
-		handle := v.Handle
-		if handle == "" {
-			handle = "UNKNOWN"
-		}
-		out = append(out, a.Chrome.Fill(1)+a.Chrome.HeadingStyle().Render(a.Chrome.Headline(handle)))
-		if v.Since != "" {
-			out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render("playing since "+v.Since))
-		}
-		out = append(out, "")
-		out = append(out, a.Chrome.Fill(1)+a.Chrome.InkStyle().Render(formatRecord(a, v.Record)))
-		out = append(out, "")
-
-		for _, s := range v.Stats {
-			out = append(out, a.Chrome.Fill(1)+spread(a,
-				a.Chrome.Fill(2)+a.Chrome.DimStyle().Render(s.Label),
-				a.Chrome.InkStyle().Render(s.Value), inner-2))
-		}
-
-		out = padTo(out, rows-1)
-		out = append(out, a.Chrome.Fill(1)+a.Chrome.DimStyle().Render(hint(a, "q back")))
-		return out
-	})
-}
-
-// hint joins keybar entries, using ASCII arrows for ASCII-only themes.
+// hint joins keybar entries, using ASCII arrows in plain mode.
 func hint(a theme.Appearance, parts ...string) string {
 	joined := strings.Join(parts, sep(a))
-	if a.ASCIIOnly() {
+	if a.Plain() {
 		r := strings.NewReplacer("↑↓", "up/down", "←→", "left/right", "↑", "up", "↓", "down")
 		joined = r.Replace(joined)
 	}

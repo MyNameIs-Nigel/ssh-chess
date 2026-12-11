@@ -344,8 +344,8 @@ func TestPlainCanvasIsLeftAlone(t *testing.T) {
 	}
 }
 
-func TestLookOfABoardTheme(t *testing.T) {
-	b, _ := theme.BoardByName("walnut")
+func TestLookOfABoardPalette(t *testing.T) {
+	b := theme.Walnut()
 	l := LookOf(b)
 	if l.White != b.LightPiece || l.Black != b.DarkPiece || l.Selected != b.Selected {
 		t.Errorf("LookOf = %+v", l)

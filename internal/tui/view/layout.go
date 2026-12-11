@@ -35,10 +35,10 @@ func Fits(w, h int) bool { return w >= MinWidth && h >= MinHeight }
 // ResizePrompt is what every renderer returns below the minimum size.
 func ResizePrompt(a theme.Appearance, w, h int) string {
 	msg := fmt.Sprintf("RESIZE TERMINAL %s need %dx%d, have %dx%d",
-		a.Chrome.Glyph("dash"), MinWidth, MinHeight, w, h)
-	styled := a.Chrome.DangerStyle().Render(msg)
+		a.Look.Glyph("dash"), MinWidth, MinHeight, w, h)
+	styled := a.Look.DangerStyle().Render(msg)
 	if w > 0 && lipgloss.Width(msg) > w {
-		return a.Fold(ansi.Truncate(styled, w, a.Chrome.Ellipsis()))
+		return a.Fold(ansi.Truncate(styled, w, a.Look.Ellipsis()))
 	}
 	return a.Fold(centreBlock(a, styled, w))
 }
@@ -67,7 +67,7 @@ func centreBlock(a theme.Appearance, s string, w int) string {
 	right := w - bw - left
 	lines := strings.Split(s, "\n")
 	for i := range lines {
-		lines[i] = a.Chrome.CanvasFill(left) + lines[i] + a.Chrome.CanvasFill(right)
+		lines[i] = a.Look.CanvasFill(left) + lines[i] + a.Look.CanvasFill(right)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -78,7 +78,7 @@ func centreText(a theme.Appearance, s string, w int) string {
 	if sw >= w {
 		return s
 	}
-	return a.Chrome.Fill((w-sw)/2) + s
+	return a.Look.Fill((w-sw)/2) + s
 }
 
 // centreRowsH centres a group of lines as one block, using a single left pad
@@ -104,7 +104,7 @@ func centreRowsH(a theme.Appearance, rows []string, w int) []string {
 	if widest >= w {
 		return rows
 	}
-	pad := a.Chrome.Fill((w - widest) / 2)
+	pad := a.Look.Fill((w - widest) / 2)
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, pad+ansi.Truncate(r, widest, ""))
@@ -128,13 +128,13 @@ func padTo(rows []string, n int) []string {
 }
 
 // newScreen returns the canvas a whole frame is painted on: every cell the
-// colour of the screen ground (or a plain canvas for an ASCII-only theme), so
+// colour of the screen ground (or a plain canvas in plain mode), so
 // nothing the layout forgets to paint can show the terminal's own background.
 func newScreen(a theme.Appearance, w, h int) *canvas.Canvas {
-	if a.ASCIIOnly() {
+	if a.Plain() {
 		return canvas.NewPlain(w, h)
 	}
-	return canvas.New(w, h, canvas.Style{Fg: a.Chrome.Ink, Bg: a.Chrome.Bg})
+	return canvas.New(w, h, canvas.Style{Fg: a.Look.Ink, Bg: a.Look.Bg})
 }
 
 // paintFrame draws the chrome every screen shares — size guard, width cap,
@@ -145,7 +145,7 @@ func paintFrame(a theme.Appearance, title string, w, h int, paint func(cv *canva
 	if !Fits(w, h) {
 		return ResizePrompt(a, w, h)
 	}
-	t := a.Chrome
+	t := a.Look
 	s := canvas.StylesFor(t)
 	cv := newScreen(a, w, h)
 
@@ -160,7 +160,7 @@ func paintFrame(a theme.Appearance, title string, w, h int, paint func(cv *canva
 
 	paint(cv, panel.Inset(1))
 	// Fold last, on the composed frame, so nothing that entered from outside
-	// this package can smuggle a non-ASCII rune into an ASCII-only theme.
+	// this package can smuggle a non-ASCII rune into plain mode.
 	return a.Fold(cv.String())
 }
 
@@ -176,7 +176,7 @@ func frame(a theme.Appearance, title string, w, h int, build func(inner, rows in
 		for i, row := range padTo(build(in.W, in.H), in.H) {
 			// A row that overruns ends in the theme's ellipsis, as it always has.
 			if lipgloss.Width(row) > in.W {
-				row = ansi.Truncate(row, in.W, a.Chrome.Ellipsis())
+				row = ansi.Truncate(row, in.W, a.Look.Ellipsis())
 			}
 			cv.PasteANSIIn(canvas.Rect{X: in.X, Y: in.Y + i, W: in.W, H: 1}, row)
 		}
@@ -194,7 +194,7 @@ func menuRows(a theme.Appearance, items []MenuItem, selected, w int) []string {
 	for _, it := range items {
 		lw := lipgloss.Width(it.Label)
 		if it.Locked {
-			lw += 1 + lipgloss.Width(a.Chrome.Glyph("lock"))
+			lw += 1 + lipgloss.Width(a.Look.Glyph("lock"))
 		}
 		hintCol = max(hintCol, lw)
 	}
@@ -202,15 +202,15 @@ func menuRows(a theme.Appearance, items []MenuItem, selected, w int) []string {
 
 	out := make([]string, 0, len(items))
 	for i, it := range items {
-		marker := a.Chrome.Fill(2)
+		marker := a.Look.Fill(2)
 		if i == selected {
-			marker = a.Chrome.AccentStyle().Render(a.Chrome.Glyph("arrow")) + a.Chrome.Fill(1)
+			marker = a.Look.AccentStyle().Render(a.Look.Glyph("arrow")) + a.Look.Fill(1)
 		}
 
 		label := it.Label
 		hint := it.Hint
 		if it.Locked {
-			label += " " + a.Chrome.Glyph("lock")
+			label += " " + a.Look.Glyph("lock")
 			if it.LockNote != "" {
 				hint = it.LockNote
 			}
@@ -219,18 +219,18 @@ func menuRows(a theme.Appearance, items []MenuItem, selected, w int) []string {
 		var styled string
 		switch {
 		case it.Locked:
-			styled = a.Chrome.DimStyle().Render(label)
+			styled = a.Look.DimStyle().Render(label)
 		case i == selected:
-			styled = a.Chrome.SelectedStyle().Render(label)
+			styled = a.Look.SelectedStyle().Render(label)
 		default:
-			styled = a.Chrome.InkStyle().Render(label)
+			styled = a.Look.InkStyle().Render(label)
 		}
 
 		row := marker + styled
 		if hint != "" {
-			row += a.Chrome.Fill(max(1, hintCol-lipgloss.Width(row))) + a.Chrome.DimStyle().Render(hint)
+			row += a.Look.Fill(max(1, hintCol-lipgloss.Width(row))) + a.Look.DimStyle().Render(hint)
 		}
-		out = append(out, a.Chrome.PadRow(row, w))
+		out = append(out, a.Look.PadRow(row, w))
 	}
 	return out
 }

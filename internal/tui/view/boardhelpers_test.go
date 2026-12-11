@@ -62,5 +62,7 @@ func plainSquare(cv *canvas.Canvas, v BoardView, g BoardGeometry, sq int) string
 
 // walnutAppearance is the default look: the clubhouse chrome on the walnut board.
 func walnutAppearance(size theme.BoardSize) theme.Appearance {
-	return theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: size}
+	a := theme.Default()
+	a.Size = size
+	return a
 }

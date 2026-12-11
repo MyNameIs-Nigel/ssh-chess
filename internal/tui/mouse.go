@@ -113,10 +113,12 @@ func (g *Game) handleDashboardClick(boxID string) (tea.Model, tea.Cmd) {
 
 // regionOfBoxID classifies a clicked box id into a focus.Region, purely from
 // which fixed prefix families a dashboard control's own semantic id always
-// uses — not by inspecting the layout, since a clicked appearance pill may
-// not be the one entry the keyboard layout currently carries for its group.
+// uses — not by inspecting the layout.
 func regionOfBoxID(id focus.ID) focus.Region {
 	s := string(id)
+	if sec := regionOfProfileID(id); sec != "" {
+		return sec
+	}
 	switch {
 	case strings.HasPrefix(s, "tabs."):
 		return focus.RegionTabs

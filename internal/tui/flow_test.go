@@ -12,6 +12,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
+	"github.com/mynameis-nigel/ssh-chess/internal/store"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
@@ -682,161 +683,272 @@ func TestViewRendersEveryScreenWithoutPanicking(t *testing.T) {
 // renderOf pulls the printable frame out of a tea.View.
 func renderOf(v tea.View) string { return v.Content }
 
-// ---- themes -----------------------------------------------------------
+// ---- appearance ---------------------------------------------------------
 
-// focusChromePill puts dashboard focus on the Profile tab's currently-chosen
-// Chrome pill, the way arriving on Profile for the first time does.
-func (h *harness) focusChromePill() {
+func (h *harness) openProfile() {
 	h.t.Helper()
 	h.game.screen = scrDashboard
-	h.game.dash.Tab = tabProfile
-	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: currentChromeID(h.game.appearance)}
+	h.key("3")
+	if h.game.dash.Tab != tabProfile {
+		h.t.Fatalf("key 3 left the tab on %v", h.game.dash.Tab)
+	}
 }
 
-// TestChangingTheChromeTakesEffectImmediatelyEverywhere. The model holds one
-// appearance and hands it to every renderer, so a change has to be visible
-// on the next frame of any screen — not on the next connection. A player
-// cycling through five chrome themes is looking at the screen while they
-// do it.
-func TestChangingTheChromeTakesEffectImmediatelyEverywhere(t *testing.T) {
+// choose clicks a Profile choice and runs the save it starts.
+func (h *harness) choose(id string) {
+	h.t.Helper()
+	x, y, ok := h.findBox(id)
+	if !ok {
+		h.t.Fatalf("no rendered hitbox for %q", id)
+	}
+	h.sendRun(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
+// TestChoosingABoardTakesEffectOnTheSameFrameEverywhere. The model holds one
+// appearance and hands it to every renderer, so a choice has to be visible on
+// the very next frame of any screen — not on the next connection. The frame
+// carries the colours of the board that was chosen, on the Profile page itself
+// and on a live board.
+func TestChoosingABoardTakesEffectOnTheSameFrameEverywhere(t *testing.T) {
 	h := newHarness(t)
-	before := h.game.appearance.Chrome.Name
-
-	h.focusChromePill()
-	h.sendRun(keyMsg("right")) // next chrome theme, and persist it
-	after := h.game.appearance.Chrome.Name
-
-	if after == before {
-		t.Fatalf("cycling the chrome left it on %q", after)
+	h.openProfile()
+	// The Profile page previews every palette, so the page always has some of
+	// each; what a choice changes is the preview of the pieces, which are drawn on
+	// the board the player has. The Pieces cards are the rows below the BOARD cards.
+	const tournamentLight, walnutLight = "48;2;150;178;120", "48;2;201;167;116"
+	count := func() (tournament, walnut int) {
+		out := renderOf(h.game.View())
+		return strings.Count(out, tournamentLight), strings.Count(out, walnutLight)
 	}
-	if !strings.Contains(renderOf(h.game.View()), strings.ToUpper(after)) {
-		t.Errorf("the profile screen still names a theme other than %q", after)
-	}
+	t0, w0 := count()
 
-	// Every tab visited afterwards renders in the new chrome, with no
-	// reconnect: the model carries the appearance, the pages do not cache one.
-	for _, tb := range tabOrder {
-		h.game.dash.Tab = tb
-		if h.game.appearance.Chrome.Name != after {
-			t.Fatalf("tab %v reverted the chrome to %q", tb, h.game.appearance.Chrome.Name)
-		}
-		if strings.TrimSpace(renderOf(h.game.View())) == "" {
-			t.Errorf("tab %v rendered nothing after the chrome changed", tb)
-		}
+	h.send(keyMsg("enter")) // on the chosen board, Walnut: nothing changes
+	if h.game.appearance.Board.Name != "walnut" {
+		t.Fatalf("enter on the chosen board changed it to %q", h.game.appearance.Board.Name)
 	}
 
-	// And a live board too, which is the screen a player is most likely to be
-	// looking at when they go hunting for a readable palette.
-	h.game.dash.Tab = tabProfile
-	h.key("esc") // esc from Profile has no dashboard-level target; leave via Play
+	h.key("right")
+	if h.game.appearance.Board.Name != "walnut" {
+		t.Fatal("moving focus chose a board: focus is not choice")
+	}
+	if t1, w1 := count(); t1 != t0 || w1 != w0 {
+		t.Error("moving focus changed the frame's colours")
+	}
+	h.key("enter")
+	if h.game.appearance.Board.Name != "tournament" {
+		t.Fatalf("board = %q after enter on Tournament", h.game.appearance.Board.Name)
+	}
+	if t2, w2 := count(); t2 <= t0 || w2 >= w0 {
+		t.Errorf("the very next frame did not move to the Tournament colours: tournament %d -> %d, walnut %d -> %d", t0, t2, w0, w2)
+	}
+
+	// A live board draws in it too.
+	h.key("1")
 	h.focusPlayBot()
 	h.startScriptedGame("blitz-3-2")
-	if h.game.appearance.Chrome.Name != after {
-		t.Errorf("starting a match reset the chrome to %q, want %q", h.game.appearance.Chrome.Name, after)
+	if h.game.appearance.Board.Name != "tournament" {
+		t.Errorf("starting a match reset the board to %q", h.game.appearance.Board.Name)
+	}
+	if !strings.Contains(renderOf(h.game.View()), tournamentLight) {
+		t.Error("the live board is not drawn on the chosen palette")
+	}
+	if strings.Contains(renderOf(h.game.View()), walnutLight) {
+		t.Error("the live board still shows Walnut")
 	}
 }
 
-// TestCyclingTheChromeWritesItToTheStore is the other half: the in-session
-// change above is worthless if the next connection forgets it. The server's
-// own tests cover reading it back (internal/server/account_test.go); this one
-// covers the write actually happening from a keystroke.
-func TestCyclingTheChromeWritesItToTheStore(t *testing.T) {
+// TestPlainAppliesToEveryScreenAtOnce: turning plain mode on strips the colour
+// and the Unicode from the band, every tab and a live board on the same frame,
+// and turning it off gives back what was chosen.
+func TestPlainAppliesToEveryScreenAtOnce(t *testing.T) {
 	h := newHarness(t)
-	h.focusChromePill()
+	h.openProfile()
+	h.choose("profile.board.slate")
+	h.choose("profile.pieces.letters")
 
-	h.sendRun(keyMsg("right"))
-	chosen := h.game.appearance.Chrome.Name
-
-	stored, err := h.store.Appearance(h.t.Context(), testFP)
-	if err != nil {
-		t.Fatalf("read the stored appearance: %v", err)
+	h.choose("profile.plain")
+	if !h.game.appearance.Plain() {
+		t.Fatal("clicking the Plain switch did not turn plain mode on")
 	}
-	if stored.Chrome != chosen {
-		t.Errorf("stored chrome = %q, want the chosen %q", stored.Chrome, chosen)
+	plain := func(what string) {
+		t.Helper()
+		out := renderOf(h.game.View())
+		if strings.Contains(out, "38;2;") || strings.Contains(out, "48;2;") || strings.Contains(out, "38;5;") || strings.Contains(out, "48;5;") {
+			t.Errorf("%s: plain mode drew a colour", what)
+		}
+		for i, r := range out {
+			if r > 127 {
+				t.Errorf("%s: byte %d is %q, not ASCII", what, i, r)
+				break
+			}
+		}
+	}
+	for _, tb := range tabOrder {
+		h.game.dash.Tab = tb
+		plain("tab " + tb.label())
+	}
+	h.game.dash.Tab = tabProfile
+	h.key("1")
+	h.focusPlayBot()
+	h.startScriptedGame("blitz-3-2")
+	plain("the live board")
+
+	h.game.screen = scrDashboard
+	h.key("3")
+	h.choose("profile.plain")
+	if h.game.appearance.Plain() || h.game.appearance.Board.Name != "slate" || h.game.appearance.Pieces != theme.PieceLetters {
+		t.Errorf("plain off gave back %s/%s plain=%v, want slate/letters", h.game.appearance.Board.Name, h.game.appearance.Pieces, h.game.appearance.Plain())
 	}
 }
 
-// TestCyclingTheChromeWithoutAStoreStillWorks — the write is fire-and-forget
-// on purpose. A store that is down costs the player persistence, not the
-// ability to change colours.
-func TestCyclingTheChromeWithoutAStoreStillWorks(t *testing.T) {
+// TestEveryChoiceAppliesAndPersists is the persistence round trip for each
+// control on the page, from a click at its real rendered coordinate to the row in
+// the database: the in-session change is worthless if the next connection
+// forgets it.
+func TestEveryChoiceAppliesAndPersists(t *testing.T) {
+	for _, tc := range []struct {
+		id    string
+		check func(t *testing.T, a theme.Appearance, p store.AppearancePreference)
+	}{
+		{"profile.board.tournament", func(t *testing.T, a theme.Appearance, p store.AppearancePreference) {
+			if a.Board.Name != "tournament" || p.Board != "tournament" {
+				t.Errorf("board = %q stored %q", a.Board.Name, p.Board)
+			}
+		}},
+		{"profile.board.slate", func(t *testing.T, a theme.Appearance, p store.AppearancePreference) {
+			if a.Board.Name != "slate" || p.Board != "slate" {
+				t.Errorf("board = %q stored %q", a.Board.Name, p.Board)
+			}
+		}},
+		{"profile.pieces.figurine", func(t *testing.T, a theme.Appearance, p store.AppearancePreference) {
+			if a.Pieces != theme.PieceFigurine || p.Pieces != "figurine" {
+				t.Errorf("pieces = %v stored %q", a.Pieces, p.Pieces)
+			}
+		}},
+		{"profile.pieces.letters", func(t *testing.T, a theme.Appearance, p store.AppearancePreference) {
+			if a.Pieces != theme.PieceLetters || p.Pieces != "letters" {
+				t.Errorf("pieces = %v stored %q", a.Pieces, p.Pieces)
+			}
+		}},
+		{"profile.labels", func(t *testing.T, a theme.Appearance, p store.AppearancePreference) {
+			if a.Labels || p.Labels != store.FlagOff {
+				t.Errorf("labels = %v stored %d, want off (they start on)", a.Labels, p.Labels)
+			}
+		}},
+		{"profile.plain", func(t *testing.T, a theme.Appearance, p store.AppearancePreference) {
+			if !a.Plain() || p.Plain != store.FlagOn {
+				t.Errorf("plain = %v stored %d, want on", a.Plain(), p.Plain)
+			}
+		}},
+		{"profile.size.compact", func(t *testing.T, a theme.Appearance, p store.AppearancePreference) {
+			if a.Size != theme.SizeCompact || p.Size != "compact" {
+				t.Errorf("size = %v stored %q", a.Size, p.Size)
+			}
+		}},
+		{"profile.size.large", func(t *testing.T, a theme.Appearance, p store.AppearancePreference) {
+			if a.Size != theme.SizeLarge || p.Size != "large" {
+				t.Errorf("size = %v stored %q", a.Size, p.Size)
+			}
+		}},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			h := newHarness(t)
+			h.openProfile()
+			h.choose(tc.id)
+
+			stored, err := h.store.Appearance(h.t.Context(), testFP)
+			if err != nil {
+				t.Fatalf("read the stored appearance: %v", err)
+			}
+			tc.check(t, h.game.appearance, stored)
+			if h.game.dash.Focus.Item != focus.ID(tc.id) {
+				t.Errorf("focus = %q after choosing, want it on the choice %q", h.game.dash.Focus.Item, tc.id)
+			}
+		})
+	}
+}
+
+// TestChoicesAreIndependent: choosing in one group must not silently rewrite
+// another, in memory or in the stored preference.
+func TestChoicesAreIndependent(t *testing.T) {
+	h := newHarness(t)
+	h.openProfile()
+	before := h.game.appearance
+
+	h.choose("profile.pieces.letters")
+	after := h.game.appearance
+	if after.Board != before.Board || after.Size != before.Size || after.Labels != before.Labels || after.Plain() != before.Plain() {
+		t.Errorf("choosing pieces changed something else: %+v -> %+v", before, after)
+	}
+	stored, _ := h.store.Appearance(h.t.Context(), testFP)
+	if stored.Board != "" || stored.Size != "" || stored.Labels != store.FlagUnset || stored.Plain != store.FlagUnset {
+		t.Errorf("choosing pieces wrote other fields: %+v; what was never chosen stays unset so the configured default still applies", stored)
+	}
+}
+
+// TestChoosingWithoutAStoreStillWorks — the write is fire-and-forget on purpose.
+// A store that is down costs the player persistence, not the ability to change
+// how the game looks.
+func TestChoosingWithoutAStoreStillWorks(t *testing.T) {
 	h := newHarness(t)
 	h.game.deps.Store = nil
-	h.focusChromePill()
-
-	before := h.game.appearance.Chrome.Name
-	h.sendRun(keyMsg("right"))
-	if h.game.appearance.Chrome.Name == before {
-		t.Errorf("the chrome did not change with no store attached (still %q)", before)
+	h.openProfile()
+	h.choose("profile.board.slate")
+	if h.game.appearance.Board.Name != "slate" {
+		t.Errorf("the board did not change with no store attached (still %q)", h.game.appearance.Board.Name)
 	}
 }
 
-// TestChromeBoardAndSizeAreIndependent: changing one Appearance group must
-// not silently rewrite either of the others (00-ux-vision, "Appearance is
-// composable").
-func TestChromeBoardAndSizeAreIndependent(t *testing.T) {
-	h := newHarness(t)
-	beforeBoard := h.game.appearance.Board.Name
-	beforeSize := h.game.appearance.Size
-
-	h.focusChromePill()
-	h.sendRun(keyMsg("right"))
-
-	if h.game.appearance.Board.Name != beforeBoard {
-		t.Errorf("cycling chrome changed board to %q, want unchanged %q", h.game.appearance.Board.Name, beforeBoard)
-	}
-	if h.game.appearance.Size != beforeSize {
-		t.Errorf("cycling chrome changed size to %v, want unchanged %v", h.game.appearance.Size, beforeSize)
-	}
-}
-
-// TestRapidAppearanceCyclingCoalescesAndPersistsTheLatestValue is the doc's
-// acceptance criterion verbatim: rapidly cycling 20 values produces
-// serialized writes (never two concurrent) and leaves the final value in the
-// database after reconnect.
+// TestRapidChoosingCoalescesAndPersistsTheLatestValue: rapidly choosing 20
+// values produces serialized writes (never two concurrent) and leaves the final
+// value in the database after reconnect.
 //
-// It drives the coalescing algorithm deterministically rather than racing a
-// real goroutine against the clock: the first change's save command is held
-// (not run) while 19 more changes land on top of it — none of those may
-// start a second command — and only then is the held command run and its
-// completion fed back, which per the algorithm must start exactly one more
-// save carrying the final value.
-func TestRapidAppearanceCyclingCoalescesAndPersistsTheLatestValue(t *testing.T) {
+// It drives the coalescing algorithm deterministically rather than racing a real
+// goroutine against the clock: the first change's save command is held (not run)
+// while 19 more changes land on top of it — none of those may start a second
+// command — and only then is the held command run and its completion fed back,
+// which per the algorithm must start exactly one more save carrying the final
+// value.
+func TestRapidChoosingCoalescesAndPersistsTheLatestValue(t *testing.T) {
 	h := newHarness(t)
-	h.focusChromePill()
+	h.openProfile()
 
-	_, firstCmd := h.game.Update(keyMsg("right"))
+	cycle := []string{"tournament", "slate", "walnut"}
+	choose := func(i int) tea.Cmd {
+		_, cmd := h.game.activate(boardFocusID(cycle[i%len(cycle)]))
+		return cmd
+	}
+	firstCmd := choose(0)
 	if firstCmd == nil {
 		t.Fatal("the first change did not start a save")
 	}
 	if !h.game.saveInFlight {
 		t.Fatal("saveInFlight must be true once a save has started")
 	}
-
-	for i := 0; i < 19; i++ {
-		_, cmd := h.game.Update(keyMsg("right"))
-		if cmd != nil {
-			t.Fatalf("change %d started a second concurrent save", i+2)
+	for i := 1; i < 20; i++ {
+		if cmd := choose(i); cmd != nil {
+			t.Fatalf("change %d started a second concurrent save", i+1)
 		}
 	}
-	final := h.game.appearance.Chrome.Name
+	final := h.game.appearance.Board.Name
+	if final != cycle[19%len(cycle)] {
+		t.Fatalf("setup: the 20th choice left %q", final)
+	}
 
-	msg := firstCmd()
-	saved, ok := msg.(appearanceSavedMsg)
+	saved, ok := firstCmd().(appearanceSavedMsg)
 	if !ok {
-		t.Fatalf("save command returned %T, want appearanceSavedMsg", msg)
+		t.Fatal("the save command did not return appearanceSavedMsg")
 	}
 	_, secondCmd := h.game.Update(saved)
 	if secondCmd == nil {
 		t.Fatal("completion did not start the follow-up save for the latest value")
 	}
-	msg2 := secondCmd()
-	saved2, ok := msg2.(appearanceSavedMsg)
+	saved2, ok := secondCmd().(appearanceSavedMsg)
 	if !ok {
-		t.Fatalf("follow-up save returned %T, want appearanceSavedMsg", msg2)
+		t.Fatal("the follow-up save did not return appearanceSavedMsg")
 	}
-	if saved2.pref.Chrome != final {
-		t.Fatalf("follow-up save wrote %q, want the latest %q", saved2.pref.Chrome, final)
+	if saved2.pref.Board != final {
+		t.Fatalf("follow-up save wrote %q, want the latest %q", saved2.pref.Board, final)
 	}
 	if _, cmd := h.game.Update(saved2); cmd != nil {
 		t.Error("after catching up, completion started an unnecessary third save")
@@ -846,31 +958,39 @@ func TestRapidAppearanceCyclingCoalescesAndPersistsTheLatestValue(t *testing.T) 
 	if err != nil {
 		t.Fatalf("read the stored appearance: %v", err)
 	}
-	if stored.Chrome != final {
-		t.Errorf("stored chrome = %q, want the final in-memory choice %q", stored.Chrome, final)
+	if stored.Board != final {
+		t.Errorf("stored board = %q, want the final in-memory choice %q", stored.Board, final)
 	}
 }
 
-// TestFailedAppearanceSaveKeepsThePreviewAndWarns: a failed save leaves the
-// preview in place and surfaces a non-blocking warning that a later
-// successful save clears.
-func TestFailedAppearanceSaveKeepsThePreviewAndWarns(t *testing.T) {
+// TestFailedSaveKeepsTheChoiceAndShowsANonBlockingNote: a failed save leaves the
+// choice on screen, says so in a note that blocks nothing, and does not revert.
+func TestFailedSaveKeepsTheChoiceAndShowsANonBlockingNote(t *testing.T) {
 	h := newHarness(t)
 	_ = h.store.Close() // every subsequent SetAppearance now fails
-	h.focusChromePill()
+	h.openProfile()
 
-	before := h.game.appearance.Chrome.Name
-	h.sendRun(keyMsg("right"))
-	after := h.game.appearance.Chrome.Name
-
-	if after == before {
-		t.Fatal("the preview must still change even though the save will fail")
+	if strings.Contains(ansi.Strip(renderOf(h.game.View())), "Not saved") {
+		t.Fatal("setup: the note is showing before anything failed")
 	}
+	h.choose("profile.board.tournament")
+
 	if !h.game.saveWarn {
-		t.Error("a failed save must raise the non-modal warning")
+		t.Error("a failed save must raise the warning")
 	}
-	if h.game.appearance.Chrome.Name != after {
-		t.Error("a failed save must not revert the preview")
+	if h.game.appearance.Board.Name != "tournament" {
+		t.Error("a failed save must not revert the choice")
+	}
+	if h.game.dialog.Kind != dialogNone {
+		t.Error("the warning is a note, not a dialog")
+	}
+	if !strings.Contains(ansi.Strip(renderOf(h.game.View())), "Not saved") {
+		t.Error("the page does not say the choice was not saved")
+	}
+	// And the page still works: another choice applies.
+	h.choose("profile.pieces.letters")
+	if h.game.appearance.Pieces != theme.PieceLetters {
+		t.Error("the page stopped taking choices after a failed save")
 	}
 }
 
@@ -900,12 +1020,10 @@ func (h *harness) reconnect() {
 		h.t.Fatal("the manager offered no unfinished match to reconnect to")
 	}
 
-	chrome, _ := theme.ChromeByName("ivory")
-	board, _ := theme.BoardByName("ivory")
 	h.game = NewGame(Session{
 		Identity:   identity.SessionIdentity{Fingerprint: testFP, Slot: "default"},
 		Handle:     "IRON BISHOP #7fq3",
-		Appearance: theme.Appearance{Chrome: chrome, Board: board, Size: theme.SizeAuto},
+		Appearance: theme.Default(),
 		Width:      testWide,
 		Height:     testTall,
 		ResumeID:   resumeID,

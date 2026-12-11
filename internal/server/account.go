@@ -49,6 +49,12 @@ func (srv *Server) openAccount(ctx context.Context, state *sessionState, id iden
 		srv.logger.Error("could not read the player's record", "fingerprint", id.Fingerprint, "error", err)
 	}
 
+	if stats, err := srv.deps.Store.PlayerStats(dbCtx, id.Fingerprint); err == nil {
+		state.stats = stats
+	} else {
+		srv.logger.Error("could not read the player's stats", "fingerprint", id.Fingerprint, "error", err)
+	}
+
 	if srv.deps.Matches != nil {
 		if matchID, ok := srv.deps.Matches.ActiveFor(dbCtx, id.Fingerprint); ok {
 			state.resumeID = matchID

@@ -29,7 +29,7 @@ const bandMargin = 2
 // DrawBand fills r's first row with the band colour and draws b on it. The
 // fill spans all of r, so a band drawn over a full-width rectangle is a
 // strip edge to edge while its content stays inside r's margins.
-func DrawBand(cv *canvas.Canvas, t theme.ChromeTheme, b Band, r canvas.Rect) {
+func DrawBand(cv *canvas.Canvas, t theme.Look, b Band, r canvas.Rect) {
 	if r.Empty() {
 		return
 	}
@@ -41,7 +41,7 @@ func DrawBand(cv *canvas.Canvas, t theme.ChromeTheme, b Band, r canvas.Rect) {
 	x := r.X + bandMargin
 	end := r.X + r.W - bandMargin
 	mark := "GAMBIT"
-	if !t.ASCIIOnly {
+	if !t.Plain {
 		mark = "♞ GAMBIT"
 	}
 	x = cv.Text(x, r.Y, mark, onBand(s.Accent, t))
@@ -65,7 +65,7 @@ func DrawBand(cv *canvas.Canvas, t theme.ChromeTheme, b Band, r canvas.Rect) {
 // matters more than their tally, so the record is drawn only when the whole
 // handle fits beside it; otherwise it goes, and the handle is cut with an
 // ellipsis only when it alone is too long.
-func drawIdentity(cv *canvas.Canvas, t theme.ChromeTheme, s canvas.Styles, b Band, end, y, room int) {
+func drawIdentity(cv *canvas.Canvas, t theme.Look, s canvas.Styles, b Band, end, y, room int) {
 	const gap = 2
 	if b.Record != "" {
 		if rw := canvas.Width(b.Record); b.Handle == "" || rw+gap+canvas.Width(b.Handle) <= room {
@@ -89,7 +89,7 @@ func versionLabel(v string) string {
 }
 
 // onBand gives a style the band's background so text drawn on it keeps it.
-func onBand(st canvas.Style, t theme.ChromeTheme) canvas.Style {
+func onBand(st canvas.Style, t theme.Look) canvas.Style {
 	st.Bg = t.Band
 	return st
 }

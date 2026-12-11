@@ -127,7 +127,7 @@ func TestBoardFitReasonOnlyOnDownshift(t *testing.T) {
 // geometry.
 func TestBoardFitBelowFloorNeverInventsASmallerBoard(t *testing.T) {
 	for _, pref := range []theme.BoardSize{theme.SizeAuto, theme.SizeLarge, theme.SizeStandard, theme.SizeCompact} {
-		out := RenderBoard(midgameBoard(), theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: pref}, 79, 24)
+		out := RenderBoard(midgameBoard(), walnutAppearance(pref), 79, 24)
 		if !strings.Contains(ansi.Strip(out), "RESIZE TERMINAL") {
 			t.Errorf("pref=%v at 79x24 did not show the resize prompt", pref)
 		}
@@ -169,9 +169,7 @@ func TestStackedPlanIsReachable(t *testing.T) {
 		t.Error("the stacked plan claims to show moves — it is the one thing it omits")
 	}
 
-	out := ansi.Strip(RenderBoard(midgameBoard(), theme.Appearance{
-		Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeLarge,
-	}, 80, 40))
+	out := ansi.Strip(RenderBoard(midgameBoard(), walnutAppearance(theme.SizeLarge), 80, 40))
 	for _, must := range []string{"IRON BISHOP #7fq3", "THUNDEROUS KNIGHT #9dm1", "YOUR MOVE"} {
 		if !strings.Contains(out, must) {
 			t.Errorf("stacked render dropped required information %q", must)

@@ -129,83 +129,6 @@ func RenderGames(v GamesView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 	})
 }
 
-// RenderProfile draws the Profile tab: identity, record/stats, then the
-// three independent Appearance groups as rows of boxed pills.
-func RenderProfile(v ProfileView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	r := optionalRegistry(reg)
-	return renderShell(a, v.Shell, w, h, r, func(s surface) {
-		y := 0
-		text := func(str string, st canvas.Style) {
-			s.Text(0, y, ansi.Truncate(str, s.W(), a.Chrome.Ellipsis()), st)
-			y++
-		}
-
-		if v.Since != "" {
-			text("playing since "+v.Since, s.styles.Dim)
-		}
-		text(formatRecord(a, v.Record), s.styles.Ink)
-		for _, st := range v.Stats {
-			s.Text(0, y, st.Label, s.styles.Dim)
-			s.TextRight(s.W(), y, st.Value, s.styles.Ink)
-			y++
-		}
-		y++
-
-		text(a.Chrome.Headline("APPEARANCE"), s.styles.Heading)
-
-		groups := []struct {
-			label string
-			items []AppearanceChoice
-		}{
-			{"CHROME", v.Chrome}, {"BOARD", v.Board}, {"SIZE", v.Size},
-		}
-		for _, g := range groups {
-			if len(g.items) == 0 {
-				continue
-			}
-			text(g.label, s.styles.Dim)
-			y += pillRow(s, g.items, canvas.Rect{Y: y, W: s.W(), H: max(0, s.H()-y)})
-		}
-
-		if v.RequestedSize != "" {
-			note := "requested " + v.RequestedSize + " · effective " + v.EffectiveSize
-			if v.SizeNote != "" {
-				note += " · " + v.SizeNote
-			}
-			text(note, s.styles.Dim)
-		}
-	})
-}
-
-// pillRow draws one Appearance group as a run of small boxed choices,
-// wrapping onto additional rows when the terminal is too narrow for all of
-// them on one — the same "pack until it doesn't fit" idea RenderTabs and
-// RenderKeybar already use, just row-wrapping instead of dropping. It returns
-// the height it used.
-func pillRow(s surface, choices []AppearanceChoice, r canvas.Rect) int {
-	const pillH = 3
-	x, y := r.X, r.Y
-	for _, c := range choices {
-		pw := pillWidth(c.Label)
-		if x > r.X && x+pw > r.X+r.W {
-			x, y = r.X, y+pillH
-		}
-		pill := canvas.Rect{X: x, Y: y, W: pw, H: pillH}
-		component.DrawControl(s.Canvas, s.chrome, component.Control{
-			ID: c.ID, Title: c.Label, Chosen: c.Chosen, Focused: c.Focused,
-		}, pill)
-		s.hit(c.ID, pill)
-		x += pw + 1
-	}
-	return y + pillH - r.Y
-}
-
-// pillWidth is a pill's width: border, padding, the two-cell marker slot, the
-// label, a gap and the tick. Wide enough that no state can crowd the label.
-func pillWidth(label string) int {
-	return max(10, canvas.Width(label)+8)
-}
-
 // RenderHelp draws the Help tab: dashboard/gameplay summaries, version and
 // support data, and a boxed Disconnect action.
 func RenderHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
@@ -223,7 +146,7 @@ func RenderHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registr
 		y := cardGrid(s, controls, canvas.Rect{W: s.W(), H: sectionRows})
 
 		line := func(str string) {
-			s.Text(0, y, ansi.Truncate(str, s.W(), a.Chrome.Ellipsis()), s.styles.Dim)
+			s.Text(0, y, ansi.Truncate(str, s.W(), a.Look.Ellipsis()), s.styles.Dim)
 			y++
 		}
 		if v.Offset > 0 || len(v.Sections) > 0 && totalHelpLines(v.Sections) > sectionRows {
@@ -248,7 +171,7 @@ func RenderHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registr
 			d.Variant = component.Danger
 		}
 		card := canvas.Rect{Y: y, W: s.W(), H: 3}
-		component.DrawControl(s.Canvas, a.Chrome, d, card)
+		component.DrawControl(s.Canvas, a.Look, d, card)
 		s.hit(d.ID, card)
 	})
 }
@@ -275,7 +198,7 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 	return paintFrame(a, "GAME OVER", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
 		s := newSurface(a, cv.Window(in), r)
 
-		s.TextCentred(0, 1, s.W(), a.Chrome.Headline(v.Headline), s.styles.Heading)
+		s.TextCentred(0, 1, s.W(), v.Headline, s.styles.Heading)
 		s.TextCentred(0, 2, s.W(), v.Detail, s.styles.Dim)
 		top := 4
 
@@ -289,7 +212,7 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 
 		rx := bw + BoardGap
 		s.Text(rx, top, "RECORD", s.styles.Dim)
-		s.Text(rx, top+1, ansi.Truncate(formatRecord(a, v.Record), side, a.Chrome.Ellipsis()), s.styles.Ink)
+		s.Text(rx, top+1, ansi.Truncate(formatRecord(a, v.Record), side, a.Look.Ellipsis()), s.styles.Ink)
 		const recordRows = 3
 		actionRows := max(3, colRows-recordRows)
 		cardGrid(s, v.Actions, canvas.Rect{X: rx, Y: top + recordRows, W: side, H: actionRows})
@@ -303,7 +226,7 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 // and inside rows. A result board that does not fit is clipped, which loses
 // the file legend first, so this never picks one.
 func resultGeometry(a theme.Appearance, w, rows int) BoardGeometry {
-	grid := a.SquareStyle() == theme.SquareBracketed
+	grid := a.Plain()
 	cands := candidateGeometries(a.Size, grid)
 	for _, g := range cands {
 		bw, bh := boardBlockSize(g)
@@ -336,7 +259,7 @@ func dialogSize(v DialogView, w, h int) (dw, dh int) {
 // draws. It draws only where the card has the room and the board has pixels to
 // offer; otherwise the card is its title alone, which is always enough.
 func drawDialogPieces(panel *canvas.Canvas, a theme.Appearance, pieces []Piece, rects []component.DialogActionRect) {
-	if panel.Plain() || a.SquareStyle() != theme.SquareTinted {
+	if panel.Plain() {
 		return
 	}
 	for i, r := range rects {
@@ -348,7 +271,7 @@ func drawDialogPieces(panel *canvas.Canvas, a theme.Appearance, pieces []Piece, 
 			bg = a.Board.DarkSquare
 		}
 		sprite.Draw(panel, r.X+(r.W-sprite.Width)/2, r.Y+2,
-			sprite.Square{Bg: bg, Piece: sprite.Piece(pieces[i]), Letters: true}, spriteLook(a))
+			sprite.Square{Bg: bg, Piece: sprite.Piece(pieces[i]), Letters: a.Labels}, spriteLook(a))
 	}
 }
 
@@ -373,7 +296,7 @@ func RenderDialog(v DialogView, base string, a theme.Appearance, w, h int, reg .
 	dw, dh := dialogSize(v, w, h)
 	d := component.Dialog{Title: v.Title, Body: v.Body, Variant: v.Variant, Actions: v.Actions,
 		ActionHeight: v.ActionHeight}
-	panel, rects := component.DialogCanvas(a.Chrome, d, dw, dh)
+	panel, rects := component.DialogCanvas(a.Look, d, dw, dh)
 	drawDialogPieces(panel, a, v.Pieces, rects)
 	x0 := max(0, (w-dw)/2)
 	y0 := max(0, (h-dh)/2)

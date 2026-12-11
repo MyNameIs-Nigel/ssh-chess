@@ -15,7 +15,7 @@ import (
 // tokenArt reports whether tokens can be pixel sprites: only on a canvas with
 // colour and a board theme with squares to put them on.
 func tokenArt(cv *canvas.Canvas, a theme.Appearance) bool {
-	return !cv.Plain() && a.SquareStyle() == theme.SquareTinted
+	return !cv.Plain()
 }
 
 // tokenSquare is the square a token stands on: the one that shows its side
@@ -42,8 +42,8 @@ func pieceLetter(p sprite.Piece) string {
 // top-left at x,y, and its marks (the notches that show focus) over it. Where
 // there is no art it draws the plain stand-in in the same footprint.
 func drawToken(cv *canvas.Canvas, a theme.Appearance, x, y int, p sprite.Piece, marks sprite.Marks) {
-	if tokenArt(cv, a) {
-		sprite.Draw(cv, x, y, sprite.Square{Bg: tokenSquare(a, p), Piece: p, Letters: true, Marks: marks}, spriteLook(a))
+	if !cv.Plain() {
+		sprite.Draw(cv, x, y, sprite.Square{Bg: tokenSquare(a, p), Piece: p, Letters: a.Labels, Marks: marks}, spriteLook(a))
 		return
 	}
 	drawPlainToken(cv, a, x, y, p, marks != 0)
@@ -58,7 +58,7 @@ const plainTokenWidth = 5
 //	│ B │
 //	└───┘
 func drawPlainToken(cv *canvas.Canvas, a theme.Appearance, x, y int, p sprite.Piece, bold bool) {
-	t := a.Chrome
+	t := a.Look
 	s := canvas.StylesFor(t)
 	edge := s.Line
 	if bold {
@@ -75,7 +75,7 @@ func drawPlainToken(cv *canvas.Canvas, a theme.Appearance, x, y int, p sprite.Pi
 func drawMiniToken(cv *canvas.Canvas, a theme.Appearance, x, y int, p sprite.Piece) int {
 	st := canvas.Style{Attr: canvas.Bold}
 	open, shut := " ", " "
-	if tokenArt(cv, a) {
+	if !cv.Plain() {
 		look := spriteLook(a)
 		st.Fg, st.Bg = look.White, tokenSquare(a, p)
 		if !p.White() {
@@ -84,7 +84,7 @@ func drawMiniToken(cv *canvas.Canvas, a theme.Appearance, x, y int, p sprite.Pie
 	} else {
 		open, shut = "[", "]"
 		if !cv.Plain() {
-			st.Fg = a.Chrome.Ink
+			st.Fg = a.Look.Ink
 		}
 	}
 	cv.Text(x, y, open, st)

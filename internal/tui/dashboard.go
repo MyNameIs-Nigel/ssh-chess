@@ -201,7 +201,7 @@ func (g *Game) playHasLadder() bool {
 		card = &view.ResumeCard{Loading: true}
 	}
 	w, h := g.termSize()
-	return view.PlayHasLadder(w, h, card, g.appearance.ASCIIOnly(), len(g.deps.Content.BotLevels))
+	return view.PlayHasLadder(w, h, card, g.appearance.Plain(), len(g.deps.Content.BotLevels))
 }
 
 // playMove is up and down on the Play page: to the first control of the row
@@ -240,28 +240,6 @@ func (g *Game) gamesContentItems() []focus.Item {
 	return items
 }
 
-// profileContentItems is one focus stop per Appearance group — Chrome,
-// Board, Size — landing on whichever choice is currently chosen in that
-// group. Left/Right on a chosen stop cycles to the neighbouring choice and
-// applies it in the same step (see appearance.go), so the focused item's id
-// always names the group's live value rather than a separate cursor.
-func (g *Game) profileContentItems() []focus.Item {
-	return []focus.Item{
-		{ID: currentChromeID(g.appearance), Region: focus.RegionContent, Row: 0, Col: 0},
-		{ID: currentBoardID(g.appearance), Region: focus.RegionContent, Row: 1, Col: 0},
-		{ID: currentSizeID(g.appearance), Region: focus.RegionContent, Row: 2, Col: 0},
-	}
-}
-
-// isAppearancePillID reports whether id names a specific appearance choice
-// ("appearance.chrome.ivory") rather than any other dashboard control.
-func isAppearancePillID(id focus.ID) bool {
-	s := string(id)
-	return strings.HasPrefix(s, "appearance.chrome.") ||
-		strings.HasPrefix(s, "appearance.board.") ||
-		strings.HasPrefix(s, "appearance.size.")
-}
-
 // rememberTabFocus saves the dashboard's current focus as the tab's
 // last-focused item, so returning to the tab later restores it
 // (00-ux-vision, "Each tab restores its prior semantic focus after leaving
@@ -285,12 +263,18 @@ func (g *Game) gotoTab(t tabID) tea.Cmd {
 	g.dash.Tab = t
 	g.userMovedFocus = true
 
+	// A visit to Profile re-reads the facts it states, which a game played since
+	// the last visit has changed.
+	var cmd tea.Cmd
+	if t == tabProfile {
+		cmd = g.loadStatsCmd()
+	}
 	if prev, ok := g.tabFocus[t]; ok {
 		g.dash.Focus = focus.Reconcile(prev, g.dashboardLayout())
-		return nil
+		return cmd
 	}
 	g.dash.Focus = g.defaultFocusFor(t)
-	return nil
+	return cmd
 }
 
 // defaultFocusFor is the first focus a tab gets the first time it is opened
@@ -305,7 +289,7 @@ func (g *Game) defaultFocusFor(t tabID) focus.State {
 	case tabGames:
 		return focus.State{Region: focus.RegionContent, Item: "content.archive"}
 	case tabProfile:
-		return focus.State{Region: focus.RegionContent, Item: currentChromeID(g.appearance)}
+		return focus.State{Region: secBoard, Item: g.chosenID(secBoard)}
 	case tabHelp:
 		return focus.State{Region: focus.RegionFooter, Item: "footer.disconnect"}
 	}
@@ -376,24 +360,28 @@ func (g *Game) moveRegion(step int) {
 	if next.Region == focus.RegionTabs {
 		next = focus.State{Region: focus.RegionTabs, Item: g.dash.Tab.focusID()}
 	}
+	if g.dash.Tab == tabProfile {
+		next = g.profileLanding(next)
+	}
 	g.dash.Focus = next
 	g.userMovedFocus = true
 	g.rememberTabFocus()
 }
 
 // handleDirection is every arrow key on the dashboard. The tab strip's
-// left/right changes and activates the adjacent tab immediately; an
-// Appearance group's left/right cycles and applies the neighbouring choice;
-// everything else moves spatially within the current region and does not
-// activate.
+// left/right changes and activates the adjacent tab immediately; a Profile
+// choice's arrows walk its group; everything else moves spatially within the
+// current region. None but the tab strip activates anything.
 func (g *Game) handleDirection(dir focus.Direction) (tea.Model, tea.Cmd) {
 	g.userMovedFocus = true
 	if g.dash.Focus.Region == focus.RegionTabs && (dir == focus.Left || dir == focus.Right) {
 		next := clampTab(tabIndex(g.dash.Tab), dir)
 		return g, g.gotoTab(next)
 	}
-	if isAppearancePillID(g.dash.Focus.Item) && (dir == focus.Left || dir == focus.Right) {
-		return g.cycleAppearancePill(dir)
+	if g.dash.Tab == tabProfile && regionOfProfileID(g.dash.Focus.Item) != "" {
+		g.profileMove(dir)
+		g.rememberTabFocus()
+		return g, nil
 	}
 	if g.dash.Tab == tabPlay && g.dash.Focus.Region == focus.RegionContent && (dir == focus.Up || dir == focus.Down) {
 		g.playMove(dir)
@@ -459,12 +447,8 @@ func (g *Game) activate(id focus.ID) (tea.Model, tea.Cmd) {
 			return g, g.gotoTab(t)
 		}
 		return g, nil
-	case strings.HasPrefix(s, "appearance.chrome."):
-		return g, g.selectChrome(strings.TrimPrefix(s, "appearance.chrome."))
-	case strings.HasPrefix(s, "appearance.board."):
-		return g, g.selectBoard(strings.TrimPrefix(s, "appearance.board."))
-	case strings.HasPrefix(s, "appearance.size."):
-		return g, g.selectSize(strings.TrimPrefix(s, "appearance.size."))
+	case regionOfProfileID(id) != "":
+		return g, g.activateProfile(id)
 	}
 	if n, ok := trimIntSuffix(s, "content.bot."); ok {
 		g.openSetup(id, n)
@@ -531,6 +515,12 @@ func (g *Game) dashboardHints() []component.KeyHint {
 	if g.dash.Tab == tabPlay && g.dash.Focus.Region == focus.RegionContent {
 		return []component.KeyHint{
 			{Key: "↑↓", Label: "move"}, {Key: "enter", Label: g.playEnterLabel()},
+			{Key: "1-3", Label: "tabs"}, {Key: "?", Label: "help"}, {Key: "q", Label: "leave"},
+		}
+	}
+	if g.dash.Tab == tabProfile {
+		return []component.KeyHint{
+			{Key: "tab", Label: "next section"}, {Key: "arrows", Label: "move"}, {Key: "enter", Label: "choose"},
 			{Key: "1-3", Label: "tabs"}, {Key: "?", Label: "help"}, {Key: "q", Label: "leave"},
 		}
 	}
@@ -622,42 +612,6 @@ func (g *Game) gamesView() view.GamesView {
 			Focused: g.dash.Focus.Item == "content.watch",
 		},
 	}
-}
-
-func (g *Game) profileView() view.ProfileView {
-	focused := g.dash.Focus.Item
-	total := g.record.Wins + g.record.Losses + g.record.Draws
-	w, h := g.termSize()
-	fit := view.ComputeBoardFit(g.appearance.Size, w, h)
-	return view.ProfileView{
-		Shell:  g.shellView(),
-		Handle: g.handle,
-		Record: view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
-		Stats: []view.StatLine{
-			{Label: "GAMES", Value: strconv.Itoa(total)},
-			{Label: "APPEARANCE", Value: g.appearanceStatus()},
-		},
-		Chrome: profileChoices("chrome", chromeNames(), g.appearance.Chrome.Name, focused),
-		Board:  profileChoices("board", boardNames(), g.appearance.Board.Name, focused),
-		Size:   profileChoices("size", boardSizeNames(), g.appearance.Size.String(), focused),
-
-		// redesign/06's ComputeBoardFit is the real fit formula — the same one
-		// RenderBoard itself calls when it renders the attached match, so
-		// Profile's note and the board a player actually reaches always agree.
-		RequestedSize: strings.ToUpper(fit.Requested.String()),
-		EffectiveSize: strings.ToUpper(fit.Effective.String()),
-		SizeNote:      fit.Reason,
-	}
-}
-
-// appearanceStatus surfaces the appearance-save coalescing algorithm's one
-// player-visible failure state: a non-modal warning that never reverts the
-// preview (docs/redesign/04, "Appearance saves").
-func (g *Game) appearanceStatus() string {
-	if g.saveWarn {
-		return "PREFERENCE NOT SAVED — showing your choice, retrying in the background"
-	}
-	return "saved"
 }
 
 func (g *Game) helpView() view.HelpView {

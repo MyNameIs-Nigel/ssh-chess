@@ -47,7 +47,7 @@ func TestCardGridFocusOrderStableAcrossReflow(t *testing.T) {
 
 	order := func(w int) []focus.ID {
 		reg := hitbox.New()
-		s := newSurface(defaultAppearance(), canvas.NewFor(defaultAppearance().Chrome, w, 20), reg)
+		s := newSurface(defaultAppearance(), canvas.NewFor(defaultAppearance().Look, w, 20), reg)
 		cardGrid(s, controls, s.bounds())
 		return readingOrder(reg, w, 20)
 	}
@@ -86,24 +86,6 @@ func TestPlayGamesReflowKeepFocusOrderAndContent(t *testing.T) {
 		if !strings.Contains(ansi.Strip(gComfortable), want) {
 			t.Errorf("comfortable Games dropped %q", want)
 		}
-	}
-}
-
-// TestChosenAndFocusedAreDistinctOnProfile is 00-ux-vision's "Chosen is not
-// the same as focused" distinction, exercised on the redesigned Profile
-// screen's Appearance groups rather than only on component.Control in
-// isolation (already covered by component's own tests).
-func TestChosenAndFocusedAreDistinctOnProfile(t *testing.T) {
-	a := defaultAppearance()
-	v := profileFixture()
-	// profileFixture already has Chrome[1] ("IVORY") both Chosen and
-	// Focused. Make a variant where Board is Chosen but Size is Focused,
-	// nothing else — the exact combination the spec calls out by name.
-	v.Board = []AppearanceChoice{{ID: "appearance.board.ivory", Label: "IVORY", Chosen: true}}
-	v.Size = []AppearanceChoice{{ID: "appearance.size.large", Label: "LARGE", Focused: true}}
-	out := ansi.Strip(RenderProfile(v, a, 100, 30))
-	if !strings.Contains(out, "IVORY") || !strings.Contains(out, "LARGE") {
-		t.Fatalf("expected both the chosen board and the focused size to render:\n%s", out)
 	}
 }
 

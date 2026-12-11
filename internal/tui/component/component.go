@@ -3,7 +3,7 @@
 //
 // Every type here is presentation data, not application state: a renderer
 // takes a struct and an allocated width/height and returns exactly that many
-// display columns and rows, styled by an internal/tui/theme.ChromeTheme —
+// display columns and rows, styled by an internal/tui/theme.Look —
 // this package renders chrome and frame elements only, never the board, so
 // it needs no board theme or size.
 //

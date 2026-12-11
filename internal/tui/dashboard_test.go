@@ -88,24 +88,6 @@ func TestMouseClickOutsideControlsChangesNothing(t *testing.T) {
 	}
 }
 
-// TestMouseAppearancePillClickSelectsThatExactChoice: clicking a pill that
-// is not the currently chosen one must jump directly to it, not merely
-// cycle one step.
-func TestMouseAppearancePillClickSelectsThatExactChoice(t *testing.T) {
-	h := newHarness(t)
-	_ = h.game.gotoTab(tabProfile)
-
-	all := boardSizeAll()
-	if len(all) < 3 {
-		t.Fatal("test needs at least 3 board sizes")
-	}
-	target := all[2] // standard — two steps from the default auto, not adjacent
-	h.click("appearance.size." + target.String())
-	if h.game.appearance.Size != target {
-		t.Fatalf("size = %v, want %v after a direct pill click", h.game.appearance.Size, target)
-	}
-}
-
 // TestTabsClampRatherThanWrap: moving right on Help stays on Help; moving
 // left on Play stays on Play.
 func TestTabsClampRatherThanWrap(t *testing.T) {

@@ -19,7 +19,7 @@ import (
 type surface struct {
 	*canvas.Canvas
 	reg    *hitbox.Registry
-	chrome theme.ChromeTheme
+	chrome theme.Look
 	styles canvas.Styles
 }
 
@@ -27,7 +27,7 @@ type surface struct {
 // Its screen origin is the window's own, so the frame canvas must be the
 // screen.
 func newSurface(a theme.Appearance, win *canvas.Canvas, reg *hitbox.Registry) surface {
-	return surface{Canvas: win, reg: reg, chrome: a.Chrome, styles: canvas.StylesFor(a.Chrome)}
+	return surface{Canvas: win, reg: reg, chrome: a.Look, styles: canvas.StylesFor(a.Look)}
 }
 
 // bounds is the whole surface in local coordinates.

@@ -21,39 +21,47 @@ import (
 
 var update = flag.Bool("update", false, "rewrite golden files")
 
-// testAppearances zips theme.ChromeAll and theme.BoardAll by index into the
-// five combined identities these sweeping tests exercise — the two
-// registries are independent, but they share the same five names in the same
-// registration order, which is what every test in this file that used to
-// range over theme.All() actually wants.
+// testAppearance builds an appearance from the parts a test varies.
+func testAppearance(board, pieces string, labels bool) theme.Appearance {
+	a := theme.Default()
+	a.Board, _ = theme.PaletteByName(board)
+	a.Pieces, _ = theme.ParsePieceStyle(pieces)
+	a.Labels = labels
+	return a
+}
+
+// plainAppearance is plain mode over everything else at its default.
+func plainAppearance() theme.Appearance { return theme.Default().WithPlain(true) }
+
+// appName names an appearance in a failure message and a golden file:
+// "walnut-pixel", "slate-letters", "walnut-pixel-nolabels" or "plain".
+func appName(a theme.Appearance) string {
+	if a.Plain() {
+		return "plain"
+	}
+	n := a.Board.Name + "-" + a.Pieces.String()
+	if a.Pieces == theme.PiecePixel && !a.Labels {
+		n += "-nolabels"
+	}
+	return n
+}
+
+// testAppearances is the handful of appearances the sweeping tests exercise: the
+// default, every palette, every piece style, pixel pieces without their labels,
+// and plain mode.
 func testAppearances() []theme.Appearance {
-	chromes, boards := theme.ChromeAll(), theme.BoardAll()
-	out := make([]theme.Appearance, len(chromes))
-	for i := range chromes {
-		out[i] = theme.Appearance{Chrome: chromes[i], Board: boards[i], Size: theme.SizeAuto}
+	return []theme.Appearance{
+		testAppearance("walnut", "pixel", true),
+		testAppearance("tournament", "figurine", true),
+		testAppearance("slate", "letters", true),
+		testAppearance("tournament", "pixel", true),
+		testAppearance("slate", "pixel", false),
+		plainAppearance(),
 	}
-	return out
 }
 
-// appearanceByName composes the chrome and board of the same name — used
-// wherever a test used to look a single theme.Theme up by name.
-func appearanceByName(t *testing.T, name string) theme.Appearance {
-	t.Helper()
-	c, ok := theme.ChromeByName(name)
-	if !ok {
-		t.Fatalf("chrome theme %q is not registered", name)
-	}
-	b, ok := theme.BoardByName(name)
-	if !ok {
-		t.Fatalf("board theme %q is not registered", name)
-	}
-	return theme.Appearance{Chrome: c, Board: b, Size: theme.SizeAuto}
-}
-
-// defaultAppearance is Clubhouse/Walnut/Auto, the fresh-account default.
-func defaultAppearance() theme.Appearance {
-	return theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeAuto}
-}
+// defaultAppearance is Clubhouse/Walnut/Pixel/Auto, the fresh-account default.
+func defaultAppearance() theme.Appearance { return theme.Default() }
 
 // TestViewLayerIsIndependent is the seam's only real enforcement.
 //
@@ -103,7 +111,7 @@ func TestViewLayerIsIndependent(t *testing.T) {
 func TestRendersEveryScreenInEveryTheme(t *testing.T) {
 	for _, a := range testAppearances() {
 		for _, s := range Screens() {
-			t.Run(string(s)+"/"+a.Chrome.Name, func(t *testing.T) {
+			t.Run(string(s)+"/"+appName(a), func(t *testing.T) {
 				out, err := Render(s, fixtureFor(s), a, MinWidth, MinHeight)
 				if err != nil {
 					t.Fatal(err)
@@ -125,7 +133,7 @@ func TestRendersEveryScreenInEveryTheme(t *testing.T) {
 func TestRendersZeroValuedViews(t *testing.T) {
 	for _, a := range testAppearances() {
 		for _, s := range Screens() {
-			t.Run(string(s)+"/"+a.Chrome.Name, func(t *testing.T) {
+			t.Run(string(s)+"/"+appName(a), func(t *testing.T) {
 				out, err := Render(s, zeroFor(s), a, MinWidth, MinHeight)
 				if err != nil {
 					t.Fatal(err)
@@ -149,7 +157,7 @@ func TestWideTerminalRespectsContentCap(t *testing.T) {
 	const w, h = 200, 60
 	for _, a := range testAppearances() {
 		for _, s := range Screens() {
-			t.Run(string(s)+"/"+a.Chrome.Name, func(t *testing.T) {
+			t.Run(string(s)+"/"+appName(a), func(t *testing.T) {
 				out, err := Render(s, fixtureFor(s), a, w, h)
 				if err != nil {
 					t.Fatal(err)
@@ -164,7 +172,7 @@ func TestWideTerminalRespectsContentCap(t *testing.T) {
 					switch s {
 					case ScreenPlay, ScreenGames, ScreenProfile, ScreenHelp, ScreenSetup:
 						limit = dashboardMaxWidth
-						if strings.Trim(content, a.Chrome.Border.H) == "" {
+						if strings.Trim(content, a.Look.Border.H) == "" {
 							continue // a rule
 						}
 					}
@@ -197,7 +205,7 @@ func TestBelowMinimumSizeShowsResizePrompt(t *testing.T) {
 				}
 				if !strings.Contains(ansi.Strip(out), "RESIZE TERMINAL") {
 					t.Fatalf("%s/%s at %dx%d did not return the resize prompt, got:\n%s",
-						s, a.Chrome.Name, sz.w, sz.h, ansi.Strip(out))
+						s, appName(a), sz.w, sz.h, ansi.Strip(out))
 				}
 			}
 		}
@@ -210,7 +218,7 @@ func TestBelowMinimumSizeShowsResizePrompt(t *testing.T) {
 // middots and figurines, and the theme is required to cope rather than to be
 // fed clean input.
 func TestBrutalistIsPlainText(t *testing.T) {
-	a := appearanceByName(t, "brutalist")
+	a := plainAppearance()
 
 	// SGR parameters that are attributes rather than colours, plus the resets.
 	allowed := map[string]bool{"": true, "0": true, "1": true, "2": true, "7": true,
@@ -241,30 +249,28 @@ func TestBrutalistIsPlainText(t *testing.T) {
 	}
 }
 
-// allAppearances is every independent chrome x board combination — 25 of
-// them, since redesign/02 makes the two registries independent — each at
-// SizeAuto, which stays compact in this transitional task (redesign/06 makes
-// size visible).
+// allAppearances is every combination of palette, piece style and labels, and
+// plain mode, each at SizeAuto.
 func allAppearances() []theme.Appearance {
-	chromes, boards := theme.ChromeAll(), theme.BoardAll()
-	out := make([]theme.Appearance, 0, len(chromes)*len(boards))
-	for _, c := range chromes {
-		for _, b := range boards {
-			out = append(out, theme.Appearance{Chrome: c, Board: b, Size: theme.SizeAuto})
+	var out []theme.Appearance
+	for _, board := range theme.PaletteNames() {
+		for _, pieces := range theme.PieceStyleNames() {
+			for _, labels := range []bool{true, false} {
+				out = append(out, testAppearance(board, pieces, labels))
+			}
 		}
 	}
-	return out
+	return append(out, plainAppearance())
 }
 
-// TestAllChromeBoardCombinationsRenderWithoutPanic sweeps every one of the 25
-// independent chrome x board combinations, at compact (80x24) geometry,
-// across every screen. redesign/02's whole point is that chrome and board
-// compose freely — Parchment chrome with the Ivory board must render exactly
-// as safely as either theme paired with itself.
-func TestAllChromeBoardCombinationsRenderWithoutPanic(t *testing.T) {
+// TestEveryAppearanceRendersEveryScreen sweeps every combination of board, piece
+// style and labels, and plain mode, at the 80x24 floor, across every screen. The
+// choices are independent, so a Slate board with letters and no labels must
+// render exactly as safely as the default.
+func TestEveryAppearanceRendersEveryScreen(t *testing.T) {
 	for _, a := range allAppearances() {
 		for _, s := range Screens() {
-			name := a.Chrome.Name + "+" + a.Board.Name + "/" + string(s)
+			name := appName(a) + "/" + string(s)
 			t.Run(name, func(t *testing.T) {
 				out, err := Render(s, fixtureFor(s), a, MinWidth, MinHeight)
 				if err != nil {
@@ -280,113 +286,90 @@ func TestAllChromeBoardCombinationsRenderWithoutPanic(t *testing.T) {
 	}
 }
 
-// TestBrutalistChromeIsPlainTextAcrossEveryBoard is the compatibility
-// dominance contract (redesign/02, "Compatibility dominance"): Brutalist
-// chrome must force the whole frame to the existing plain-text contract for
-// every board choice, not only the Brutalist board.
-func TestBrutalistChromeIsPlainTextAcrossEveryBoard(t *testing.T) {
-	brutalistChrome, ok := theme.ChromeByName("brutalist")
-	if !ok {
-		t.Fatal("brutalist chrome is not registered")
-	}
-
+// TestPlainIsPlainTextWhateverWasChosen is the compatibility dominance contract:
+// plain mode forces the whole frame to ASCII with no colour for every board and
+// every piece style, not only the default, and keeps what was chosen so that
+// leaving plain mode shows it again.
+func TestPlainIsPlainTextWhateverWasChosen(t *testing.T) {
 	allowed := map[string]bool{"": true, "0": true, "1": true, "2": true, "7": true,
 		"22": true, "27": true}
 	sgr := regexp.MustCompile("\x1b\\[([0-9;]*)m")
 
-	for _, board := range theme.BoardAll() {
-		a := theme.Appearance{Chrome: brutalistChrome, Board: board, Size: theme.SizeAuto}
-		t.Run(board.Name, func(t *testing.T) {
-			for _, s := range Screens() {
-				out, err := Render(s, fixtureFor(s), a, MinWidth, MinHeight)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for i, r := range out {
-					if r > unicode.MaxASCII {
-						t.Fatalf("%s: byte %d is %q (U+%04X) — brutalist chrome must force pure ASCII regardless of the board", s, i, r, r)
+	for _, board := range theme.Palettes() {
+		for _, style := range theme.PieceStyleNames() {
+			pieces, _ := theme.ParsePieceStyle(style)
+			a := testAppearance(board.Name, style, true).WithPlain(true)
+			t.Run(board.Name+"/"+style, func(t *testing.T) {
+				for _, s := range Screens() {
+					out, err := Render(s, fixtureFor(s), a, MinWidth, MinHeight)
+					if err != nil {
+						t.Fatal(err)
 					}
-				}
-				for _, m := range sgr.FindAllStringSubmatch(out, -1) {
-					for _, param := range strings.Split(m[1], ";") {
-						if !allowed[param] {
-							t.Fatalf("%s: SGR parameter %q is a colour — brutalist chrome must force no colour regardless of the board", s, param)
+					for i, r := range out {
+						if r > unicode.MaxASCII {
+							t.Fatalf("%s: byte %d is %q (U+%04X) — plain mode must be pure ASCII whatever was chosen", s, i, r, r)
+						}
+					}
+					for _, m := range sgr.FindAllStringSubmatch(out, -1) {
+						for _, param := range strings.Split(m[1], ";") {
+							if !allowed[param] {
+								t.Fatalf("%s: SGR parameter %q is a colour — plain mode must have none whatever was chosen", s, param)
+							}
 						}
 					}
 				}
-			}
-			// The board's own name is retained even though its presentation
-			// is suppressed — leaving compatibility mode must show it again.
-			if a.Board.Name != board.Name {
-				t.Errorf("Board.Name = %q, want %q retained", a.Board.Name, board.Name)
-			}
-		})
+				if a.Board.Name != board.Name || a.Pieces != pieces {
+					t.Errorf("plain lost the choice: %s/%s, want %s/%s", a.Board.Name, a.Pieces, board.Name, style)
+				}
+			})
+		}
 	}
 }
 
-// TestParchmentChromeCombinesWithIvoryBoard is the acceptance criterion
-// verbatim: Parchment application chrome visibly combines with Ivory board
-// cells, in both the render seam this test exercises and the live model
-// (internal/tui reads the same composed Appearance). The frame — border
-// glyphs, panel — must come from Parchment chrome regardless of the board,
-// and the board cells must come from Ivory rather than Parchment.
-func TestParchmentChromeCombinesWithIvoryBoard(t *testing.T) {
-	parchmentChrome, _ := theme.ChromeByName("parchment")
-	ivoryBoard, _ := theme.BoardByName("ivory")
-	parchmentBoard, _ := theme.BoardByName("parchment")
-	ivoryChrome, _ := theme.ChromeByName("ivory")
+// TestThePaletteChangesTheBoardAndNothingElse: the chrome is Clubhouse whatever
+// the board is. Two boards differ in their squares and not in the band, the rules
+// or the borders.
+func TestThePaletteChangesTheBoardAndNothingElse(t *testing.T) {
+	walnut := testAppearance("walnut", "pixel", true)
+	slate := testAppearance("slate", "pixel", true)
 
-	mixed := theme.Appearance{Chrome: parchmentChrome, Board: ivoryBoard, Size: theme.SizeAuto}
-	pureParchment := theme.Appearance{Chrome: parchmentChrome, Board: parchmentBoard, Size: theme.SizeAuto}
-	pureIvory := theme.Appearance{Chrome: ivoryChrome, Board: ivoryBoard, Size: theme.SizeAuto}
-
-	// The chrome — the header band, the boxes' border glyphs — must be
-	// Parchment's, identical between the mixed appearance and pure Parchment:
-	// chrome does not change with the board.
-	mixedOut, err := Render(ScreenBoard, midgameBoard(), mixed, 100, 30)
+	walnutOut, err := Render(ScreenBoard, midgameBoard(), walnut, 100, 30)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pureParchmentOut, err := Render(ScreenBoard, midgameBoard(), pureParchment, 100, 30)
+	slateOut, err := Render(ScreenBoard, midgameBoard(), slate, 100, 30)
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !strings.Contains(mixedOut, parchmentChrome.Border.TL) {
-		t.Errorf("mixed appearance does not use Parchment's border glyph %q", parchmentChrome.Border.TL)
 	}
 	firstLine := func(s string) string { return strings.SplitN(s, "\n", 2)[0] }
-	if firstLine(mixedOut) != firstLine(pureParchmentOut) {
-		t.Errorf("the header band changed with the board:\n mixed: %q\npure chrome: %q",
-			ansi.Strip(firstLine(mixedOut)), ansi.Strip(firstLine(pureParchmentOut)))
+	if firstLine(walnutOut) != firstLine(slateOut) {
+		t.Errorf("the header band changed with the board:\n walnut: %q\n slate: %q",
+			ansi.Strip(firstLine(walnutOut)), ansi.Strip(firstLine(slateOut)))
+	}
+	if ansi.Strip(walnutOut) != ansi.Strip(slateOut) {
+		t.Error("the text of the frame changed with the board: only colour may")
 	}
 
-	// The board cells must be Ivory's, not Parchment's. A piece's colour is
-	// entirely board-owned (Appearance.PieceColor never consults Chrome), so
-	// placing one on the square is what isolates the board's own identity
-	// from the chrome-derived ink an empty square's placeholder glyph uses.
+	// A piece's colour is entirely board-owned, so placing one on a square
+	// isolates the board from the chrome-derived ink an empty square's glyph uses.
 	const sq = 28 // e4
 	v := NewBoardView()
 	v.Board[sq].Piece = WhiteKnight
-	g := CompactBoardGeometry()
+	g := LargeBoardGeometry()
 	cell := func(a theme.Appearance) [][]canvas.Cell { return squareCells(boardCanvas(v, a, g), v, g, sq) }
-	mixedCell, parchmentCell, ivoryCell := cell(mixed), cell(pureParchment), cell(pureIvory)
-	if reflect.DeepEqual(mixedCell, parchmentCell) {
-		t.Error("a mixed Parchment-chrome/Ivory-board square renders identically to a pure Parchment board — the board did not change")
-	}
-	if !reflect.DeepEqual(mixedCell, ivoryCell) {
-		t.Errorf("a mixed Parchment-chrome/Ivory-board square = %q, want it to match pure Ivory's board cell %q",
-			mixedCell, ivoryCell)
+	if reflect.DeepEqual(cell(walnut), cell(slate)) {
+		t.Error("a Walnut square renders identically to a Slate one — the palette did not change the board")
 	}
 }
 
-// TestGoldenBoard pins the flagship screen in every theme, so a palette edit
+// TestGoldenBoard pins the flagship screen in every appearance, so a palette edit
 // arrives as a reviewable diff rather than as a surprise in production.
 // Regenerate with: go test ./internal/tui/view -run TestGolden -update
 func TestGoldenBoard(t *testing.T) {
 	for _, a := range testAppearances() {
-		t.Run(a.Chrome.Name, func(t *testing.T) {
+		t.Run(appName(a), func(t *testing.T) {
 			got := RenderBoard(midgameBoard(), a, 100, 30)
-			compareGolden(t, "board."+a.Chrome.Name+".txt", got)
+			compareGolden(t, "board."+appName(a)+".txt", got)
 		})
 	}
 }
@@ -402,7 +385,7 @@ func TestGoldenScreens(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			compareGolden(t, string(s)+"."+a.Chrome.Name+".txt", got)
+			compareGolden(t, string(s)+"."+appName(a)+".txt", got)
 		})
 	}
 }
@@ -543,9 +526,9 @@ func compareGolden(t *testing.T, name, got string) {
 func TestGoldenBoardVariants(t *testing.T) {
 	for name, v := range boardVariants() {
 		for _, a := range testAppearances() {
-			t.Run(name+"/"+a.Chrome.Name, func(t *testing.T) {
+			t.Run(name+"/"+appName(a), func(t *testing.T) {
 				got := RenderBoard(v, a, 100, 30)
-				compareGolden(t, "board-"+name+"."+a.Chrome.Name+".txt", got)
+				compareGolden(t, "board-"+name+"."+appName(a)+".txt", got)
 			})
 		}
 	}
@@ -559,7 +542,7 @@ func TestGoldenPanelDegradation(t *testing.T) {
 	for _, w := range []int{80, 88, 92, 120} {
 		t.Run(fmt.Sprintf("w%d", w), func(t *testing.T) {
 			got := RenderBoard(v, defaultAppearance(), w, 30)
-			compareGolden(t, fmt.Sprintf("board-degrade-%d.phosphor.txt", w), got)
+			compareGolden(t, fmt.Sprintf("board-degrade-%d.txt", w), got)
 		})
 	}
 }
@@ -592,20 +575,17 @@ func TestRequiredInformationIsNeverDropped(t *testing.T) {
 }
 
 // TestLegacyRenderersSurviveZeroValue keeps the Phase 1/2 renderers —
-// RenderTitle, RenderLobby, RenderArchive and RenderLegacyProfile — to the same totality bar as every redesigned
-// renderer, even though none has a production caller left in internal/tui
-// (redesign/04 moved Profile, redesign/05 moved Setup and Result) and none
-// participates in Screens()/Render() or this package's per-screen golden
-// sweep (redesign/03 replaced that sweep's screen set; it did not touch
-// these five renderers' own contract).
+// RenderTitle, RenderLobby and RenderArchive — to the same totality bar as every
+// redesigned renderer, even though none has a production caller left in
+// internal/tui and none participates in Screens()/Render() or this package's
+// per-screen golden sweep. They go in PR 5; until then they stay total.
 func TestLegacyRenderersSurviveZeroValue(t *testing.T) {
 	for _, a := range testAppearances() {
-		t.Run(a.Chrome.Name, func(t *testing.T) {
+		t.Run(appName(a), func(t *testing.T) {
 			for name, out := range map[string]string{
-				"title":          RenderTitle(TitleView{}, a, MinWidth, MinHeight),
-				"lobby":          RenderLobby(LobbyView{}, a, MinWidth, MinHeight),
-				"archive":        RenderArchive(ArchiveView{}, a, MinWidth, MinHeight),
-				"legacy-profile": RenderLegacyProfile(LegacyProfileView{}, a, MinWidth, MinHeight),
+				"title":   RenderTitle(TitleView{}, a, MinWidth, MinHeight),
+				"lobby":   RenderLobby(LobbyView{}, a, MinWidth, MinHeight),
+				"archive": RenderArchive(ArchiveView{}, a, MinWidth, MinHeight),
 			} {
 				if strings.TrimSpace(out) == "" {
 					t.Fatalf("%s: render is empty", name)

@@ -34,12 +34,12 @@ import (
 // It is the string form of DrawControl, for callers (and tests) that want the
 // rectangle on its own; a screen being composed draws straight onto its
 // canvas instead.
-func RenderControl(t theme.ChromeTheme, c Control, w, h int) string {
+func RenderControl(t theme.Look, c Control, w, h int) string {
 	return t.Fold(ControlCanvas(t, c, w, h).String())
 }
 
 // ControlCanvas draws c onto a fresh w-by-h canvas.
-func ControlCanvas(t theme.ChromeTheme, c Control, w, h int) *canvas.Canvas {
+func ControlCanvas(t theme.Look, c Control, w, h int) *canvas.Canvas {
 	cv := canvas.NewFor(t, w, h)
 	DrawControl(cv, t, c, canvas.Rect{W: w, H: h})
 	return cv
@@ -47,7 +47,7 @@ func ControlCanvas(t theme.ChromeTheme, c Control, w, h int) *canvas.Canvas {
 
 // DrawControl paints c into r on cv. Content is wrapped and truncated to the
 // rectangle; nothing is drawn outside it.
-func DrawControl(cv *canvas.Canvas, t theme.ChromeTheme, c Control, r canvas.Rect) {
+func DrawControl(cv *canvas.Canvas, t theme.Look, c Control, r canvas.Rect) {
 	if r.Empty() {
 		return
 	}
@@ -147,7 +147,7 @@ func DrawControl(cv *canvas.Canvas, t theme.ChromeTheme, c Control, r canvas.Rec
 // controlBorder picks the border colour. Disabled wins, then the semantic
 // variants (a destructive action stays red even while focused: the marker,
 // weight and fill carry the focus), then focus, then a primary card at rest.
-func controlBorder(t theme.ChromeTheme, c Control) theme.Color {
+func controlBorder(t theme.Look, c Control) theme.Color {
 	switch {
 	case c.Disabled:
 		return t.Line

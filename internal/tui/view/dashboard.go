@@ -51,7 +51,7 @@ func (s Screen) Description() string {
 	case ScreenGames:
 		return "Archive and Watch Live, with honest availability"
 	case ScreenProfile:
-		return "Identity, record and the Appearance controls"
+		return "Identity, record, and the board, pieces, size and plain-mode choices, each previewed"
 	case ScreenHelp:
 		return "Navigation, gameplay input, version and Disconnect"
 	case ScreenSetup:
@@ -152,37 +152,6 @@ type GamesView struct {
 	Shell   ShellView
 	Archive component.Control
 	Watch   component.Control
-}
-
-// AppearanceChoice is one selectable option within an Appearance group
-// (a chrome theme, a board theme or a size) on the Profile page.
-type AppearanceChoice struct {
-	ID      focus.ID
-	Label   string
-	Chosen  bool
-	Focused bool
-}
-
-// ProfileView is the Profile tab: identity, record/stats and the three
-// independent Appearance groups, each reporting requested vs. effective
-// value — redesign/06 owns the real fit formula that can make Size's two
-// differ, but the Profile screen must already be able to show that state.
-type ProfileView struct {
-	Shell  ShellView
-	Handle string
-	Since  string
-	Record RecordLine
-	Stats  []StatLine
-
-	Chrome []AppearanceChoice
-	Board  []AppearanceChoice
-	Size   []AppearanceChoice
-
-	RequestedSize string
-	EffectiveSize string
-	// SizeNote explains a downshift, e.g. "stepped down — terminal too
-	// narrow for LARGE". Empty when the effective size matches the request.
-	SizeNote string
 }
 
 // HelpSection is one block of Help prose: a heading and its body lines,

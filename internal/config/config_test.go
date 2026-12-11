@@ -276,7 +276,7 @@ func TestUnknownBoardThemeListsTheValidNames(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unknown board theme was accepted")
 	}
-	for _, name := range []string{"walnut", "phosphor", "ivory", "brutalist", "neon", "parchment"} {
+	for _, name := range []string{"walnut", "tournament", "slate", "phosphor", "ivory", "brutalist", "neon", "parchment"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("error %q does not list the valid board theme %q", err, name)
 		}
@@ -315,22 +315,27 @@ func TestBoardThemeAcceptsTheMatchSentinel(t *testing.T) {
 	}
 }
 
-// TestEveryRegisteredThemeIsAcceptedByConfig keeps the registries and the
-// config's validation from drifting: a theme that exists but cannot be
-// selected is not a theme. Chrome and board names are independent now (the
-// default pairing is clubhouse and walnut), so each registry is checked
-// against its own variable.
-func TestEveryRegisteredThemeIsAcceptedByConfig(t *testing.T) {
-	for _, name := range theme.ChromeNames() {
+// TestEveryNameThatWasValidIsStillAccepted is the compatibility promise to an
+// operator's deployment file: every CHESS_THEME and CHESS_BOARD_THEME value that
+// parsed before the retirement of four themes still does, and so does every name
+// that exists now. The lists are spelled out here rather than read from the
+// theme package, because a name quietly dropped from that package would drop
+// out of this test with it.
+func TestEveryNameThatWasValidIsStillAccepted(t *testing.T) {
+	for _, name := range []string{"clubhouse", "phosphor", "ivory", "brutalist", "neon", "parchment"} {
 		t.Run("chrome/"+name, func(t *testing.T) {
 			clearEnv(t)
 			t.Setenv("CHESS_THEME", name)
-			if _, err := Load(); err != nil {
+			cfg, err := Load()
+			if err != nil {
 				t.Fatalf("CHESS_THEME=%s rejected: %v", name, err)
+			}
+			if cfg.Theme != name {
+				t.Errorf("Theme = %q, want the literal value kept", cfg.Theme)
 			}
 		})
 	}
-	for _, name := range theme.BoardNames() {
+	for _, name := range []string{"match", "walnut", "phosphor", "ivory", "brutalist", "neon", "parchment", "tournament", "slate"} {
 		t.Run("board/"+name, func(t *testing.T) {
 			clearEnv(t)
 			t.Setenv("CHESS_BOARD_THEME", name)
@@ -338,6 +343,34 @@ func TestEveryRegisteredThemeIsAcceptedByConfig(t *testing.T) {
 				t.Fatalf("CHESS_BOARD_THEME=%s rejected: %v", name, err)
 			}
 		})
+	}
+	for _, name := range []string{"auto", "compact", "standard", "large"} {
+		t.Run("size/"+name, func(t *testing.T) {
+			clearEnv(t)
+			t.Setenv("CHESS_BOARD_SIZE", name)
+			if _, err := Load(); err != nil {
+				t.Fatalf("CHESS_BOARD_SIZE=%s rejected: %v", name, err)
+			}
+		})
+	}
+}
+
+// TestNamesTheThemePackageListsAreAccepted: what an error message lists is what
+// Load takes.
+func TestNamesTheThemePackageListsAreAccepted(t *testing.T) {
+	for _, name := range theme.ChromeChoiceNames() {
+		clearEnv(t)
+		t.Setenv("CHESS_THEME", name)
+		if _, err := Load(); err != nil {
+			t.Errorf("CHESS_THEME=%s is listed but rejected: %v", name, err)
+		}
+	}
+	for _, name := range theme.BoardChoiceNames() {
+		clearEnv(t)
+		t.Setenv("CHESS_BOARD_THEME", name)
+		if _, err := Load(); err != nil {
+			t.Errorf("CHESS_BOARD_THEME=%s is listed but rejected: %v", name, err)
+		}
 	}
 }
 

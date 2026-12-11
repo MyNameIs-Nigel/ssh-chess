@@ -40,7 +40,7 @@ func TestBoardGeometriesAreTheThreeRequired(t *testing.T) {
 func TestBoardGridExactDimensions(t *testing.T) {
 	for _, a := range testAppearances() {
 		for _, g := range BoardGeometries() {
-			t.Run(a.Chrome.Name+"/"+g.Name, func(t *testing.T) {
+			t.Run(appName(a)+"/"+g.Name, func(t *testing.T) {
 				w, h := boardBlockSize(g)
 				if w != RankGutter+8*g.CellWidth || h != 8*g.CellHeight+1 {
 					t.Fatalf("block is %dx%d, want %dx%d", w, h, RankGutter+8*g.CellWidth, 8*g.CellHeight+1)
@@ -65,7 +65,7 @@ func TestBoardGridExactDimensions(t *testing.T) {
 // pieceMarker is what a piece looks like in the centre of its square at a
 // geometry: its stamped SAN letter on the pixel board, its glyph elsewhere.
 func pieceMarker(a theme.Appearance, g BoardGeometry, p Piece) string {
-	if g.pixelSquares() && a.SquareStyle() == theme.SquareTinted {
+	if pixelPieces(a, g) && a.Labels {
 		return string("KQRBNP"[p.Type()])
 	}
 	return a.Piece(int(p.Type()), p.Color() == White)
@@ -162,7 +162,7 @@ func TestBoardGridZeroValueIsBounded(t *testing.T) {
 // TestBoardGridBrutalistStaysASCII extends the accessibility contract to
 // the grid at every geometry.
 func TestBoardGridBrutalistStaysASCII(t *testing.T) {
-	a := appearanceByName(t, "brutalist")
+	a := plainAppearance()
 	for _, g := range BoardGeometries() {
 		out := a.Fold(strings.Join(boardRows(midgameBoard(), a, g), "\n"))
 		for i, r := range out {
@@ -183,8 +183,9 @@ func TestBoardGridBrutalistStaysASCII(t *testing.T) {
 func BenchmarkDrawBoardLarge(b *testing.B) {
 	v := midgameBoard()
 	g := LargeBoardGeometry()
-	for _, bt := range theme.BoardAll() {
-		a := theme.Appearance{Chrome: theme.DefaultChrome(), Board: bt, Size: theme.SizeLarge}
+	for _, bt := range theme.Palettes() {
+		a := walnutAppearance(theme.SizeLarge)
+		a.Board = bt
 		b.Run(bt.Name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
@@ -200,8 +201,9 @@ func BenchmarkDrawBoardLarge(b *testing.B) {
 // every frame, not just the grid in isolation.
 func BenchmarkRenderGameplayLarge(b *testing.B) {
 	v := GameplayView{Board: midgameBoard(), Mode: ModeLive}
-	for _, bt := range theme.BoardAll() {
-		a := theme.Appearance{Chrome: theme.DefaultChrome(), Board: bt, Size: theme.SizeLarge}
+	for _, bt := range theme.Palettes() {
+		a := walnutAppearance(theme.SizeLarge)
+		a.Board = bt
 		b.Run(bt.Name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
@@ -213,12 +215,10 @@ func BenchmarkRenderGameplayLarge(b *testing.B) {
 
 // --- the plain board ----------------------------------------------------------
 
-func plainAppearance(t *testing.T) theme.Appearance { return appearanceByName(t, "brutalist") }
-
 // plainRows draws a plain board at a geometry and returns it as text rows.
 func plainRows(t *testing.T, v BoardView, g BoardGeometry) []string {
 	t.Helper()
-	a := plainAppearance(t)
+	a := plainAppearance()
 	cv := boardCanvas(v, a, g.framed(true))
 	var rows []string
 	for y := 0; y < cv.H(); y++ {
@@ -308,7 +308,7 @@ func TestPlainStatesAreMarksBesideTheMan(t *testing.T) {
 		tc.set(&v)
 		for _, g := range []BoardGeometry{StandardBoardGeometry(), LargeBoardGeometry()} {
 			g = g.framed(true)
-			cv := boardCanvas(v, plainAppearance(t), g)
+			cv := boardCanvas(v, plainAppearance(), g)
 			cells := squareCells(cv, v, g, sq)
 			mid := glyphs(cells[g.CellHeight/2])
 			// the interior of the piece row, without the rule: 3 cells around the man
@@ -319,7 +319,7 @@ func TestPlainStatesAreMarksBesideTheMan(t *testing.T) {
 		}
 		// A square with no room for rules carries the same marks across its width.
 		c := CompactBoardGeometry()
-		got := glyphs(squareCells(boardCanvas(v, plainAppearance(t), c), v, c, sq)[0])
+		got := glyphs(squareCells(boardCanvas(v, plainAppearance(), c), v, c, sq)[0])
 		if got != tc.want {
 			t.Errorf("%s at compact: %q, want %q", tc.name, got, tc.want)
 		}
@@ -352,7 +352,7 @@ func TestPlainCursorIsReverseOverTheInteriorOnly(t *testing.T) {
 		v := NewBoardView()
 		v.Board[sq].Piece = WhiteKnight
 		v.Cursor = sq
-		cells := squareCells(boardCanvas(v, plainAppearance(t), g), v, g, sq)
+		cells := squareCells(boardCanvas(v, plainAppearance(), g), v, g, sq)
 		for row, r := range cells {
 			for col, c := range r {
 				interior := row >= 1 && col >= 1
@@ -364,5 +364,44 @@ func TestPlainCursorIsReverseOverTheInteriorOnly(t *testing.T) {
 		if !strings.Contains(glyphs(cells[g.CellHeight/2]), "N") {
 			t.Errorf("%s: the man is hidden under the cursor", g.Name)
 		}
+	}
+}
+
+// TestPieceStylesAtEveryGeometry: Pixel is sprites at Large and falls back to
+// figurines on a board too small for them; Figurine is figurines and Letters is
+// bold letters at every size, Large included; plain is FEN letters at every size.
+func TestPieceStylesAtEveryGeometry(t *testing.T) {
+	const quadrants = "▘▝▖▗▌▐▀▄▚▞▛▜▙▟█"
+	v := startingBoard()
+	for _, tc := range []struct {
+		style string
+		g     BoardGeometry
+		// what the board must have, and must not
+		sprites, figurines, letters bool
+	}{
+		{"pixel", LargeBoardGeometry(), true, false, true}, // the SAN letter is stamped on the sprite
+		{"pixel", StandardBoardGeometry(), false, true, false},
+		{"pixel", CompactBoardGeometry(), false, true, false},
+		{"figurine", LargeBoardGeometry(), false, true, false},
+		{"figurine", StandardBoardGeometry(), false, true, false},
+		{"letters", LargeBoardGeometry(), false, false, true},
+		{"letters", StandardBoardGeometry(), false, false, true},
+		{"letters", CompactBoardGeometry(), false, false, true},
+	} {
+		a := testAppearance("walnut", tc.style, true)
+		text := strings.Join(boardRows(v, a, tc.g), "\n")
+		plain := ansi.Strip(text)
+		got := struct{ sprites, figurines, letters bool }{
+			strings.ContainsAny(plain, quadrants), strings.ContainsAny(plain, "♚♛♜♝♞♟"), strings.ContainsAny(plain, "KQRBN"),
+		}
+		if got.sprites != tc.sprites || got.figurines != tc.figurines || got.letters != tc.letters {
+			t.Errorf("%s at %s: sprites %v figurines %v letters %v, want %v %v %v",
+				tc.style, tc.g.Name, got.sprites, got.figurines, got.letters, tc.sprites, tc.figurines, tc.letters)
+		}
+	}
+	// With the letters off the sprites carry none.
+	nolabels := ansi.Strip(strings.Join(boardRows(v, testAppearance("walnut", "pixel", false), LargeBoardGeometry()), "\n"))
+	if strings.ContainsAny(nolabels, "KQRBN") {
+		t.Error("pixel pieces with labels off still carry a letter")
 	}
 }

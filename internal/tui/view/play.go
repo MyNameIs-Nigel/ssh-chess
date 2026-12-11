@@ -314,8 +314,8 @@ func layoutHero(region canvas.Rect) heroRects {
 func RenderPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
 	return renderDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
-		pr := layoutPlay(sr, specOf(v, a.ASCIIOnly()))
-		p := playPainter{cv: cv, a: a, v: v, s: canvas.StylesFor(a.Chrome), reg: r}
+		pr := layoutPlay(sr, specOf(v, a.Plain()))
+		p := playPainter{cv: cv, a: a, v: v, s: canvas.StylesFor(a.Look), reg: r}
 		if v.Resume != nil {
 			p.resume(*v.Resume, pr.Resume)
 		}
@@ -357,7 +357,7 @@ func (p playPainter) resume(c ResumeCard, r canvas.Rect) {
 	default:
 		card.Badge = "THEIR MOVE"
 	}
-	body := component.DrawCard(p.cv, p.a.Chrome, card, r)
+	body := component.DrawCard(p.cv, p.a.Look, card, r)
 	p.hit(ResumeID, r)
 	if body.Empty() {
 		return
@@ -365,7 +365,7 @@ func (p playPainter) resume(c ResumeCard, r canvas.Rect) {
 	s := p.s
 
 	if c.Loading {
-		p.cv.Text(body.X, body.Y, ansi.Truncate("Loading your unfinished game"+p.a.Chrome.Ellipsis(), body.W, ""), s.Dim)
+		p.cv.Text(body.X, body.Y, ansi.Truncate("Loading your unfinished game"+p.a.Look.Ellipsis(), body.W, ""), s.Dim)
 		return
 	}
 
@@ -397,7 +397,7 @@ func (p playPainter) resume(c ResumeCard, r canvas.Rect) {
 	if c.Untimed {
 		caption = "no clock to run"
 	}
-	ell := p.a.Chrome.Ellipsis()
+	ell := p.a.Look.Ellipsis()
 
 	// The rich card is title, opponent, meta, air, the clock and a caption; the
 	// compact one has a single line for the title and everything else, the clock
@@ -456,7 +456,7 @@ func firstFit(w int, candidates ...string) string {
 func (p playPainter) opponentLine(x, y, w int, opp, detail string) {
 	name := p.s.Ink
 	name.Attr |= canvas.Bold
-	opp = ansi.Truncate(opp, w, p.a.Chrome.Ellipsis())
+	opp = ansi.Truncate(opp, w, p.a.Look.Ellipsis())
 	end := p.cv.Text(x, y, opp, name)
 	if room := x + w - end - 2; room > 0 && detail != "" {
 		p.cv.Text(end+2, y, fitDetail(detail, room), p.s.Subtle)
@@ -469,7 +469,7 @@ func (p playPainter) opponentLine(x, y, w int, opp, detail string) {
 // while it waits. The digits stand four rows tall from y; as text it is the one
 // line textRow.
 func (p playPainter) clock(x, y, textRow int, label string, digits bool, c ResumeCard) {
-	t := p.a.Chrome
+	t := p.a.Look
 	col := t.Dim
 	switch {
 	case !c.Untimed && c.ClockMs < 10000:
@@ -495,12 +495,12 @@ func (p playPainter) bot(r canvas.Rect, tokenRows, ladder int) {
 	c := p.v.PlayBot
 	id := c.ID
 	card := component.Card{Title: c.Title, Focused: p.focused(id)}
-	body := component.DrawCard(p.cv, p.a.Chrome, card, r)
+	body := component.DrawCard(p.cv, p.a.Look, card, r)
 	p.hit(id, r)
 	if body.Empty() {
 		return
 	}
-	t := p.a.Chrome
+	t := p.a.Look
 	// With room the copy is a line of its own and a row of air separates it from
 	// the pieces; in a shorter card it moves up beside the title.
 	inline := r.H < 8
@@ -543,7 +543,7 @@ func (p playPainter) bot(r canvas.Rect, tokenRows, ladder int) {
 // target, and focus is the same three cues as a token's: a ▸ before the name, the
 // name in bold brass and brass notches on the piece.
 func (p playPainter) rung(b BotToken, x, y, w int) {
-	t := p.a.Chrome
+	t := p.a.Look
 	focused := p.focused(b.ID)
 	var marks sprite.Marks
 	name := p.s.Ink
@@ -608,7 +608,7 @@ func tokenAdvances(bots []BotToken, w, rows int) []int {
 // Focus is a ▸ before the name, the name in bold brass, and brass notches on
 // the piece, so it does not rest on colour.
 func (p playPainter) token(b BotToken, x, y, rows int) {
-	t := p.a.Chrome
+	t := p.a.Look
 	focused := p.focused(b.ID)
 	nameSt := p.s.Dim
 	if focused {
@@ -645,7 +645,7 @@ func (p playPainter) multi(r canvas.Rect) {
 	if c.Locked {
 		card.Badge = "IN BETA"
 	}
-	body := component.DrawCard(p.cv, p.a.Chrome, card, r)
+	body := component.DrawCard(p.cv, p.a.Look, card, r)
 	p.hit(c.ID, r)
 	if body.Empty() || r.H < 4 || c.Description == "" {
 		return
@@ -654,13 +654,13 @@ func (p playPainter) multi(r canvas.Rect) {
 	if card.Focused || !c.Locked {
 		st = p.s.Dim
 	}
-	p.cv.Text(body.X, body.Y, ansi.Truncate(c.Description, body.W, p.a.Chrome.Ellipsis()), st)
+	p.cv.Text(body.X, body.Y, ansi.Truncate(c.Description, body.W, p.a.Look.Ellipsis()), st)
 }
 
 // hero draws the knight on its plinth, the floor, the wordmark and the tagline.
 // It is decoration: nothing here is a target or can take focus.
 func (p playPainter) hero(h heroRects) {
-	t := p.a.Chrome
+	t := p.a.Look
 	if !p.cv.Plain() {
 		sprite.DrawKnight(p.cv, h.Knight.X, h.Knight.Y, h.KnightW, h.KnightH,
 			sprite.HeroLook{Brass: t.Accent, BrassDim: t.AccentDim})
@@ -678,11 +678,7 @@ func (p playPainter) hero(h heroRects) {
 
 func (p playPainter) floorLook() sprite.FloorLook {
 	b := p.a.Board
-	light, dark := b.LightSquare, b.DarkSquare
-	if light == "" || dark == "" {
-		light, dark = p.a.Chrome.Subtle, p.a.Chrome.Line
-	}
-	return sprite.FloorLook{Light: light, Dark: dark, Ground: p.a.Chrome.Bg}
+	return sprite.FloorLook{Light: b.LightSquare, Dark: b.DarkSquare, Ground: p.a.Look.Bg}
 }
 
 // wordmarkInk is the brass gradient of the GAMBIT wordmark: the accent lightened
@@ -691,25 +687,17 @@ func (p playPainter) floorLook() sprite.FloorLook {
 // proportions are the ones that stay gold in 256 colours: every one of its seven
 // rows quantises to a gold or tan (the first choice wandered through olive and
 // rose), which TestWordmarkStaysGoldInANSI256 pins.
-func wordmarkInk(t theme.ChromeTheme) sprite.Ink {
+func wordmarkInk(t theme.Look) sprite.Ink {
 	return sprite.Gradient(theme.Mix(t.Accent, "#ffffff", 0.25), theme.Mix(t.Accent, "#000000", 0.25))
 }
 
 // miniLook is the palette of the position thumbnail: the board's own squares
 // and men. (They were pulled toward the ground so the thumbnail receded; a dark
 // brown pulled that way has no cell in a 256-colour palette and lands on olive,
-// so they are left as they are.) A board with no colours of its own borrows the
-// chrome's.
+// so they are left as they are.)
 func miniLook(a theme.Appearance) sprite.MiniLook {
-	b, t := a.Board, a.Chrome
-	light, dark, white, black := b.LightSquare, b.DarkSquare, b.LightPiece, b.DarkPiece
-	if light == "" || dark == "" {
-		light, dark = t.Subtle, t.Line
-	}
-	if white == "" || black == "" {
-		white, black = t.Ink, t.Bg
-	}
-	return sprite.MiniLook{Light: light, Dark: dark, White: white, Black: black}
+	b := a.Board
+	return sprite.MiniLook{Light: b.LightSquare, Dark: b.DarkSquare, White: b.LightPiece, Black: b.DarkPiece}
 }
 
 // trimClauses fits a sentence of comma-separated clauses into w columns by

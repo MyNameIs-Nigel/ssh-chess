@@ -25,7 +25,7 @@ const (
 // quiet column to the right says whose move it is. Material is on the plates,
 // where the captured men are, and is not repeated here.
 func drawMoves(cv *canvas.Canvas, a theme.Appearance, r canvas.Rect, v GameplayView) {
-	t := a.Chrome
+	t := a.Look
 	s := canvas.StylesFor(t)
 	cv.Box(r, t.Border, s.Line, t.Panel)
 

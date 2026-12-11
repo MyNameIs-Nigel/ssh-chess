@@ -9,6 +9,7 @@ import (
 	applog "github.com/mynameis-nigel/ssh-chess/internal/log"
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
 // A player's theme is stored as a plain name and resolved on every connection,
@@ -58,75 +59,100 @@ func TestAnAccountWithNoStoredThemeGetsTheConfiguredOne(t *testing.T) {
 	srv, _ := storeServer(t)
 
 	state := connect(t, srv)
-	if state.appearance.Chrome.Name != srv.cfg.Theme {
-		t.Errorf("a fresh account resolved theme %q, want CHESS_THEME (%q)", state.appearance.Chrome.Name, srv.cfg.Theme)
+	if state.appearance != srv.defaultAppearance() {
+		t.Errorf("a fresh account resolved %s, want the configured default %s", summary(state.appearance), summary(srv.defaultAppearance()))
 	}
 	if state.handle == "" {
 		t.Error("no handle was generated for the account")
 	}
 }
 
-// TestAStoredThemeSurvivesIntoTheNextSession is the acceptance criterion for
+// TestAStoredChoiceSurvivesIntoTheNextSession is the acceptance criterion for
 // persistence: not a reconnect of a live session, but a second, independent
 // arrival on the same key. This is what makes the choice feel like a setting
 // rather than a session toggle.
-func TestAStoredThemeSurvivesIntoTheNextSession(t *testing.T) {
+func TestAStoredChoiceSurvivesIntoTheNextSession(t *testing.T) {
 	srv, st := storeServer(t)
 
-	// First session: the account exists, and the player picks a theme.
+	// First session: the account exists, and the player picks a board.
 	first := connect(t, srv)
-	if first.appearance.Chrome.Name != srv.cfg.Theme {
-		t.Fatalf("setup: fresh session had theme %q, want %q", first.appearance.Chrome.Name, srv.cfg.Theme)
+	const chosen = "tournament"
+	if first.appearance.Board.Name == chosen {
+		t.Fatalf("this test is vacuous unless the chosen board differs from the configured one (%q)", chosen)
 	}
-	const chosen = "ivory"
-	if chosen == srv.cfg.Theme {
-		t.Fatalf("this test is vacuous unless the chosen theme differs from CHESS_THEME (%q)", srv.cfg.Theme)
-	}
-	if err := st.SetTheme(context.Background(), accountFP, chosen); err != nil {
-		t.Fatalf("set theme: %v", err)
+	if err := st.SetAppearance(context.Background(), accountFP, store.AppearancePreference{Board: chosen, Plain: store.FlagOn}); err != nil {
+		t.Fatalf("set appearance: %v", err)
 	}
 
 	// Second session, same key, nothing carried over in memory.
 	second := connect(t, srv)
-	if second.appearance.Chrome.Name != chosen {
-		t.Errorf("the second session resolved %q, want the stored %q — the choice did not persist",
-			second.appearance.Chrome.Name, chosen)
+	if second.appearance.Board.Name != chosen || !second.appearance.Plain() {
+		t.Errorf("the second session resolved %s, want the stored %s plain — the choice did not persist",
+			summary(second.appearance), chosen)
+	}
+	if second.pref.Board != chosen {
+		t.Errorf("the session's preference = %+v, want the literal stored board", second.pref)
 	}
 }
 
-// TestARetiredThemeNameFallsBackToTheConfiguredOne. The stored value is a plain
-// name on purpose, so a theme dropped in a release leaves rows pointing at
-// nothing. That must cost the player their colour scheme and nothing else —
-// never a failed login.
-func TestARetiredThemeNameFallsBackToTheConfiguredOne(t *testing.T) {
+// TestARetiredBoardNameFallsBackToTheConfiguredOne. The stored value is a plain
+// name on purpose, so a name dropped in a release leaves rows pointing at
+// nothing. That must cost the player their palette and nothing else — never a
+// failed login.
+func TestARetiredBoardNameFallsBackToTheConfiguredOne(t *testing.T) {
 	srv, st := storeServer(t)
 	connect(t, srv) // create the account
 
-	if err := st.SetTheme(context.Background(), accountFP, "solarized-retired-in-2.0"); err != nil {
-		t.Fatalf("set theme: %v", err)
+	if err := st.SetAppearance(context.Background(), accountFP, store.AppearancePreference{Board: "solarized-retired-in-2.0", Pieces: "letters"}); err != nil {
+		t.Fatalf("set appearance: %v", err)
 	}
 
 	state := connect(t, srv)
-	if state.appearance.Chrome.Name != srv.cfg.Theme {
-		t.Errorf("a retired theme resolved to %q, want the fallback %q", state.appearance.Chrome.Name, srv.cfg.Theme)
+	if state.appearance.Board.Name != srv.defaultAppearance().Board.Name {
+		t.Errorf("a retired board resolved to %q, want the fallback %q", state.appearance.Board.Name, srv.defaultAppearance().Board.Name)
+	}
+	if state.appearance.Pieces != theme.PieceLetters {
+		t.Error("an unknown board cost the player their piece style as well")
 	}
 	if state.handle == "" {
-		t.Error("a retired theme name cost the player their handle as well")
+		t.Error("a retired board name cost the player their handle as well")
 	}
 }
 
-// TestAnEmptyStoredThemeFallsBackToo covers the other shape of "never chose":
-// a row whose theme column is empty rather than absent.
-func TestAnEmptyStoredThemeFallsBackToo(t *testing.T) {
+// TestAnEmptyStoredBoardFallsBackToo covers the other shape of "never chose": a
+// row whose column is empty rather than absent.
+func TestAnEmptyStoredBoardFallsBackToo(t *testing.T) {
 	srv, st := storeServer(t)
 	connect(t, srv)
 
-	if err := st.SetTheme(context.Background(), accountFP, ""); err != nil {
-		t.Fatalf("set theme: %v", err)
+	if err := st.SetAppearance(context.Background(), accountFP, store.AppearancePreference{}); err != nil {
+		t.Fatalf("set appearance: %v", err)
 	}
 
-	if got := connect(t, srv).appearance.Chrome.Name; got != srv.cfg.Theme {
-		t.Errorf("an empty stored theme resolved to %q, want %q", got, srv.cfg.Theme)
+	if got := connect(t, srv).appearance; got != srv.defaultAppearance() {
+		t.Errorf("an empty stored preference resolved %s, want %s", summary(got), summary(srv.defaultAppearance()))
+	}
+}
+
+// TestPlayerStatsReachTheSession: what the Profile page states beyond the record
+// is read when the account is opened, so the page never has to ask the database a
+// question mid-keystroke.
+func TestPlayerStatsReachTheSession(t *testing.T) {
+	srv, st := storeServer(t)
+	first := connect(t, srv)
+	if first.stats.FirstSeen == 0 || first.stats.Favourite != "" || first.stats.LongestMoves != 0 {
+		t.Errorf("a new account's stats = %+v, want only its first-seen time", first.stats)
+	}
+
+	if err := st.CreateMatch(context.Background(), store.MatchRow{
+		ID: "m1", WhiteFP: accountFP, BlackBot: 2, TimeControl: "blitz-3-2", Moves: "e2e4 e7e5 g1f3",
+		WhiteMs: 1, BlackMs: 1, TurnStartedAtMs: 1, LastSeenAtMs: 1, StartedAt: 10, EndedAt: 20, Result: "1-0", Termination: "checkmate",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	second := connect(t, srv)
+	if second.stats.Favourite != "blitz-3-2" || second.stats.LongestMoves != 2 {
+		t.Errorf("stats = %+v, want favourite blitz-3-2 and a 2-move longest game", second.stats)
 	}
 }
 
@@ -149,8 +175,8 @@ func TestAccountOpeningIsNeverFatal(t *testing.T) {
 	if state.handle == "" {
 		t.Error("a session without a store got no handle")
 	}
-	if state.appearance.Chrome.Name != cfg.Theme {
-		t.Errorf("a session without a store got theme %q, want %q", state.appearance.Chrome.Name, cfg.Theme)
+	if state.appearance != srv.defaultAppearance() {
+		t.Errorf("a session without a store got %s, want the configured default %s", summary(state.appearance), summary(srv.defaultAppearance()))
 	}
 	if state.resumeID != "" {
 		t.Errorf("a session without a store was offered a resume: %q", state.resumeID)

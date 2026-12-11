@@ -2,95 +2,102 @@ package server
 
 import (
 	"context"
+	"fmt"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/config"
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
 // ResolvedAppearance is the composed appearance for one session plus the
-// literal preference it was resolved from — the value a future Profile UI
-// needs to know what to preview versus what to write back
-// (redesign/02, "Session and model state").
+// literal preference it was resolved from — the value the Profile page needs to
+// know what to preview versus what to write back.
 type ResolvedAppearance struct {
 	Appearance theme.Appearance
 	Preference store.AppearancePreference
 }
 
-// resolveAppearanceFrom applies the redesign/02 fallback policy to a
-// (possibly entirely empty) stored preference, resolving chrome, board and
-// size independently:
-//
-// Chrome: a recognized stored theme, else the configured CHESS_THEME.
-//
-// Board: a recognized stored board_theme; else, only when the stored chrome
-// choice was itself recognized, a board matching that resolved chrome name
-// (an account that predates independent boards keeps looking the way it
-// did); else the configured CHESS_BOARD_THEME when it names a literal board,
-// or a board matching the resolved chrome when configured as "match"; else
-// DefaultBoard().
-//
-// Size: a recognized stored board_size, else the configured
-// CHESS_BOARD_SIZE, else SizeAuto.
-//
-// An unrecognized stored literal falls through to the next step for that
-// field alone — one bad field never discards the other two.
-func (srv *Server) resolveAppearanceFrom(pref store.AppearancePreference) theme.Appearance {
-	chrome := srv.defaultChrome
-	storedChromeOK := false
-	if pref.Chrome != "" {
-		if c, ok := theme.ChromeByName(pref.Chrome); ok {
-			chrome, storedChromeOK = c, true
-		} else {
-			srv.logger.Debug("stored chrome theme is not registered; using the configured default",
-				"stored", pref.Chrome)
-		}
-	}
-
-	var board theme.BoardTheme
-	switch {
-	case pref.Board != "":
-		if b, ok := theme.BoardByName(pref.Board); ok {
-			board = b
-		} else {
-			srv.logger.Debug("stored board theme is not registered; using the configured default",
-				"stored", pref.Board)
-			board = srv.configuredBoard(chrome)
-		}
-	case storedChromeOK:
-		if b, ok := theme.BoardByName(chrome.Name); ok {
-			board = b
-		} else {
-			board = theme.DefaultBoard()
-		}
-	default:
-		board = srv.configuredBoard(chrome)
-	}
-
-	size := srv.defaultSize
-	if pref.Size != "" {
-		if s, ok := theme.ParseBoardSize(pref.Size); ok {
-			size = s
-		} else {
-			srv.logger.Debug("stored board size is not recognized; using the configured default",
-				"stored", pref.Size)
-		}
-	}
-
-	return theme.Appearance{Chrome: chrome, Board: board, Size: size}
+// appearanceDefaults are what CHESS_THEME, CHESS_BOARD_THEME and
+// CHESS_BOARD_SIZE ask for, resolved once at boot. They are the middle step of
+// resolution: what a player who has not chosen gets before the built-in default.
+type appearanceDefaults struct {
+	board theme.BoardPalette
+	plain bool
+	size  theme.BoardSize
 }
 
-// configuredBoard applies CHESS_BOARD_THEME, resolving the "match" sentinel
-// against the already-resolved chrome.
-func (srv *Server) configuredBoard(chrome theme.ChromeTheme) theme.BoardTheme {
-	if srv.cfg.BoardTheme != "match" {
-		if b, ok := theme.BoardByName(srv.cfg.BoardTheme); ok {
-			return b
+// configuredAppearance reads the configuration's appearance, which Load has
+// already validated.
+//
+// There is one look now, so CHESS_THEME decides only whether plain mode is on
+// (brutalist) and, through CHESS_BOARD_THEME=match, which board follows: a
+// deployment that set CHESS_THEME=phosphor keeps a blue board. A literal
+// CHESS_BOARD_THEME names the board itself, and brutalist there means plain,
+// as it does everywhere else.
+func configuredAppearance(cfg config.Config) (appearanceDefaults, error) {
+	chrome, ok := theme.ParseChromeChoice(cfg.Theme)
+	if !ok {
+		return appearanceDefaults{}, fmt.Errorf("unknown theme %q", cfg.Theme)
+	}
+	size, ok := theme.ParseBoardSize(cfg.BoardSize)
+	if !ok {
+		return appearanceDefaults{}, fmt.Errorf("unknown board size %q", cfg.BoardSize)
+	}
+	choice := chrome
+	if cfg.BoardTheme != "match" {
+		if choice, ok = theme.ParseBoardChoice(cfg.BoardTheme); !ok {
+			return appearanceDefaults{}, fmt.Errorf("unknown board theme %q", cfg.BoardTheme)
+		}
+		choice.Plain = choice.Plain || chrome.Plain
+	}
+	board, ok := theme.PaletteByName(choice.Palette)
+	if !ok {
+		return appearanceDefaults{}, fmt.Errorf("board theme %q resolves to no palette", cfg.BoardTheme)
+	}
+	return appearanceDefaults{board: board, plain: choice.Plain, size: size}, nil
+}
+
+// resolveAppearanceFrom resolves a (possibly entirely empty) stored preference.
+// Every field is resolved on its own: a stored value this release recognises,
+// else the configured default, else the built-in one.
+//
+//	Board    a stored palette, else CHESS_BOARD_THEME (or CHESS_THEME), else Walnut
+//	Pieces   a stored style, else Pixel
+//	Labels   a stored choice, else on
+//	Plain    a stored choice, else on only if CHESS_THEME asks for brutalist
+//	Size     a stored size, else CHESS_BOARD_SIZE, else Auto
+//
+// An unrecognised stored literal falls through to the next step for that field
+// alone — one bad field never discards the others. The stored chrome is not read
+// at all: Clubhouse is the only look, and the v3 migration has already folded
+// what players stored there into Board and Plain.
+func (srv *Server) resolveAppearanceFrom(pref store.AppearancePreference) theme.Appearance {
+	a := theme.Default()
+	a.Board, a.Size = srv.defaults.board, srv.defaults.size
+
+	if pref.Board != "" {
+		if p, ok := theme.PaletteByName(pref.Board); ok {
+			a.Board = p
+		} else {
+			srv.logger.Debug("stored board is not recognized; using the configured default", "stored", pref.Board)
 		}
 	}
-	if b, ok := theme.BoardByName(chrome.Name); ok {
-		return b
+	if pref.Pieces != "" {
+		if p, ok := theme.ParsePieceStyle(pref.Pieces); ok {
+			a.Pieces = p
+		} else {
+			srv.logger.Debug("stored piece style is not recognized; using the default", "stored", pref.Pieces)
+		}
 	}
-	return theme.DefaultBoard()
+	a.Labels = pref.Labels.Or(a.Labels)
+	if pref.Size != "" {
+		if s, ok := theme.ParseBoardSize(pref.Size); ok {
+			a.Size = s
+		} else {
+			srv.logger.Debug("stored board size is not recognized; using the configured default", "stored", pref.Size)
+		}
+	}
+	return a.WithPlain(pref.Plain.Or(srv.defaults.plain))
 }
 
 // defaultAppearance is the config-only resolution: what a session gets

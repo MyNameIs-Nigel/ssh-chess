@@ -17,7 +17,7 @@ import (
 func coloured() []theme.Appearance {
 	var out []theme.Appearance
 	for _, a := range testAppearances() {
-		if !a.ASCIIOnly() {
+		if !a.Plain() {
 			out = append(out, a)
 		}
 	}
@@ -42,7 +42,7 @@ func TestEveryScreenIsPaintedEdgeToEdge(t *testing.T) {
 						for x := 0; x < sz.w; x++ {
 							if cv.At(x, y).Bg == "" {
 								t.Fatalf("%s/%s/%s %dx%d: cell %d,%d has no background\n%s",
-									s, name, a.Chrome.Name, sz.w, sz.h, x, y, ansi.Strip(out))
+									s, name, appName(a), sz.w, sz.h, x, y, ansi.Strip(out))
 							}
 						}
 					}
@@ -61,14 +61,14 @@ func TestMarginBesideTheColumnIsTheScreenGround(t *testing.T) {
 	cv := canvas.FromANSI(RenderPlay(playFixture(), a, w, h), w, h)
 	r := layoutShell(w, h)
 	for _, x := range []int{0, r.X0 - 1, r.X0 + r.CW, w - 1} {
-		if got := cv.At(x, 10).Bg; got != a.Chrome.Bg {
-			t.Errorf("margin cell %d,10 bg = %s, want the screen ground %s", x, got, a.Chrome.Bg)
+		if got := cv.At(x, 10).Bg; got != a.Look.Bg {
+			t.Errorf("margin cell %d,10 bg = %s, want the screen ground %s", x, got, a.Look.Bg)
 		}
-		if got := cv.At(x, 0).Bg; got != a.Chrome.Band {
-			t.Errorf("band cell %d,0 bg = %s, want the band colour %s: the strip is edge to edge", x, got, a.Chrome.Band)
+		if got := cv.At(x, 0).Bg; got != a.Look.Band {
+			t.Errorf("band cell %d,0 bg = %s, want the band colour %s: the strip is edge to edge", x, got, a.Look.Band)
 		}
 		for _, y := range []int{shellTopRows - 1, h - shellFootRows} {
-			if got := cv.At(x, y).Glyph; got != a.Chrome.Border.H {
+			if got := cv.At(x, y).Glyph; got != a.Look.Border.H {
 				t.Errorf("rule cell %d,%d = %q, want a rule: the rules are edge to edge", x, y, got)
 			}
 		}
@@ -94,12 +94,12 @@ func TestBridgedRowsCannotBreakTheBorder(t *testing.T) {
 	})
 	cv := canvas.FromANSI(out, MinWidth, MinHeight)
 	for y := 1; y < MinHeight-1; y++ {
-		if got := cv.At(MinWidth-1, y).Glyph; got != a.Chrome.Border.V {
-			t.Fatalf("row %d: right border is %q, want %q", y, got, a.Chrome.Border.V)
+		if got := cv.At(MinWidth-1, y).Glyph; got != a.Look.Border.V {
+			t.Fatalf("row %d: right border is %q, want %q", y, got, a.Look.Border.V)
 		}
 	}
-	if got := cv.At(MinWidth-2, 1).Glyph; got != a.Chrome.Ellipsis() {
-		t.Errorf("an overrunning row should end in %q, ends in %q", a.Chrome.Ellipsis(), got)
+	if got := cv.At(MinWidth-2, 1).Glyph; got != a.Look.Ellipsis() {
+		t.Errorf("an overrunning row should end in %q, ends in %q", a.Look.Ellipsis(), got)
 	}
 }
 
@@ -130,7 +130,7 @@ func TestCardHitboxIsItsFullRectangle(t *testing.T) {
 	}
 	for _, w := range []int{80, 100} {
 		reg := hitbox.New()
-		s := newSurface(a, canvas.NewFor(a.Chrome, 3+w, 5+20).Window(canvas.Rect{X: 3, Y: 5, W: w, H: 20}), reg)
+		s := newSurface(a, canvas.NewFor(a.Look, 3+w, 5+20).Window(canvas.Rect{X: 3, Y: 5, W: w, H: 20}), reg)
 		cardGrid(s, controls, s.bounds())
 		for _, c := range controls {
 			r, n := bbox(reg, string(c.ID), 3+w, 5+20)
@@ -163,7 +163,7 @@ func TestCardHitboxIsItsFullRectangle(t *testing.T) {
 func TestHitboxesAreClippedToTheVisibleBody(t *testing.T) {
 	a := defaultAppearance()
 	reg := hitbox.New()
-	s := newSurface(a, canvas.NewFor(a.Chrome, 60, 40).Window(canvas.Rect{Y: 10, W: 60, H: 7}), reg)
+	s := newSurface(a, canvas.NewFor(a.Look, 60, 40).Window(canvas.Rect{Y: 10, W: 60, H: 7}), reg)
 	cardGrid(s, []component.Control{
 		{ID: "one", Title: "ONE"}, {ID: "two", Title: "TWO"}, {ID: "three", Title: "THREE"},
 	}, canvas.Rect{W: 60, H: 30}) // 1 column at width 60; cards are 5 high -> 3rd is cut
@@ -222,8 +222,8 @@ func TestDialogRegistersEachActionAtItsDrawnPosition(t *testing.T) {
 		if n != r.W*r.H || n == 0 {
 			t.Fatalf("%s hitbox is %d cells in a %dx%d box", id, n, r.W, r.H)
 		}
-		if g := cv.At(r.X, r.Y).Glyph; g != a.Chrome.Border.TL {
-			t.Errorf("%s hitbox top-left is %q, want its card's corner %q", id, g, a.Chrome.Border.TL)
+		if g := cv.At(r.X, r.Y).Glyph; g != a.Look.Border.TL {
+			t.Errorf("%s hitbox top-left is %q, want its card's corner %q", id, g, a.Look.Border.TL)
 		}
 	}
 	// The dialog wins overlap: a base card under an action is not clickable
@@ -242,14 +242,14 @@ func TestDialogRegistersEachActionAtItsDrawnPosition(t *testing.T) {
 func TestFocusIsNeverReverseVideoOnADashboardPage(t *testing.T) {
 	for _, a := range testAppearances() {
 		for _, s := range []Screen{ScreenPlay, ScreenGames, ScreenProfile, ScreenHelp, ScreenSetup, ScreenResult} {
-			if s == ScreenSetup && a.ASCIIOnly() {
+			if s == ScreenSetup && a.Plain() {
 				continue // see TestPlainStartIsTheOnlyReverseVideoOnSetup
 			}
 			out, _ := Render(s, fixtureFor(s), a, 100, 30)
 			if usesReverseVideo(out) {
 				// The board's cursor is the one sanctioned reverse-video overlay,
 				// and it lives on the board screen only.
-				t.Errorf("%s/%s: a dashboard page uses reverse video", s, a.Chrome.Name)
+				t.Errorf("%s/%s: a dashboard page uses reverse video", s, appName(a))
 			}
 		}
 	}
@@ -282,7 +282,7 @@ func usesReverseVideo(out string) bool {
 // is reverse video, since there is no colour to fill it with, and nothing else on
 // the page is.
 func TestPlainStartIsTheOnlyReverseVideoOnSetup(t *testing.T) {
-	a := appearanceByName(t, "brutalist")
+	a := plainAppearance()
 	for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
 		out := RenderSetup(setupFixture(), a, sz.w, sz.h)
 		cv := canvas.FromANSI(out, sz.w, sz.h)

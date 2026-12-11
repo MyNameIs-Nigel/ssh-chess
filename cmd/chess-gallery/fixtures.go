@@ -116,6 +116,30 @@ func fixtures() []fixture {
 			play: longCopyPlay, profile: longCopyProfile, help: longCopyHelp,
 		},
 		{
+			name: "profile", desc: "Profile, focus on the chosen board",
+			profile: baseProfile,
+		},
+		{
+			name: "profile-pieces-focus", desc: "Profile, focus on the Figurine card, which is not the chosen one",
+			profile: func() view.ProfileView { return profileFocus("profile.pieces.figurine") },
+		},
+		{
+			name: "profile-labels-focus", desc: "Profile, focus on the Labels switch",
+			profile: func() view.ProfileView { return profileFocus("profile.labels") },
+		},
+		{
+			name: "profile-size-focus", desc: "Profile, focus on the Standard board size",
+			profile: func() view.ProfileView { return profileFocus("profile.size.standard") },
+		},
+		{
+			name: "profile-plain-focus", desc: "Profile, focus on the Plain switch",
+			profile: func() view.ProfileView { return profileFocus("profile.plain") },
+		},
+		{
+			name: "profile-big-record", desc: "A record too wide for big digits",
+			profile: bigRecordProfile,
+		},
+		{
 			name: "save-failed", desc: "Current appearance retained, a non-blocking warning",
 			profile: saveFailedProfile,
 		},
@@ -584,61 +608,106 @@ func populatedGames() view.GamesView {
 
 // --- Profile --------------------------------------------------------------
 
-func appearanceChoices(prefix string, names []string, chosen string, focusedName string) []view.AppearanceChoice {
-	out := make([]view.AppearanceChoice, 0, len(names))
-	for _, name := range names {
-		id := focus.ID(prefix + "." + name)
-		out = append(out, view.AppearanceChoice{
-			ID: id, Label: strings.ToUpper(name),
-			Chosen: name == chosen, Focused: name == focusedName,
-		})
+// profileChoices lists a group's options with ids shaped like the live model's.
+// Which one is chosen is not the fixture's to say: renderScreen marks the ones
+// the appearance being rendered with has chosen, so a scenario that renders the
+// Tournament board shows Tournament chosen with no second place to keep right.
+func profileChoices(group string, names []string) []view.AppearanceChoice {
+	out := make([]view.AppearanceChoice, len(names))
+	for i, name := range names {
+		out[i] = view.AppearanceChoice{ID: focus.ID("profile." + group + "." + name), Name: name}
 	}
 	return out
+}
+
+// chosenFor marks what a has chosen in v's groups and switches.
+func chosenFor(v view.ProfileView, a theme.Appearance) view.ProfileView {
+	mark := func(in []view.AppearanceChoice, chosen string) []view.AppearanceChoice {
+		out := make([]view.AppearanceChoice, len(in))
+		for i, c := range in {
+			c.Chosen = c.Name == chosen
+			out[i] = c
+		}
+		return out
+	}
+	v.Boards = mark(v.Boards, a.Board.Name)
+	v.Pieces = mark(v.Pieces, a.Pieces.String())
+	v.Sizes = mark(v.Sizes, a.Size.String())
+	v.Labels.On = a.Labels
+	v.Plain.On = a.Plain()
+	return v
+}
+
+// profileFocus is a Profile fixture with focus on one control.
+func profileFocus(id string) view.ProfileView {
+	v := baseProfile()
+	region := focus.Region("profile.board")
+	switch {
+	case strings.HasPrefix(id, "profile.pieces."), id == "profile.labels":
+		region = "profile.pieces"
+	case strings.HasPrefix(id, "profile.size."):
+		region = "profile.size"
+	case id == "profile.plain":
+		region = "profile.access"
+	}
+	v.Shell.Focus = focus.State{Region: region, Item: focus.ID(id)}
+	return v
 }
 
 func baseProfile() view.ProfileView {
 	return view.ProfileView{
 		Shell: shell(view.ScreenProfile, "IRON BISHOP #7fq3",
-			focus.State{Region: focus.RegionContent, Item: "appearance.chrome.clubhouse"}, dashboardHints()),
-		Since:  "2026-06-14",
-		Record: view.RecordLine{Wins: 12, Losses: 8, Draws: 3},
+			focus.State{Region: "profile.board", Item: "profile.board.walnut"}, profileHints()),
+		Handle: "IRON BISHOP #7fq3",
+		Since:  "Nov 2026",
+		Record: view.RecordLine{Wins: 7, Losses: 2, Draws: 1},
 		Stats: []view.StatLine{
-			{Label: "GAMES", Value: "23"},
-			{Label: "FAVOURITE TIME CONTROL", Value: "3+2 BLITZ"},
-			{Label: "LONGEST GAME", Value: "88 moves"},
+			{Label: "games", Value: "10"},
+			{Label: "favourite", Value: "3+2 blitz"},
+			{Label: "longest game", Value: "31 moves"},
 		},
-		Chrome:        appearanceChoices("appearance.chrome", theme.ChromeNames(), "clubhouse", "clubhouse"),
-		Board:         appearanceChoices("appearance.board", theme.BoardNames(), "walnut", ""),
-		Size:          appearanceChoices("appearance.size", theme.BoardSizeNames(), "auto", ""),
-		RequestedSize: "AUTO", EffectiveSize: "STANDARD",
+		Boards: profileChoices("board", theme.PaletteNames()),
+		Pieces: profileChoices("pieces", theme.PieceStyleNames()),
+		Sizes:  profileChoices("size", theme.BoardSizeNames()),
+		Labels: view.ProfileToggle{ID: "profile.labels"},
+		Plain:  view.ProfileToggle{ID: "profile.plain"},
 	}
 }
 
-func populatedProfile() view.ProfileView {
-	v := baseProfile()
-	v.Stats = append(v.Stats,
-		view.StatLine{Label: "FASTEST MATE", Value: "11 moves"},
-		view.StatLine{Label: "TOTAL MOVES", Value: "1,204"},
-	)
-	return v
+// profileHints is the footer of the Profile page.
+func profileHints() []component.KeyHint {
+	return []component.KeyHint{
+		{Key: "tab", Label: "next section"}, {Key: "arrows", Label: "move"}, {Key: "enter", Label: "choose"},
+		{Key: "1-3", Label: "tabs"}, {Key: "?", Label: "help"}, {Key: "q", Label: "leave"},
+	}
 }
+
+func populatedProfile() view.ProfileView { return baseProfile() }
 
 func longCopyProfile() view.ProfileView {
 	v := baseProfile()
 	v.Shell.Handle = longCopyHandle
-	v.RequestedSize = "LARGE"
-	v.EffectiveSize = "STANDARD"
-	v.SizeNote = "stepped down — terminal too narrow for LARGE"
-	v.Chrome = appearanceChoices("appearance.chrome", theme.ChromeNames(), "parchment", "brutalist")
-	v.Board = appearanceChoices("appearance.board", theme.BoardNames(), "walnut", "")
+	v.Handle = longCopyHandle
+	v.Stats = []view.StatLine{
+		{Label: "games", Value: "10"},
+		{Label: "favourite", Value: "30s+0 ultra-extremely-long-bullet"},
+		{Label: "longest game", Value: "312 moves"},
+	}
 	return v
 }
 
 func saveFailedProfile() view.ProfileView {
 	v := baseProfile()
-	v.Stats = append(v.Stats, view.StatLine{
-		Label: "APPEARANCE", Value: "preview only — save failed, retrying in the background",
-	})
+	v.SaveFailed = true
+	return v
+}
+
+// bigRecordProfile is a record of three counts too wide to draw as big digits
+// side by side in the identity column.
+func bigRecordProfile() view.ProfileView {
+	v := baseProfile()
+	v.Record = view.RecordLine{Wins: 128, Losses: 1204, Draws: 31}
+	v.Stats[0].Value = "1363"
 	return v
 }
 

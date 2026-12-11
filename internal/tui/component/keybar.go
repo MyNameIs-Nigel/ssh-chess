@@ -15,7 +15,7 @@ const keyGap = 3
 //
 // Hints go in priority order and the footer keeps as many as fit, whole: it
 // stops at the first hint that would not, and never draws half of one.
-func DrawKeybar(cv *canvas.Canvas, t theme.ChromeTheme, hints []KeyHint, r canvas.Rect) {
+func DrawKeybar(cv *canvas.Canvas, t theme.Look, hints []KeyHint, r canvas.Rect) {
 	if r.W <= 0 || r.H < 1 {
 		return
 	}

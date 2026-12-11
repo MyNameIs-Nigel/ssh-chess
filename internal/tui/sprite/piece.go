@@ -28,8 +28,8 @@ const (
 	Height = 3
 )
 
-// Kind is a piece's type. The order is K Q R B N P, the order of
-// theme.PieceSet and of the bitmaps below.
+// Kind is a piece's type. The order is K Q R B N P, the order of the bitmaps
+// below and of sim.PieceType.
 type Kind uint8
 
 // The six kinds.
@@ -102,7 +102,7 @@ type Look struct {
 const CursorInk theme.Color = "#fffdf5"
 
 // LookOf is the Look of a board theme.
-func LookOf(b theme.BoardTheme) Look {
+func LookOf(b theme.BoardPalette) Look {
 	return Look{White: b.LightPiece, Black: b.DarkPiece, Selected: b.Selected}
 }
 

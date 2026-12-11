@@ -31,17 +31,17 @@ func variantOf(t Tone) component.Variant {
 // happening. The chip is always drawn whole or not at all; the sentence is
 // the part that gives way.
 func drawStatus(cv *canvas.Canvas, a theme.Appearance, r canvas.Rect, v BoardView) {
-	s := canvas.StylesFor(a.Chrome)
+	s := canvas.StylesFor(a.Look)
 	x := r.X
 	if v.Status != "" {
-		x = component.DrawChipTruncated(cv, a.Chrome, x, r.Y, v.Status, variantOf(v.StatusTone), r.W) + 2
+		x = component.DrawChipTruncated(cv, a.Look, x, r.Y, v.Status, variantOf(v.StatusTone), r.W) + 2
 	}
 	detail := v.Detail
 	if detail == "" {
 		detail = cursorDetail(v)
 	}
 	if room := r.X + r.W - x; room > 0 && detail != "" {
-		cv.Text(x, r.Y, ansi.Truncate(detail, room, a.Chrome.Ellipsis()), s.Subtle)
+		cv.Text(x, r.Y, ansi.Truncate(detail, room, a.Look.Ellipsis()), s.Subtle)
 	}
 }
 

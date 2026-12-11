@@ -9,7 +9,7 @@
 package focus
 
 // ID is a stable, meaningful identifier for one focusable control, e.g.
-// "play.bot" or "appearance.board.ivory". It is never a rendered index:
+// "play.bot" or "profile.board.walnut". It is never a rendered index:
 // indexes shift under reflow and pagination, ids do not.
 type ID string
 

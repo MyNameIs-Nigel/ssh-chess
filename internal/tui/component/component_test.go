@@ -35,9 +35,9 @@ func TestControlSizesAreExact(t *testing.T) {
 		Description: "Four bots and five time controls to choose from before you start.",
 		Meta:        "READY",
 	}
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		for _, size := range []struct{ w, h int }{{20, 3}, {30, 4}, {40, 5}, {80, 5}} {
-			t.Run(th.Name, func(t *testing.T) {
+			t.Run(lookName(th), func(t *testing.T) {
 				out := RenderControl(th, c, size.w, size.h)
 				assertExact(t, out, size.w, size.h)
 			})
@@ -55,7 +55,7 @@ func TestControlLongCopyNeverOverflows(t *testing.T) {
 		Meta:        strings.Repeat("STATUS ", 20),
 		Shortcut:    "ctrl+shift+alt+z",
 	}
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		out := RenderControl(th, c, 24, 5)
 		assertExact(t, out, 24, 5)
 	}
@@ -64,7 +64,7 @@ func TestControlLongCopyNeverOverflows(t *testing.T) {
 // TestControlZeroValueRendersSafely is the totality requirement: an
 // unpopulated Control must never panic.
 func TestControlZeroValueRendersSafely(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		out := RenderControl(th, Control{}, 20, 4)
 		assertExact(t, out, 20, 4)
 	}
@@ -89,8 +89,8 @@ func TestControlStatesAreDistinctAfterStrip(t *testing.T) {
 		"focused+chosen": withState(base, func(c *Control) { c.Focused, c.Chosen = true, true }),
 		"focused+locked": withState(base, func(c *Control) { c.Focused, c.Locked = true, true }),
 	}
-	for _, th := range theme.ChromeAll() {
-		t.Run(th.Name, func(t *testing.T) {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
+		t.Run(lookName(th), func(t *testing.T) {
 			seen := make(map[string]string)
 			for name, c := range states {
 				out := RenderControl(th, c, 40, 5)
@@ -115,10 +115,7 @@ func withState(c Control, mutate func(*Control)) Control {
 // TestBrutalistControlEmitsNoColour mirrors view.TestBrutalistIsPlainText:
 // the fallback theme must never emit anything beyond bold, dim and reverse.
 func TestBrutalistControlEmitsNoColour(t *testing.T) {
-	th, ok := theme.ChromeByName("brutalist")
-	if !ok {
-		t.Fatal("brutalist theme is not registered")
-	}
+	th := theme.PlainLook()
 	allowed := map[string]bool{"": true, "0": true, "1": true, "2": true, "7": true, "22": true, "27": true}
 	sgr := regexp.MustCompile("\x1b\\[([0-9;]*)m")
 
@@ -145,10 +142,7 @@ func TestBrutalistControlEmitsNoColour(t *testing.T) {
 // check to every other renderer this package owns: the ASCII-only,
 // colour-independent promise is a property of the package, not of one type.
 func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
-	th, ok := theme.ChromeByName("brutalist")
-	if !ok {
-		t.Fatal("brutalist theme is not registered")
-	}
+	th := theme.PlainLook()
 	allowed := map[string]bool{"": true, "0": true, "1": true, "2": true, "7": true, "22": true, "27": true}
 	sgr := regexp.MustCompile("\x1b\\[([0-9;]*)m")
 
@@ -181,7 +175,7 @@ func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
 }
 
 func TestBadgeTruncatesAndOmits(t *testing.T) {
-	th := theme.DefaultChrome()
+	th := theme.Clubhouse()
 	if got := RenderBadge(th, "", Ordinary, 20); got != "" {
 		t.Fatalf("RenderBadge with no text = %q, want empty", got)
 	}
@@ -201,7 +195,7 @@ func TestBadgeTruncatesAndOmits(t *testing.T) {
 // TestDialogActionCounts covers zero, one and two actions, including the
 // error-dialog-with-no-actions case the spec calls out by name.
 func TestDialogActionCounts(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		for n, actions := range map[string][]Control{
 			"zero": nil,
 			"one":  {{ID: "ok", Title: "OK"}},
@@ -211,21 +205,21 @@ func TestDialogActionCounts(t *testing.T) {
 			out, rects := RenderDialog(th, d, 40, 10)
 			assertExact(t, out, 40, 10)
 			if len(rects) != len(actions) {
-				t.Fatalf("%s: got %d dialog action rects, want %d", th.Name, len(rects), len(actions))
+				t.Fatalf("%s: got %d dialog action rects, want %d", lookName(th), len(rects), len(actions))
 			}
 			if n == "zero" && !strings.Contains(ansi.Strip(out), "resign") {
-				t.Errorf("%s: a zero-action dialog dropped its body copy", th.Name)
+				t.Errorf("%s: a zero-action dialog dropped its body copy", lookName(th))
 			}
 		}
 	}
 }
 
 func TestDialogZeroValueRendersSafely(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		out, rects := RenderDialog(th, Dialog{}, 30, 8)
 		assertExact(t, out, 30, 8)
 		if rects != nil {
-			t.Fatalf("%s: a zero-value dialog produced %d rects, want none", th.Name, len(rects))
+			t.Fatalf("%s: a zero-value dialog produced %d rects, want none", lookName(th), len(rects))
 		}
 	}
 }
@@ -247,7 +241,7 @@ func sgrParams(s string) map[string]bool {
 // produced the black highlight bars across descriptions, and it is wrong in a
 // coloured theme and in the plain one alike.
 func TestNoControlIsEverReverseVideo(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		for _, focused := range []bool{false, true} {
 			for _, variant := range []Variant{Ordinary, Primary, Warning, Danger} {
 				c := Control{
@@ -255,7 +249,7 @@ func TestNoControlIsEverReverseVideo(t *testing.T) {
 					Shortcut: "o", Variant: variant, Focused: focused, Chosen: focused,
 				}
 				if sgrParams(RenderControl(th, c, 40, 5))["7"] {
-					t.Errorf("%s variant=%d focused=%v: control uses reverse video", th.Name, variant, focused)
+					t.Errorf("%s variant=%d focused=%v: control uses reverse video", lookName(th), variant, focused)
 				}
 			}
 		}
@@ -267,7 +261,7 @@ func TestNoControlIsEverReverseVideo(t *testing.T) {
 // control takes focus. The first two survive a terminal with no colour (the
 // border by weight), which is the point of having three.
 func TestFocusIsMoreThanColour(t *testing.T) {
-	th, _ := theme.ChromeByName("clubhouse")
+	th := theme.Clubhouse()
 	idle := ControlCanvas(th, Control{ID: "c", Title: "PLAY A BOT", Description: "d"}, 30, 5)
 	focused := ControlCanvas(th, Control{ID: "c", Title: "PLAY A BOT", Description: "d", Focused: true}, 30, 5)
 
@@ -300,7 +294,7 @@ func TestFocusIsMoreThanColour(t *testing.T) {
 // markers used to be spliced into a fixed-width title. Now a title that fits
 // the card is drawn whole in every state, however many markers it carries.
 func TestMarkersNeverTruncateTheTitle(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		for _, title := range []string{"IVORY", "PARCHMENT", "CLUBHOUSE", "BRUTALIST"} {
 			for bits := 0; bits < 16; bits++ {
 				c := Control{
@@ -318,7 +312,7 @@ func TestMarkersNeverTruncateTheTitle(t *testing.T) {
 				}
 				out := ansi.Strip(RenderControl(th, c, w, 3))
 				if !strings.Contains(out, title) {
-					t.Errorf("%s: state %04b cut the title %q at width %d:\n%s", th.Name, bits, title, w, out)
+					t.Errorf("%s: state %04b cut the title %q at width %d:\n%s", lookName(th), bits, title, w, out)
 				}
 			}
 		}
@@ -329,7 +323,7 @@ func TestMarkersNeverTruncateTheTitle(t *testing.T) {
 // idle/focused/chosen/locked/disabled check to all sixteen combinations of the
 // four flags: no two may read the same once colour is stripped.
 func TestEveryStateComboIsDistinctWithoutColour(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		seen := map[string]int{}
 		for bits := 0; bits < 16; bits++ {
 			c := Control{
@@ -338,7 +332,7 @@ func TestEveryStateComboIsDistinctWithoutColour(t *testing.T) {
 			}
 			out := ansi.Strip(RenderControl(th, c, 30, 4))
 			if other, dup := seen[out]; dup {
-				t.Errorf("%s: states %04b and %04b render identically without colour:\n%s", th.Name, bits, other, out)
+				t.Errorf("%s: states %04b and %04b render identically without colour:\n%s", lookName(th), bits, other, out)
 			}
 			seen[out] = bits
 		}
@@ -348,7 +342,7 @@ func TestEveryStateComboIsDistinctWithoutColour(t *testing.T) {
 // TestMetaSharesTheTitleRowAndYieldsToTheTitle: meta and the shortcut sit on
 // the title row, and when there is not enough room for them they go first.
 func TestMetaSharesTheTitleRowAndYieldsToTheTitle(t *testing.T) {
-	th, _ := theme.ChromeByName("clubhouse")
+	th := theme.Clubhouse()
 	c := Control{ID: "c", Title: "RESUME", Meta: "YOUR MOVE", Shortcut: "r", Description: "vs bishop"}
 	rows := strings.Split(ansi.Strip(RenderControl(th, c, 40, 4)), "\n")
 	if !strings.Contains(rows[1], "RESUME") || !strings.Contains(rows[1], "YOUR MOVE  [r]") {
@@ -365,7 +359,7 @@ func TestMetaSharesTheTitleRowAndYieldsToTheTitle(t *testing.T) {
 }
 
 func TestPlainControlFocusIsBoldNotColour(t *testing.T) {
-	br, _ := theme.ChromeByName("brutalist")
+	br := theme.PlainLook()
 	out := RenderControl(br, Control{ID: "c", Title: "OPPONENT", Focused: true}, 30, 3)
 	params := sgrParams(out)
 	if !params["1"] {
@@ -384,7 +378,7 @@ func TestPlainControlFocusIsBoldNotColour(t *testing.T) {
 // TestControlDrawsOnlyInsideItsRectangle draws a card into the middle of a
 // larger canvas and checks the cells around it are untouched.
 func TestControlDrawsOnlyInsideItsRectangle(t *testing.T) {
-	th, _ := theme.ChromeByName("clubhouse")
+	th := theme.Clubhouse()
 	cv := canvas.NewFor(th, 30, 12)
 	before := canvas.FromANSI(cv.String(), 30, 12)
 	r := canvas.Rect{X: 5, Y: 3, W: 20, H: 5}
@@ -400,7 +394,7 @@ func TestControlDrawsOnlyInsideItsRectangle(t *testing.T) {
 }
 
 func TestDialogBodyIsStyledAndInsetFromTheBorder(t *testing.T) {
-	th, _ := theme.ChromeByName("clubhouse")
+	th := theme.Clubhouse()
 	cv, _ := DialogCanvas(th, Dialog{Title: "CONFIRM", Body: "Resign this game?"}, 40, 8)
 	// Body starts two columns in: border, then one cell of inset.
 	if got := cv.At(2, 1); got.Glyph != "R" || got.Fg != th.Ink {
@@ -421,7 +415,7 @@ func TestDialogBodyIsStyledAndInsetFromTheBorder(t *testing.T) {
 // TestDialogRectsAreTheDrawnControls: a dialog action's hitbox rectangle is
 // exactly where its card was drawn — its corners are border cells.
 func TestDialogRectsAreTheDrawnControls(t *testing.T) {
-	th, _ := theme.ChromeByName("clubhouse")
+	th := theme.Clubhouse()
 	d := Dialog{Title: "CHOOSE", Actions: []Control{
 		{ID: "a", Title: "A"}, {ID: "b", Title: "B"}, {ID: "c", Title: "C", Focused: true},
 	}}
@@ -433,4 +427,12 @@ func TestDialogRectsAreTheDrawnControls(t *testing.T) {
 			}
 		}
 	}
+}
+
+// lookName names a look in a failure message.
+func lookName(l theme.Look) string {
+	if l.Plain {
+		return "plain"
+	}
+	return "clubhouse"
 }

@@ -32,13 +32,14 @@ type boardPainter struct {
 // leaks into move handling is the classic bug in a terminal chess client, and
 // the mapping living in exactly one place is what prevents it.
 //
-// At the Large geometry on a coloured board the squares are pixel sprites;
-// everywhere else a square is a fill with a figurine or a letter on it.
+// With the Pixel piece style at the Large geometry the squares are pixel
+// sprites; every other coloured square is a fill with a figurine or a letter on
+// it, and in plain mode an ASCII grid.
 func drawBoard(cv *canvas.Canvas, x, y int, v BoardView, a theme.Appearance, g BoardGeometry) {
 	p := boardPainter{
 		cv: cv, v: v, a: a, g: g,
 		cw: max(1, g.CellWidth), ch: max(1, g.CellHeight),
-		styles: canvas.StylesFor(a.Chrome),
+		styles: canvas.StylesFor(a.Look),
 		look:   spriteLook(a),
 	}
 	for dr := 0; dr < 8; dr++ {
@@ -95,6 +96,13 @@ func (g BoardGeometry) pixelSquares() bool {
 	return g.CellWidth >= sprite.Width && g.CellHeight >= sprite.Height
 }
 
+// pixelPieces is whether an appearance draws its men as sprites at geometry g:
+// the Pixel style on a coloured board with room for them. Standard and Compact
+// squares have none, so the style falls back to figurines there.
+func pixelPieces(a theme.Appearance, g BoardGeometry) bool {
+	return a.Pieces == theme.PiecePixel && !a.Plain() && g.pixelSquares()
+}
+
 // centreOffset is where a w-column label starts inside a cw-column square:
 // redesign/06's centring, biased lower/right on an even split, so a one-column
 // glyph in a 6-wide square sits in column 3 and in a 4-wide one in column 2.
@@ -108,17 +116,13 @@ func (p *boardPainter) square(x, y, sq int) {
 	light := squareIsLight(sq)
 	st, cursor := stateOf(p.v, sq)
 
-	switch p.a.SquareStyle() {
-	case theme.SquareBracketed:
+	switch {
+	case p.a.Plain():
 		p.bracketed(x, y, piece, st, light, cursor)
-	case theme.SquareDotted:
-		p.dotted(x, y, piece, st, light, cursor)
+	case pixelPieces(p.a, p.g):
+		p.pixel(x, y, piece, st, light, cursor)
 	default:
-		if p.g.pixelSquares() {
-			p.pixel(x, y, piece, st, light, cursor)
-		} else {
-			p.tinted(x, y, piece, st, light, cursor)
-		}
+		p.tinted(x, y, piece, st, light, cursor)
 	}
 }
 
@@ -142,7 +146,7 @@ func (p *boardPainter) pixel(x, y int, piece Piece, st squareState, light, curso
 		Bg:      stateColor(p.a, st, light, false),
 		Piece:   sprite.Piece(piece),
 		Marks:   marks,
-		Letters: true,
+		Letters: p.a.Labels,
 	}, p.look)
 }
 
@@ -157,12 +161,12 @@ func (p *boardPainter) glyphFor(piece Piece, st squareState, bg theme.Color) (st
 	case st == stateLegal:
 		// An empty legal destination shows a dot, so where you may go reads at
 		// a glance rather than only as a tint.
-		return p.a.Chrome.Glyph("dot"), legalDotInk(p.a, bg)
+		return p.a.Look.Glyph("dot"), legalDotInk(bg)
 	}
-	return "", p.a.Chrome.Dim
+	return "", p.a.Look.Dim
 }
 
-// tinted draws a square of a coloured board below the sprite size: the whole
+// tinted draws a square of a coloured board that has no sprite: the whole
 // square filled with its state's colour and the glyph on the middle row. The
 // cursor is a pair of brackets at the square's edges on that row, never
 // reverse video: inverting swaps the piece and square colours, which paints a
@@ -174,7 +178,11 @@ func (p *boardPainter) tinted(x, y int, piece Piece, st squareState, light, curs
 
 	mid := y + p.ch/2
 	if glyph != "" {
-		p.cv.Text(x+centreOffset(p.cw, 1), mid, glyph, canvas.Style{Fg: fg, Bg: bg})
+		st := canvas.Style{Fg: fg, Bg: bg}
+		if p.a.Pieces == theme.PieceLetters && !piece.IsEmpty() {
+			st.Attr = canvas.Bold
+		}
+		p.cv.Text(x+centreOffset(p.cw, 1), mid, glyph, st)
 	}
 	if cursor {
 		ink := canvas.Style{Fg: cursorInk(p.a, bg), Bg: bg, Attr: canvas.Bold}
@@ -264,43 +272,6 @@ func (p *boardPainter) bracketed(x, y int, piece Piece, st squareState, light, c
 			cells[at] = []rune(centre)[0]
 		}
 		p.cv.Text(x+1, y+row, string(cells), canvas.Style{Attr: attr | reverse})
-	}
-}
-
-// dotted draws a square for a board with no backgrounds: frame characters
-// mark the states, and an empty dark square keeps a dot so the grid stays
-// readable without them.
-func (p *boardPainter) dotted(x, y int, piece Piece, st squareState, light, cursor bool) {
-	glyph, fg := p.glyphFor(piece, st, "")
-	for row := 0; row < p.ch; row++ {
-		centre := row == p.ch/2
-		var attr canvas.Attr
-		if centre && cursor {
-			attr = canvas.Reverse
-		}
-		body := canvas.Style{Fg: fg, Attr: attr}
-		if st == stateBase {
-			text := " "
-			if centre {
-				text = glyph
-				if text == "" && !light {
-					text = "·"
-				} else if text == "" {
-					text = " "
-				}
-			}
-			p.cv.Text(x, y+row, centred(text, p.cw), body)
-			continue
-		}
-		l, r := markers(st, light)
-		mid := strings.Repeat(" ", max(0, p.cw-2))
-		if centre {
-			mid = centred(glyph, max(0, p.cw-2))
-		}
-		frame := canvas.Style{Fg: stateAccent(p.a, st)}
-		p.cv.Text(x, y+row, l, frame)
-		p.cv.Text(x+1, y+row, mid, body)
-		p.cv.Text(x+p.cw-1, y+row, r, frame)
 	}
 }
 

@@ -1,0 +1,30 @@
+  ♞ GAMBIT v1.0.0                                                          IRON BISHOP #7fq3  0W 2L 0D  
+                                                                                                        
+   1 PLAY     2 GAMES     3 PROFILE     ? HELP                                                          
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                        
+  ┌───────────────────────────────────────────────┐  ┌───────────────────────────────────────────────┐  
+  │   DASHBOARD NAVIGATION                        │  │   GAMEPLAY                                    │  
+  │   tab / shift+tab move between regions arrows │  │   arrows move the cursor, enter picks a piece │  
+  │   move within a region enter or space…        │  │   up and drops it type a move in algebraic…   │  
+  └───────────────────────────────────────────────┘  └───────────────────────────────────────────────┘  
+  GAMBIT v1.0.0                                                                                         
+  no support destination yet — release notes will say where to find one                                 
+  ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐  
+  │ ▸ DISCONNECT                                                                                     │  
+  └──────────────────────────────────────────────────────────────────────────────────────────────────┘  
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+                                                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+  tab next region   enter select   ? help   q leave                                                     

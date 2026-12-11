@@ -11,159 +11,161 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-// TestResolveAppearance table-drives the redesign/02 fallback policy: the
-// required "Existing users and defaults" examples, plus independent
-// per-field fallback for an unrecognized literal in any one of the three
-// stored values. resolveAppearanceFrom is a pure function of cfg and a
-// preference value, so these run against a server with no store attached.
-func TestResolveAppearance(t *testing.T) {
-	srv, err := New(testConfig(t), applog.New("error", "text"), identity.NewResolver("default", nil), tui.Deps{})
+// appearanceServer builds a server whose configuration asks for the given theme,
+// board theme and board size.
+func appearanceServer(t *testing.T, themeName, boardTheme, size string) *Server {
+	t.Helper()
+	cfg := testConfig(t)
+	cfg.Theme, cfg.BoardTheme, cfg.BoardSize = themeName, boardTheme, size
+	srv, err := New(cfg, applog.New("error", "text"), identity.NewResolver("default", nil), tui.Deps{})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("CHESS_THEME=%s CHESS_BOARD_THEME=%s CHESS_BOARD_SIZE=%s: %v", themeName, boardTheme, size, err)
 	}
-	// testConfig sets Theme=phosphor, BoardTheme=match, BoardSize=auto.
+	return srv
+}
+
+// summary is an appearance as one comparable line.
+func summary(a theme.Appearance) string {
+	s := a.Board.Name + "/" + a.Pieces.String() + "/" + a.Size.String()
+	if !a.Labels {
+		s += "/no-labels"
+	}
+	if a.Plain() {
+		s += "/plain"
+	}
+	return s
+}
+
+// TestResolveAppearance table-drives the resolution policy: a stored value this
+// release recognises, else the configured default, else the built-in one — each
+// field on its own, so one unrecognised value never discards the others.
+// resolveAppearanceFrom is a pure function of the configuration and a preference,
+// so these run against a server with no store attached.
+func TestResolveAppearance(t *testing.T) {
+	// testConfig sets CHESS_THEME=phosphor, CHESS_BOARD_THEME=match, size auto:
+	// a retired name, whose board was the blue one, so the configured board is
+	// Slate and a stored value is told apart from the built-in Walnut.
+	srv := appearanceServer(t, "phosphor", "match", "auto")
 
 	cases := []struct {
-		name       string
-		pref       store.AppearancePreference
-		wantChrome string
-		wantBoard  string
-		wantSize   string
+		name string
+		pref store.AppearancePreference
+		want string
 	}{
+		{"nothing stored is the configured board and the built-in rest", store.AppearancePreference{}, "slate/pixel/auto"},
+		{"a stored board wins over the configured one", store.AppearancePreference{Board: "tournament"}, "tournament/pixel/auto"},
+		{"a stored board of the built-in default is still stored", store.AppearancePreference{Board: "walnut"}, "walnut/pixel/auto"},
+		{"a stored piece style", store.AppearancePreference{Pieces: "letters"}, "slate/letters/auto"},
+		{"labels stored off", store.AppearancePreference{Labels: store.FlagOff}, "slate/pixel/auto/no-labels"},
+		{"labels stored on", store.AppearancePreference{Labels: store.FlagOn}, "slate/pixel/auto"},
+		{"plain stored on", store.AppearancePreference{Plain: store.FlagOn}, "slate/pixel/auto/plain"},
+		{"a stored size wins over the configured one", store.AppearancePreference{Size: "large"}, "slate/pixel/large"},
 		{
-			name:       "no account at all resolves to configured chrome/board/size",
-			pref:       store.AppearancePreference{},
-			wantChrome: "phosphor",
-			wantBoard:  "phosphor",
-			wantSize:   "auto",
+			"every field stored",
+			store.AppearancePreference{Board: "tournament", Pieces: "figurine", Size: "compact", Labels: store.FlagOff, Plain: store.FlagOn},
+			"tournament/figurine/compact/no-labels/plain",
 		},
-		{
-			name:       "stored chrome, new columns empty derives board from that chrome",
-			pref:       store.AppearancePreference{Chrome: "parchment"},
-			wantChrome: "parchment",
-			wantBoard:  "parchment",
-			wantSize:   "auto",
-		},
-		{
-			name:       "stored chrome, board and size all explicit",
-			pref:       store.AppearancePreference{Chrome: "parchment", Board: "ivory", Size: "large"},
-			wantChrome: "parchment",
-			wantBoard:  "ivory",
-			wantSize:   "large",
-		},
-		{
-			name:       "retired chrome falls back to config, valid board is retained",
-			pref:       store.AppearancePreference{Chrome: "solarized-retired", Board: "ivory"},
-			wantChrome: "phosphor",
-			wantBoard:  "ivory",
-			wantSize:   "auto",
-		},
-		{
-			name:       "brutalist chrome retains a stored board preference",
-			pref:       store.AppearancePreference{Chrome: "brutalist", Board: "ivory"},
-			wantChrome: "brutalist",
-			wantBoard:  "ivory",
-			wantSize:   "auto",
-		},
-		{
-			name:       "unrecognized stored board with no recognized stored chrome falls to config",
-			pref:       store.AppearancePreference{Board: "retired-board"},
-			wantChrome: "phosphor",
-			wantBoard:  "phosphor",
-			wantSize:   "auto",
-		},
-		{
-			// Step 3/4 (config) is reached because the *board* is unrecognized
-			// (step 2 requires an empty stored board, not merely a bad one) —
-			// and with CHESS_BOARD_THEME=match, config resolves to a board
-			// matching whichever chrome actually resolved, Ivory here, not the
-			// raw CHESS_THEME default.
-			name:       "unrecognized stored board with a recognized stored chrome falls to config, matching the resolved chrome",
-			pref:       store.AppearancePreference{Chrome: "ivory", Board: "retired-board"},
-			wantChrome: "ivory",
-			wantBoard:  "ivory",
-			wantSize:   "auto",
-		},
-		{
-			name:       "unrecognized stored size falls back to configured size independently",
-			pref:       store.AppearancePreference{Chrome: "ivory", Board: "ivory", Size: "gigantic"},
-			wantChrome: "ivory",
-			wantBoard:  "ivory",
-			wantSize:   "auto",
-		},
-		{
-			name:       "empty stored values behave exactly like no account",
-			pref:       store.AppearancePreference{Chrome: "", Board: "", Size: ""},
-			wantChrome: "phosphor",
-			wantBoard:  "phosphor",
-			wantSize:   "auto",
-		},
-	}
 
+		// An unrecognised literal falls through for that field alone.
+		{"an unknown board falls to the configured one", store.AppearancePreference{Board: "retired-board"}, "slate/pixel/auto"},
+		{"an unknown piece style falls to pixel", store.AppearancePreference{Pieces: "emoji"}, "slate/pixel/auto"},
+		{"an unknown size falls to the configured one", store.AppearancePreference{Size: "gigantic"}, "slate/pixel/auto"},
+		{
+			"one bad field does not discard the others",
+			store.AppearancePreference{Board: "retired-board", Pieces: "letters", Size: "large", Plain: store.FlagOn},
+			"slate/letters/large/plain",
+		},
+		// The v3 migration rewrote retired names into current ones, so the resolver
+		// reads only current ones: a retired name that is somehow still there is
+		// simply unknown, and the player gets the configured board.
+		{"a retired board name is unknown here", store.AppearancePreference{Board: "ivory"}, "slate/pixel/auto"},
+	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := srv.resolveAppearanceFrom(c.pref)
-			if got.Chrome.Name != c.wantChrome {
-				t.Errorf("Chrome = %q, want %q", got.Chrome.Name, c.wantChrome)
-			}
-			if got.Board.Name != c.wantBoard {
-				t.Errorf("Board = %q, want %q", got.Board.Name, c.wantBoard)
-			}
-			if got.Size.String() != c.wantSize {
-				t.Errorf("Size = %q, want %q", got.Size.String(), c.wantSize)
+			if got := summary(srv.resolveAppearanceFrom(c.pref)); got != c.want {
+				t.Errorf("resolved %s, want %s", got, c.want)
 			}
 		})
 	}
 }
 
-// TestResolveAppearanceWithLiteralBoardConfig covers CHESS_BOARD_THEME set to
-// a literal name rather than "match" — the literal wins over a chrome match
-// whenever no stored board preference exists at all.
-func TestResolveAppearanceWithLiteralBoardConfig(t *testing.T) {
-	cfg := testConfig(t)
-	cfg.BoardTheme = "neon"
-	srv, err := New(cfg, applog.New("error", "text"), identity.NewResolver("default", nil), tui.Deps{})
-	if err != nil {
-		t.Fatal(err)
-	}
+// TestConfiguredDefaultsKeepEveryOldValue: CHESS_THEME and CHESS_BOARD_THEME take
+// every value they ever took, and each means what it nearly always meant. A
+// deployment file written before four themes were retired still boots, and what
+// it gets is the nearest thing that exists.
+func TestConfiguredDefaultsKeepEveryOldValue(t *testing.T) {
+	for _, c := range []struct {
+		theme, board, want string
+	}{
+		// CHESS_THEME alone, with CHESS_BOARD_THEME=match: brutalist is plain and
+		// every other name is Clubhouse, with the board that name came with.
+		{"clubhouse", "match", "walnut/pixel/auto"},
+		{"ivory", "match", "walnut/pixel/auto"},
+		{"parchment", "match", "walnut/pixel/auto"},
+		{"phosphor", "match", "slate/pixel/auto"},
+		{"neon", "match", "slate/pixel/auto"},
+		{"brutalist", "match", "walnut/pixel/auto/plain"},
 
-	got := srv.resolveAppearanceFrom(store.AppearancePreference{})
-	if got.Board.Name != "neon" {
-		t.Errorf("Board = %q, want the configured literal neon", got.Board.Name)
-	}
+		// CHESS_BOARD_THEME as a literal, under the default chrome.
+		{"clubhouse", "walnut", "walnut/pixel/auto"},
+		{"clubhouse", "tournament", "tournament/pixel/auto"},
+		{"clubhouse", "slate", "slate/pixel/auto"},
+		{"clubhouse", "ivory", "walnut/pixel/auto"},
+		{"clubhouse", "parchment", "walnut/pixel/auto"},
+		{"clubhouse", "phosphor", "slate/pixel/auto"},
+		{"clubhouse", "neon", "slate/pixel/auto"},
+		{"clubhouse", "brutalist", "walnut/pixel/auto/plain"},
 
-	// A recognized stored chrome with no stored board still derives from the
-	// stored chrome, not the configured literal — redesign/02's step 2 must
-	// precede config.
-	got = srv.resolveAppearanceFrom(store.AppearancePreference{Chrome: "parchment"})
-	if got.Board.Name != "parchment" {
-		t.Errorf("Board = %q, want parchment (derived from the stored chrome, ahead of the configured literal)", got.Board.Name)
+		// Both: plain from either, the board from the literal.
+		{"brutalist", "tournament", "tournament/pixel/auto/plain"},
+		{"phosphor", "ivory", "walnut/pixel/auto"},
+		{"ivory", "neon", "slate/pixel/auto"},
+	} {
+		t.Run(c.theme+"+"+c.board, func(t *testing.T) {
+			srv := appearanceServer(t, c.theme, c.board, "auto")
+			if got := summary(srv.defaultAppearance()); got != c.want {
+				t.Errorf("CHESS_THEME=%s CHESS_BOARD_THEME=%s gives %s, want %s", c.theme, c.board, got, c.want)
+			}
+		})
 	}
 }
 
-// TestResolveAppearanceFreshAccountDefaults is the "New account under
-// defaults" example verbatim: Ivory/Ivory/Auto when config is untouched.
-func TestResolveAppearanceFreshAccountDefaults(t *testing.T) {
-	cfg := testConfig(t)
-	cfg.Theme = "ivory"
-	cfg.BoardTheme = "match"
-	cfg.BoardSize = "auto"
-	srv, err := New(cfg, applog.New("error", "text"), identity.NewResolver("default", nil), tui.Deps{})
-	if err != nil {
-		t.Fatal(err)
+// TestAStoredPlainChoiceBeatsTheConfiguredOne: a deployment that defaults to
+// plain still lets a player turn it off, and one that does not lets them turn it
+// on — the stored choice is the first step of resolution, whichever way it points.
+func TestAStoredPlainChoiceBeatsTheConfiguredOne(t *testing.T) {
+	plainByDefault := appearanceServer(t, "brutalist", "match", "auto")
+	if !plainByDefault.defaultAppearance().Plain() {
+		t.Fatal("setup: brutalist did not default to plain")
+	}
+	if plainByDefault.resolveAppearanceFrom(store.AppearancePreference{Plain: store.FlagOff}).Plain() {
+		t.Error("a player who turned plain off was put back in it by CHESS_THEME=brutalist")
+	}
+	if !plainByDefault.resolveAppearanceFrom(store.AppearancePreference{}).Plain() {
+		t.Error("a player who never chose lost the configured plain default")
 	}
 
-	got := srv.resolveAppearanceFrom(store.AppearancePreference{})
-	if got.Chrome.Name != "ivory" || got.Board.Name != "ivory" || got.Size.String() != "auto" {
-		t.Errorf("fresh-account defaults = %s/%s/%s, want ivory/ivory/auto",
-			got.Chrome.Name, got.Board.Name, got.Size)
+	coloured := appearanceServer(t, "clubhouse", "match", "auto")
+	if !coloured.resolveAppearanceFrom(store.AppearancePreference{Plain: store.FlagOn}).Plain() {
+		t.Error("a stored plain choice was ignored")
+	}
+}
+
+// TestConfiguredSize: CHESS_BOARD_SIZE is the default for a player who never
+// chose one, and every value it ever took still parses.
+func TestConfiguredSize(t *testing.T) {
+	for _, size := range theme.BoardSizeNames() {
+		srv := appearanceServer(t, "clubhouse", "match", size)
+		if got := srv.defaultAppearance().Size.String(); got != size {
+			t.Errorf("CHESS_BOARD_SIZE=%s gives %s", size, got)
+		}
 	}
 }
 
 // TestResolveAppearanceReadsTheStore is resolveAppearance's own coverage (as
-// opposed to resolveAppearanceFrom's pure-function table above): it must
-// read a real stored preference and fall back to config-only defaults when
-// the account row does not exist yet.
+// opposed to resolveAppearanceFrom's pure-function table above): it must read a
+// real stored preference and fall back to config-only defaults when the account
+// row does not exist yet.
 func TestResolveAppearanceReadsTheStore(t *testing.T) {
 	srv, st := storeServer(t)
 	ctx := t.Context()
@@ -179,26 +181,24 @@ func TestResolveAppearanceReadsTheStore(t *testing.T) {
 	if err := st.TouchAccount(ctx, accountFP, accountKey, "IRON BISHOP #7fq3", 1000); err != nil {
 		t.Fatalf("touch: %v", err)
 	}
-	if err := st.SetAppearance(ctx, accountFP, store.AppearancePreference{Chrome: "parchment", Board: "ivory", Size: "large"}); err != nil {
+	stored := store.AppearancePreference{Board: "tournament", Pieces: "figurine", Size: "large", Labels: store.FlagOff, Plain: store.FlagOn}
+	if err := st.SetAppearance(ctx, accountFP, stored); err != nil {
 		t.Fatalf("set appearance: %v", err)
 	}
 
 	resolved = srv.resolveAppearance(ctx, accountFP)
-	if resolved.Appearance.Chrome.Name != "parchment" || resolved.Appearance.Board.Name != "ivory" ||
-		resolved.Appearance.Size != theme.SizeLarge {
-		t.Errorf("resolveAppearance = %+v, want parchment/ivory/large", resolved.Appearance)
+	if got, want := summary(resolved.Appearance), "tournament/figurine/large/no-labels/plain"; got != want {
+		t.Errorf("resolveAppearance = %s, want %s", got, want)
 	}
-	if resolved.Preference.Chrome != "parchment" || resolved.Preference.Board != "ivory" || resolved.Preference.Size != "large" {
-		t.Errorf("Preference = %+v, want the literal stored values", resolved.Preference)
+	if resolved.Preference != stored {
+		t.Errorf("Preference = %+v, want the literal stored values %+v", resolved.Preference, stored)
 	}
 }
 
-// TestNewPlayersGetClubhouseAndWalnut: with the shipped configuration
+// TestNewPlayersGetClubhouseWalnutAndPixel: with the shipped configuration
 // defaults (CHESS_THEME unset, CHESS_BOARD_THEME=match) a player with nothing
-// stored gets the finished look. Walnut is not named "clubhouse", so this also
-// proves the "match" sentinel falls through to the default board rather than
-// to a board that does not exist.
-func TestNewPlayersGetClubhouseAndWalnut(t *testing.T) {
+// stored gets the finished look — lettered pixel pieces on a Walnut board.
+func TestNewPlayersGetClubhouseWalnutAndPixel(t *testing.T) {
 	t.Setenv("CHESS_THEME", "")
 	t.Setenv("CHESS_BOARD_THEME", "")
 	t.Setenv("CHESS_BOARD_SIZE", "")
@@ -211,20 +211,8 @@ func TestNewPlayersGetClubhouseAndWalnut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	for name, tc := range map[string]struct {
-		pref                  store.AppearancePreference
-		wantChrome, wantBoard string
-	}{
-		"nothing stored":                                  {store.AppearancePreference{}, "clubhouse", "walnut"},
-		"clubhouse stored, no board":                      {store.AppearancePreference{Chrome: "clubhouse"}, "clubhouse", "walnut"},
-		"new names round-trip":                            {store.AppearancePreference{Chrome: "clubhouse", Board: "walnut"}, "clubhouse", "walnut"},
-		"an existing player keeps ivory":                  {store.AppearancePreference{Chrome: "ivory", Board: "ivory", Size: "large"}, "ivory", "ivory"},
-		"an old chrome-only row keeps its matching board": {store.AppearancePreference{Chrome: "neon"}, "neon", "neon"},
-	} {
-		got := srv.resolveAppearanceFrom(tc.pref)
-		if got.Chrome.Name != tc.wantChrome || got.Board.Name != tc.wantBoard {
-			t.Errorf("%s: got %s/%s, want %s/%s", name, got.Chrome.Name, got.Board.Name, tc.wantChrome, tc.wantBoard)
-		}
+	got := srv.defaultAppearance()
+	if summary(got) != "walnut/pixel/auto" || !got.Labels || got.Plain() {
+		t.Errorf("a new player gets %s (labels %v), want walnut/pixel/auto with labels on and colour", summary(got), got.Labels)
 	}
 }

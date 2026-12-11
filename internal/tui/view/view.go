@@ -345,17 +345,3 @@ type ArchiveView struct {
 	Page, Pages int
 	PGN         string
 }
-
-// LegacyProfileView is the Phase 1/2 profile screen: handle, record and
-// stats, with no Appearance section. internal/tui still builds one of these
-// directly, so it stays exactly as it was — redesign/03's Appearance-aware
-// replacement is the new ProfileView in dashboard.go.
-//
-// Deliberately thin: GAMBIT is unrated (00-concept-and-scope.md), so there is
-// no rating to show and inventing one would be filler.
-type LegacyProfileView struct {
-	Handle string
-	Record RecordLine
-	Stats  []StatLine
-	Since  string
-}

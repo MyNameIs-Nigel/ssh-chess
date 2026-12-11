@@ -2,7 +2,10 @@ package tui
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -12,10 +15,17 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
-// Independent Chrome/Board/Size appearance controls, and the serialized,
-// coalesced save behind them.
+// The Profile page's appearance choices, and the serialized, coalesced save
+// behind them.
 //
-// The algorithm (docs/redesign/04-tabbed-shell-and-dashboard.md,
+// Focus ids name the choice: profile.board.walnut, profile.pieces.figurine,
+// profile.size.auto, and the two switches profile.labels and profile.plain.
+// Each group is its own focus region, so the arrow keys move within a group and
+// clamp at its ends, and Tab moves between groups (landing on the chosen
+// choice, so a pass through the page changes nothing). Enter or Space chooses,
+// and a click does what Enter does.
+//
+// The save algorithm (docs/redesign/04-tabbed-shell-and-dashboard.md,
 // "Appearance saves"):
 //
 //  1. A change updates g.appearance/g.pref in memory immediately — every
@@ -23,14 +33,15 @@ import (
 //  2. If no save is in flight, start one with a snapshot of the current
 //     preference.
 //  3. On that save's completion, if the live preference has since changed
-//     (a player kept cycling while it was in flight), start exactly one new
+//     (a player kept choosing while it was in flight), start exactly one new
 //     save with the latest value.
 //  4. Two writes are never in flight at once for one model.
 //
-// This is what makes rapid cycling safe: every intermediate value is
+// This is what makes rapid choosing safe: every intermediate value is
 // preview-only, and only the value in memory at the moment a save actually
 // starts is ever written — so the database always ends up holding the last
-// choice the player made, never a stale one racing a fresh one.
+// choice the player made, never a stale one racing a fresh one. A failed save
+// leaves the choice exactly as it is on screen and only raises a note.
 
 // appearanceSavedMsg reports one SetAppearance call's outcome.
 type appearanceSavedMsg struct {
@@ -38,69 +49,152 @@ type appearanceSavedMsg struct {
 	err  error
 }
 
-func chromeNames() []string    { return theme.ChromeNames() }
-func boardNames() []string     { return theme.BoardNames() }
-func boardSizeNames() []string { return theme.BoardSizeNames() }
+// The Profile sections, in the order Tab walks them after the tab strip.
+const (
+	secBoard  focus.Region = "profile.board"
+	secPieces focus.Region = "profile.pieces"
+	secSize   focus.Region = "profile.size"
+	secAccess focus.Region = "profile.access"
+)
+
+var profileSections = []focus.Region{secBoard, secPieces, secSize, secAccess}
+
+const (
+	boardPrefix  = "profile.board."
+	piecesPrefix = "profile.pieces."
+	sizePrefix   = "profile.size."
+	labelsID     = focus.ID("profile.labels")
+	plainID      = focus.ID("profile.plain")
+)
+
+func boardFocusID(name string) focus.ID  { return focus.ID(boardPrefix + name) }
+func piecesFocusID(name string) focus.ID { return focus.ID(piecesPrefix + name) }
+func sizeFocusID(name string) focus.ID   { return focus.ID(sizePrefix + name) }
 
 func boardSizeAll() []theme.BoardSize {
 	return []theme.BoardSize{theme.SizeAuto, theme.SizeCompact, theme.SizeStandard, theme.SizeLarge}
 }
 
-func currentChromeID(a theme.Appearance) focus.ID {
-	return focus.ID("appearance.chrome." + a.Chrome.Name)
-}
-
-func currentBoardID(a theme.Appearance) focus.ID {
-	return focus.ID("appearance.board." + a.Board.Name)
-}
-
-func currentSizeID(a theme.Appearance) focus.ID {
-	return focus.ID("appearance.size." + a.Size.String())
-}
-
-// profileChoices builds one Appearance group's pill row: every registered
-// name in the group, Chosen on the live value, Focused on whichever pill the
-// dashboard's current focus id names. Because selecting a pill both applies
-// and focuses it (see selectChrome/selectBoard/selectSize below), the
-// focused pill within a focused group is always the chosen one — which is
-// exactly the "Chosen is not the same as Focused" case 00-ux-vision
-// describes: a different, unfocused group can show a different Chosen pill
-// at the same time.
-func profileChoices(group string, names []string, chosen string, focused focus.ID) []view.AppearanceChoice {
-	out := make([]view.AppearanceChoice, 0, len(names))
-	for _, name := range names {
-		id := focus.ID("appearance." + group + "." + name)
-		out = append(out, view.AppearanceChoice{
-			ID: id, Label: strings.ToUpper(name),
-			Chosen: name == chosen, Focused: id == focused,
-		})
+// regionOfProfileID is the section a Profile id belongs to, or "" for an id that
+// is not one of the page's choices.
+func regionOfProfileID(id focus.ID) focus.Region {
+	s := string(id)
+	switch {
+	case strings.HasPrefix(s, boardPrefix):
+		return secBoard
+	case strings.HasPrefix(s, piecesPrefix), id == labelsID:
+		return secPieces
+	case strings.HasPrefix(s, sizePrefix):
+		return secSize
+	case id == plainID:
+		return secAccess
 	}
-	return out
+	return ""
 }
 
-// selectChrome, selectBoard and selectSize apply one exact appearance value
-// — reached either by cycling (appearance.go's cycleAppearancePill) or by a
-// direct mouse click on any pill, chosen or not (dashboard.go's activate).
-// Both paths converge here, and both queue the same coalesced save.
-func (g *Game) selectChrome(name string) tea.Cmd {
-	t, ok := theme.ChromeByName(name)
+// chosenID is the id of the choice that is chosen in a section, which is where
+// Tab lands and where focus starts.
+func (g *Game) chosenID(sec focus.Region) focus.ID {
+	a := g.appearance
+	switch sec {
+	case secBoard:
+		return boardFocusID(a.Board.Name)
+	case secPieces:
+		return piecesFocusID(a.Pieces.String())
+	case secSize:
+		return sizeFocusID(a.Size.String())
+	}
+	return plainID
+}
+
+// profileContentItems is the Profile page's focus geometry: each group a region,
+// the choices of a group in a row, and the Labels switch under the piece styles.
+func (g *Game) profileContentItems() []focus.Item {
+	var items []focus.Item
+	for i, p := range theme.Palettes() {
+		items = append(items, focus.Item{ID: boardFocusID(p.Name), Region: secBoard, Col: i})
+	}
+	for i, name := range theme.PieceStyleNames() {
+		items = append(items, focus.Item{ID: piecesFocusID(name), Region: secPieces, Col: i})
+	}
+	items = append(items, focus.Item{ID: labelsID, Region: secPieces, Row: 1})
+	for i, name := range theme.BoardSizeNames() {
+		items = append(items, focus.Item{ID: sizeFocusID(name), Region: secSize, Col: i})
+	}
+	return append(items, focus.Item{ID: plainID, Region: secAccess})
+}
+
+// profileLanding moves a focus that has just entered a Profile section onto the
+// section's chosen choice. Anything else is returned as it was.
+func (g *Game) profileLanding(s focus.State) focus.State {
+	for _, sec := range profileSections {
+		if s.Region == sec {
+			return focus.State{Region: sec, Item: g.chosenID(sec)}
+		}
+	}
+	return s
+}
+
+// profileMove is an arrow key on a Profile choice. Left and right walk the
+// group; up and down only matter in the piece styles, where they pass between
+// the three cards and the Labels switch beneath them. Nothing crosses into
+// another section: that is Tab's job.
+func (g *Game) profileMove(dir focus.Direction) {
+	cur := g.dash.Focus
+	if cur.Region == secPieces && (dir == focus.Down || dir == focus.Up) {
+		switch {
+		case dir == focus.Down && cur.Item != labelsID:
+			g.dash.Focus = focus.State{Region: secPieces, Item: labelsID}
+		case dir == focus.Up && cur.Item == labelsID:
+			g.dash.Focus = focus.State{Region: secPieces, Item: g.chosenID(secPieces)}
+		}
+		return
+	}
+	g.dash.Focus = focus.Move(cur, g.dashboardLayout(), dir)
+}
+
+// activateProfile is Enter, Space or a click on a Profile choice: it chooses it,
+// applying it to the very next frame, and queues the save.
+func (g *Game) activateProfile(id focus.ID) tea.Cmd {
+	s := string(id)
+	switch {
+	case strings.HasPrefix(s, boardPrefix):
+		return g.selectBoard(strings.TrimPrefix(s, boardPrefix))
+	case strings.HasPrefix(s, piecesPrefix):
+		return g.selectPieces(strings.TrimPrefix(s, piecesPrefix))
+	case strings.HasPrefix(s, sizePrefix):
+		return g.selectSize(strings.TrimPrefix(s, sizePrefix))
+	case id == labelsID:
+		return g.setLabels(!g.appearance.Labels)
+	case id == plainID:
+		return g.setPlain(!g.appearance.Plain())
+	}
+	return nil
+}
+
+// The selectors apply one exact value, whether it was reached by the keyboard or
+// a click, and queue the same coalesced save. Focus follows the choice, so the
+// marker is on what was just chosen.
+
+func (g *Game) selectBoard(name string) tea.Cmd {
+	p, ok := theme.PaletteByName(name)
 	if !ok {
 		return nil
 	}
-	g.appearance.Chrome = t
-	g.pref.Chrome = t.Name
-	g.dash.Focus = focus.State{Region: focus.RegionContent, Item: currentChromeID(g.appearance)}
+	g.appearance.Board = p
+	g.pref.Board = p.Name
+	g.dash.Focus = focus.State{Region: secBoard, Item: boardFocusID(p.Name)}
 	return g.queueAppearanceSave()
 }
 
-func (g *Game) selectBoard(name string) tea.Cmd {
-	t, ok := theme.BoardByName(name)
+func (g *Game) selectPieces(name string) tea.Cmd {
+	p, ok := theme.ParsePieceStyle(name)
 	if !ok {
 		return nil
 	}
-	g.appearance.Board = t
-	g.pref.Board = t.Name
-	g.dash.Focus = focus.State{Region: focus.RegionContent, Item: currentBoardID(g.appearance)}
+	g.appearance.Pieces = p
+	g.pref.Pieces = p.String()
+	g.dash.Focus = focus.State{Region: secPieces, Item: piecesFocusID(p.String())}
 	return g.queueAppearanceSave()
 }
 
@@ -111,67 +205,22 @@ func (g *Game) selectSize(name string) tea.Cmd {
 	}
 	g.appearance.Size = s
 	g.pref.Size = s.String()
-	g.dash.Focus = focus.State{Region: focus.RegionContent, Item: currentSizeID(g.appearance)}
+	g.dash.Focus = focus.State{Region: secSize, Item: sizeFocusID(s.String())}
 	return g.queueAppearanceSave()
 }
 
-// cycleAppearancePill is Left/Right on a focused Appearance pill: it moves
-// to (and applies) the neighbouring choice in the same group, wrapping at
-// either end — the doc's "Left/right cycles the focused choice".
-func (g *Game) cycleAppearancePill(dir focus.Direction) (tea.Model, tea.Cmd) {
-	d := 1
-	if dir == focus.Left {
-		d = -1
-	}
-	id := string(g.dash.Focus.Item)
-	switch {
-	case strings.HasPrefix(id, "appearance.chrome."):
-		all := theme.ChromeAll()
-		if len(all) == 0 {
-			return g, nil
-		}
-		idx := wrap(chromeIndexOf(g.appearance.Chrome)+d, len(all))
-		return g, g.selectChrome(all[idx].Name)
-	case strings.HasPrefix(id, "appearance.board."):
-		all := theme.BoardAll()
-		if len(all) == 0 {
-			return g, nil
-		}
-		idx := wrap(boardIndexOf(g.appearance.Board)+d, len(all))
-		return g, g.selectBoard(all[idx].Name)
-	case strings.HasPrefix(id, "appearance.size."):
-		all := boardSizeAll()
-		idx := wrap(sizeIndexOf(g.appearance.Size)+d, len(all))
-		return g, g.selectSize(all[idx].String())
-	}
-	return g, nil
+func (g *Game) setLabels(on bool) tea.Cmd {
+	g.appearance.Labels = on
+	g.pref.Labels = store.FlagOf(on)
+	g.dash.Focus = focus.State{Region: secPieces, Item: labelsID}
+	return g.queueAppearanceSave()
 }
 
-func chromeIndexOf(t theme.ChromeTheme) int {
-	for i, candidate := range theme.ChromeAll() {
-		if candidate.Name == t.Name {
-			return i
-		}
-	}
-	return 0
-}
-
-func boardIndexOf(t theme.BoardTheme) int {
-	for i, candidate := range theme.BoardAll() {
-		if candidate.Name == t.Name {
-			return i
-		}
-	}
-	return 0
-}
-
-func sizeIndexOf(s theme.BoardSize) int {
-	for i, candidate := range boardSizeAll() {
-		if candidate == s {
-			return i
-		}
-	}
-	return 0
+func (g *Game) setPlain(on bool) tea.Cmd {
+	g.appearance = g.appearance.WithPlain(on)
+	g.pref.Plain = store.FlagOf(on)
+	g.dash.Focus = focus.State{Region: secAccess, Item: plainID}
+	return g.queueAppearanceSave()
 }
 
 // queueAppearanceSave starts a save now, unless one is already in flight —
@@ -225,4 +274,80 @@ func (g *Game) appearanceSaved(m appearanceSavedMsg) tea.Cmd {
 		return g.startAppearanceSave()
 	}
 	return nil
+}
+
+// --- The page's data -------------------------------------------------------
+
+// statsLoadedMsg carries a fresh read of the player's stats.
+type statsLoadedMsg struct {
+	stats store.PlayerStats
+	err   error
+}
+
+// loadStatsCmd re-reads the player's stats, which a finished game has changed
+// since the last read. It is started when the Profile tab is opened, so the page
+// is never older than the visit.
+func (g *Game) loadStatsCmd() tea.Cmd {
+	st := g.deps.Store
+	fp := g.sess.Identity.Fingerprint
+	if st == nil || fp == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
+		defer cancel()
+		s, err := st.PlayerStats(ctx, fp)
+		return statsLoadedMsg{stats: s, err: err}
+	}
+}
+
+// profileStats is the facts the Profile page states, each read off the player's
+// real games. A fact with nothing behind it is left out.
+func (g *Game) profileStats() []view.StatLine {
+	total := g.record.Wins + g.record.Losses + g.record.Draws
+	out := []view.StatLine{{Label: "games", Value: strconv.Itoa(total)}}
+	if tc, ok := g.deps.Content.TimeControl(g.stats.Favourite); ok && total > 0 {
+		clock := strings.TrimSpace(tc.Value() + " " + tc.Kind)
+		if tc.Untimed {
+			clock = "untimed"
+		}
+		out = append(out, view.StatLine{Label: "favourite", Value: clock})
+	}
+	if n := g.stats.LongestMoves; n > 0 && total > 0 {
+		out = append(out, view.StatLine{Label: "longest game", Value: fmt.Sprintf("%d %s", n, plural(n, "move", "moves"))})
+	}
+	return out
+}
+
+// playingSince is when the account began, "Nov 2026", or "" when unknown.
+func (g *Game) playingSince() string {
+	if g.stats.FirstSeen <= 0 {
+		return ""
+	}
+	return time.Unix(g.stats.FirstSeen, 0).UTC().Format("Jan 2006")
+}
+
+func (g *Game) profileView() view.ProfileView {
+	a := g.appearance
+	v := view.ProfileView{
+		Shell:  g.shellView(),
+		Handle: g.handle,
+		Since:  g.playingSince(),
+		Record: view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
+		Stats:  g.profileStats(),
+		Labels: view.ProfileToggle{ID: labelsID, On: a.Labels},
+		Plain:  view.ProfileToggle{ID: plainID, On: a.Plain()},
+
+		SaveFailed: g.saveWarn,
+	}
+	for _, p := range theme.Palettes() {
+		v.Boards = append(v.Boards, view.AppearanceChoice{ID: boardFocusID(p.Name), Name: p.Name, Chosen: p.Name == a.Board.Name})
+	}
+	for _, name := range theme.PieceStyleNames() {
+		v.Pieces = append(v.Pieces, view.AppearanceChoice{ID: piecesFocusID(name), Name: name, Chosen: name == a.Pieces.String()})
+	}
+	for _, s := range boardSizeAll() {
+		v.Sizes = append(v.Sizes, view.AppearanceChoice{ID: sizeFocusID(s.String()), Name: s.String(), Chosen: s == a.Size})
+	}
+	return v
 }

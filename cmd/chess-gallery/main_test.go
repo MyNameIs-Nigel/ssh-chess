@@ -79,17 +79,22 @@ func TestListIsComplete(t *testing.T) {
 			t.Errorf("-list omits the description of screen %q", s)
 		}
 	}
-	for _, th := range theme.ChromeAll() {
-		if !strings.Contains(out, th.Name) {
-			t.Errorf("-list omits chrome theme %q", th.Name)
+	for _, b := range theme.Palettes() {
+		if !strings.Contains(out, b.Name) {
+			t.Errorf("-list omits board %q", b.Name)
 		}
-		if !strings.Contains(out, th.Description) {
-			t.Errorf("-list omits the description of chrome theme %q", th.Name)
+		if !strings.Contains(out, b.Description) {
+			t.Errorf("-list omits the description of board %q", b.Name)
 		}
 	}
-	for _, b := range theme.BoardAll() {
-		if !strings.Contains(out, b.Name) {
-			t.Errorf("-list omits board theme %q", b.Name)
+	for _, name := range theme.BoardChoiceNames() {
+		if !strings.Contains(out, name) {
+			t.Errorf("-list omits the accepted name %q", name)
+		}
+	}
+	for _, name := range theme.PieceStyleNames() {
+		if !strings.Contains(out, name) {
+			t.Errorf("-list omits piece style %q", name)
 		}
 	}
 	for _, sz := range theme.BoardSizeNames() {
@@ -145,7 +150,7 @@ func TestScenarioReferencesResolve(t *testing.T) {
 			if _, ok := fixtureByName(sc.Fixture); !ok {
 				t.Errorf("fixture %q does not resolve", sc.Fixture)
 			}
-			if _, err := appearanceFor(sc.Chrome, sc.Board, sc.Size); err != nil {
+			if _, err := appearanceFor(look{board: sc.Board, pieces: sc.Pieces, noLabels: sc.NoLabels, plain: sc.Plain, size: sc.Size}); err != nil {
 				t.Errorf("appearance: %v", err)
 			}
 			if _, err := modeByName(sc.Mode); err != nil {
@@ -232,8 +237,9 @@ func TestUnknownValuesAreRejected(t *testing.T) {
 		lists []string
 	}{
 		{"screen", []string{"-screen", "chessboard"}, []string{"board", "play", "profile"}},
-		{"chrome", []string{"-chrome", "solarized"}, []string{"phosphor", "brutalist", "parchment"}},
-		{"board-theme", []string{"-board-theme", "solarized"}, []string{"phosphor", "brutalist", "parchment"}},
+		{"chrome", []string{"-chrome", "solarized"}, []string{"clubhouse", "phosphor", "brutalist", "parchment"}},
+		{"board-theme", []string{"-board-theme", "solarized"}, []string{"walnut", "tournament", "slate", "phosphor", "brutalist", "parchment"}},
+		{"pieces", []string{"-pieces", "emoji"}, []string{"pixel", "figurine", "letters"}},
 		{"board-size", []string{"-board-size", "huge"}, []string{"auto", "compact", "standard", "large"}},
 		{"mode", []string{"-mode", "ghost"}, []string{"live", "spectator", "playback", "result"}},
 		{"dialog", []string{"-dialog", "confetti"}, []string{"resign", "promotion", "error"}},
@@ -265,25 +271,68 @@ func TestBadSizeIsRejected(t *testing.T) {
 	}
 }
 
-// TestThemeShorthandSetsBothAndRejectsCombination covers the deprecation
-// contract: -theme sets both -chrome and -board-theme, and errors when
-// combined with either explicit flag.
-func TestThemeShorthandSetsBothAndRejectsCombination(t *testing.T) {
-	out := mustRun(t, "-screen", "board", "-theme", "neon", "-no-color", "-width", "100", "-height", "30")
-	viaChrome := mustRun(t, "-screen", "board", "-chrome", "neon", "-board-theme", "neon", "-no-color", "-width", "100", "-height", "30")
-	if out != viaChrome {
-		t.Fatal("-theme neon did not produce the same output as -chrome neon -board-theme neon")
+// TestRetiredNamesStillWork is the deprecation contract: every -chrome,
+// -board-theme and -theme value that was valid before four themes were retired
+// still is, and means the same thing the server and the migration read it as.
+// There is one look, so a chrome name decides only plain mode: brutalist is plain
+// and every other name is Clubhouse.
+func TestRetiredNamesStillWork(t *testing.T) {
+	render := func(args ...string) string {
+		return mustRun(t, append([]string{"-screen", "board", "-no-color", "-width", "100", "-height", "30"}, args...)...)
+	}
+	plain := render("-plain")
+	clubhouse := render()
+
+	for _, chrome := range []string{"clubhouse", "phosphor", "ivory", "neon", "parchment"} {
+		if got := render("-chrome", chrome); got != clubhouse {
+			t.Errorf("-chrome %s is not Clubhouse", chrome)
+		}
+	}
+	if got := render("-chrome", "brutalist"); got != plain {
+		t.Error("-chrome brutalist is not -plain")
+	}
+	if got := render("-board-theme", "brutalist"); got != plain {
+		t.Error("-board-theme brutalist is not -plain")
+	}
+	if plain == clubhouse {
+		t.Fatal("setup: plain and Clubhouse render the same text")
 	}
 
-	// A chrome with no same-named board gets the default board.
-	club := mustRun(t, "-screen", "board", "-theme", "clubhouse", "-no-color", "-width", "100", "-height", "30")
-	explicit := mustRun(t, "-screen", "board", "-chrome", "clubhouse", "-board-theme", "walnut", "-no-color", "-width", "100", "-height", "30")
-	if club != explicit {
-		t.Fatal("-theme clubhouse did not produce clubhouse chrome with the walnut board")
+	// Retired boards render as the palette they became, colour and all.
+	colourOf := func(args ...string) string {
+		return mustRun(t, append([]string{"-screen", "board", "-width", "100", "-height", "30"}, args...)...)
 	}
-	coloured := mustRun(t, "-screen", "board", "-theme", "clubhouse", "-width", "100", "-height", "30")
-	if !strings.Contains(coloured, "48;2;201;167;116") { // walnut's light square, #c9a774
+	for retired, became := range map[string]string{"ivory": "walnut", "parchment": "walnut", "phosphor": "slate", "neon": "slate"} {
+		if colourOf("-board-theme", retired) != colourOf("-board-theme", became) {
+			t.Errorf("-board-theme %s is not %s", retired, became)
+		}
+	}
+}
+
+// TestThemeShorthandSetsBothAndRejectsCombination: -theme sets both -chrome and
+// -board-theme, and errors when combined with either explicit flag.
+func TestThemeShorthandSetsBothAndRejectsCombination(t *testing.T) {
+	args := []string{"-screen", "board", "-width", "100", "-height", "30"}
+	rendered := func(extra ...string) string { return mustRun(t, append(append([]string{}, args...), extra...)...) }
+
+	// A retired name that was both a chrome and a board is both, as before: neon
+	// is the slate board.
+	if rendered("-theme", "neon") != rendered("-chrome", "neon", "-board-theme", "neon") {
+		t.Error("-theme neon did not produce the same output as -chrome neon -board-theme neon")
+	}
+	if rendered("-theme", "neon") != rendered("-board-theme", "slate") {
+		t.Error("-theme neon is not the slate board")
+	}
+	// A chrome with no same-named board gets the default board.
+	if rendered("-theme", "clubhouse") != rendered("-chrome", "clubhouse", "-board-theme", "walnut") {
+		t.Error("-theme clubhouse did not produce Clubhouse with the walnut board")
+	}
+	if !strings.Contains(rendered("-theme", "clubhouse"), "48;2;201;167;116") { // walnut's light square, #c9a774
 		t.Error("-theme clubhouse did not render the walnut board's colours")
+	}
+	// Brutalist is both a chrome and a board, and means plain.
+	if rendered("-theme", "brutalist") != rendered("-plain") {
+		t.Error("-theme brutalist is not plain mode")
 	}
 	var stdout, stderr bytes.Buffer
 	if err := run([]string{"-theme", "no-such-theme"}, &stdout, &stderr); err == nil {
@@ -298,6 +347,43 @@ func TestThemeShorthandSetsBothAndRejectsCombination(t *testing.T) {
 		if err := run(args, &stdout, &stderr); err == nil {
 			t.Errorf("run(%v) succeeded, want an error combining -theme with an explicit flag", args)
 		}
+	}
+}
+
+// TestPiecesLabelsAndPlainFlags: the new flags change the board, and each is a
+// real choice rather than a name that is accepted and ignored.
+func TestPiecesLabelsAndPlainFlags(t *testing.T) {
+	board := func(extra ...string) string {
+		return mustRun(t, append([]string{"-screen", "board", "-no-color", "-width", "120", "-height", "32", "-fixture", "check"}, extra...)...)
+	}
+	base := board()
+	pixel, figurine, letters := board("-pieces", "pixel"), board("-pieces", "figurine"), board("-pieces", "letters")
+	if pixel != base {
+		t.Error("pixel is not the default piece style")
+	}
+	if figurine == pixel || letters == pixel || figurine == letters {
+		t.Error("-pieces does not change the board")
+	}
+	if !strings.Contains(figurine, "♞") && !strings.Contains(figurine, "♚") {
+		t.Error("-pieces figurine drew no figurines")
+	}
+	if board("-labels=false") == base {
+		t.Error("-labels=false changes nothing on the pixel board")
+	}
+	// Labels is about the letter on a pixel piece: the figurine squares of the board
+	// do not change with it (the king beside a clock is a pixel piece still).
+	squares := func(frame string) string {
+		var rows []string
+		for _, line := range strings.Split(frame, "\n")[2:27] {
+			rows = append(rows, string([]rune(line)[:50]))
+		}
+		return strings.Join(rows, "\n")
+	}
+	if squares(board("-labels=false", "-pieces", "figurine")) != squares(figurine) {
+		t.Error("-labels changes the squares of a piece style that has no labels")
+	}
+	if board("-plain") == base {
+		t.Error("-plain changes nothing")
 	}
 }
 
@@ -402,29 +488,28 @@ func TestDialogCompositesOverBase(t *testing.T) {
 	}
 }
 
-// TestDialogsRenderASCIIUnderBrutalist is the fixture coverage
+// TestDialogsRenderASCIIInPlainMode is the fixture coverage
 // redesign/03 calls for by name: "Dialog fixtures cover every dialog
 // kind, zero/one/two actions, long body copy and ASCII rendering." The
 // other four are exercised by dialogViewFor's own content design
 // (TestScenarioReferencesResolve/-list cover every kind); this is the
-// ASCII one, checked the same way component's own brutalist tests do.
-func TestDialogsRenderASCIIUnderBrutalist(t *testing.T) {
+// ASCII one, checked the same way component's own plain tests do.
+func TestDialogsRenderASCIIInPlainMode(t *testing.T) {
 	allowed := map[string]bool{"": true, "0": true, "1": true, "2": true, "7": true, "22": true, "27": true}
 	sgr := regexp.MustCompile("\x1b\\[([0-9;]*)m")
 
 	for _, kind := range dialogKinds {
 		t.Run(kind, func(t *testing.T) {
-			out := mustRun(t, "-screen", "board", "-chrome", "brutalist", "-board-theme", "brutalist",
-				"-dialog", kind, "-width", "100", "-height", "30")
+			out := mustRun(t, "-screen", "board", "-plain", "-dialog", kind, "-width", "100", "-height", "30")
 			for i, r := range out {
 				if r > unicode.MaxASCII {
-					t.Fatalf("byte %d is %q (U+%04X) — brutalist output must be pure ASCII", i, r, r)
+					t.Fatalf("byte %d is %q (U+%04X) — plain output must be pure ASCII", i, r, r)
 				}
 			}
 			for _, m := range sgr.FindAllStringSubmatch(out, -1) {
 				for _, param := range strings.Split(m[1], ";") {
 					if !allowed[param] {
-						t.Fatalf("SGR parameter %q is a colour — brutalist may use only bold, dim and reverse", param)
+						t.Fatalf("SGR parameter %q is a colour — plain may use only bold, dim and reverse", param)
 					}
 				}
 			}
@@ -447,8 +532,10 @@ func TestLongCopyFixturesStayBoundedAndKeepPrimaryActions(t *testing.T) {
 	}
 
 	profile := mustRun(t, "-screen", "profile", "-fixture", "long-copy", "-no-color", "-width", "80", "-height", "24")
-	if !strings.Contains(profile, "CLUBHOUSE") && !strings.Contains(profile, "PARCHMENT") {
-		t.Error("the long-copy Profile fixture lost its Appearance choices")
+	for _, want := range []string{"WALNUT", "PIXEL", "AUTO", "Plain ASCII"} {
+		if !strings.Contains(profile, want) {
+			t.Errorf("the long-copy Profile fixture lost its %s choice", want)
+		}
 	}
 }
 
@@ -456,7 +543,7 @@ func TestLongCopyFixturesStayBoundedAndKeepPrimaryActions(t *testing.T) {
 // a zero-valued view struct directly through the dispatcher, independent of
 // any fixture — the totality requirement.
 func TestZeroValueScreensRenderBounded(t *testing.T) {
-	a, err := appearanceFor(lookChrome, lookBoard, "auto")
+	a, err := appearanceFor(look{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,49 +632,47 @@ func compareGolden(t *testing.T, name, got string) {
 // receive, not out of any intermediate, so a renderer that bypasses the canvas
 // cannot pass by accident.
 //
-// Every scenario is rendered under every coloured chrome theme and every
-// board theme, since a hole usually hides in one combination (the bracketed
-// and dotted boards paint no square backgrounds of their own). ASCII-only
-// chrome is the plain mode and is deliberately colourless, so it is excluded.
+// Every scenario is rendered under every board in every piece style, with and
+// without labels, since a hole usually hides in one combination. Plain mode is
+// deliberately colourless, so it is excluded.
 func TestEveryCellHasAnExplicitBackground(t *testing.T) {
 	for _, sc := range scenarios() {
-		if c, _ := theme.ChromeByName(sc.Chrome); c.ASCIIOnly {
+		if sc.Plain {
 			continue
 		}
-		for _, chrome := range theme.ChromeAll() {
-			if chrome.ASCIIOnly {
-				continue
-			}
-			for _, board := range theme.BoardNames() {
-				sc := sc
-				sc.Chrome, sc.Board = chrome.Name, board
-				w, h := sc.Width, sc.Height
-				if w <= 0 {
-					w = 100
-				}
-				if h <= 0 {
-					h = 30
-				}
-				out, err := renderScenario(sc)
-				if err != nil {
-					t.Fatal(err)
-				}
-				cv := canvas.FromANSI(out, w, h)
-				var holes []string
-				for y := 0; y < h; y++ {
-					for x := 0; x < w; x++ {
-						if cv.At(x, y).Bg == "" {
-							holes = append(holes, fmt.Sprintf("(%d,%d)", x, y))
+		for _, board := range theme.PaletteNames() {
+			for _, pieces := range theme.PieceStyleNames() {
+				for _, noLabels := range []bool{false, true} {
+					sc := sc
+					sc.Board, sc.Pieces, sc.NoLabels = board, pieces, noLabels
+					w, h := sc.Width, sc.Height
+					if w <= 0 {
+						w = 100
+					}
+					if h <= 0 {
+						h = 30
+					}
+					out, err := renderScenario(sc)
+					if err != nil {
+						t.Fatal(err)
+					}
+					cv := canvas.FromANSI(out, w, h)
+					var holes []string
+					for y := 0; y < h; y++ {
+						for x := 0; x < w; x++ {
+							if cv.At(x, y).Bg == "" {
+								holes = append(holes, fmt.Sprintf("(%d,%d)", x, y))
+							}
 						}
 					}
-				}
-				if len(holes) > 0 {
-					first := holes
-					if len(first) > 8 {
-						first = first[:8]
+					if len(holes) > 0 {
+						first := holes
+						if len(first) > 8 {
+							first = first[:8]
+						}
+						t.Errorf("%s on the %s board with %s pieces (no labels %v): %d of %d cells have no background, first at %s\n%s",
+							sc.Name, board, pieces, noLabels, len(holes), w*h, strings.Join(first, " "), ansi.Strip(out))
 					}
-					t.Errorf("%s under %s chrome with the %s board: %d of %d cells have no background, first at %s\n%s",
-						sc.Name, chrome.Name, board, len(holes), w*h, strings.Join(first, " "), ansi.Strip(out))
 				}
 			}
 		}
@@ -673,7 +758,9 @@ func TestColorsFlagDownsamplesLikeBubbleTea(t *testing.T) {
 func TestSeparatorsAreSingleSpaced(t *testing.T) {
 	doubled := regexp.MustCompile(`[A-Za-z] {2,}·|· {2,}[A-Za-z]`)
 	for _, sc := range scenarios() {
-		if sc.Chrome == "brutalist" {
+		// Plain mode and letter pieces draw letters and dots on the board's own
+		// grid, which has air between them by design.
+		if sc.Plain || sc.Pieces == "letters" {
 			continue
 		}
 		out, err := renderScenario(sc)
@@ -731,7 +818,7 @@ func TestNoStaleSixInTheGallery(t *testing.T) {
 	}
 }
 
-// playBudget is the byte ceiling on a Play or setup frame up to 120x32 in
+// playBudget is the byte ceiling on a Play, setup or Profile frame up to 120x32 in
 // truecolor, and playBudgetWide on a larger terminal's (whose hero knight has
 // four times the pixels). The hero's half-block cells each carry their own
 // colour, which is most of it; the redesign's hard ceiling for any frame is 40 KB.
@@ -740,12 +827,12 @@ const (
 	playBudgetWide = 40 << 10
 )
 
-// TestPlayFramesStayUnderBudget renders the Play and setup frames at the sizes
+// TestPlayFramesStayUnderBudget renders the Play, setup and Profile frames at the sizes
 // they are judged at and logs their bytes in both colour depths, so a creeping
 // change shows in the log long before it reaches the budget.
 func TestPlayFramesStayUnderBudget(t *testing.T) {
 	for _, sc := range scenarios() {
-		if (sc.Screen != view.ScreenPlay && sc.Screen != view.ScreenSetup) || sc.Chrome != lookChrome {
+		if (sc.Screen != view.ScreenPlay && sc.Screen != view.ScreenSetup && sc.Screen != view.ScreenProfile) || sc.Plain {
 			continue
 		}
 		t.Run(sc.Name, func(t *testing.T) {
