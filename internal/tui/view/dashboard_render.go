@@ -165,9 +165,7 @@ func renderShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registr
 		}
 
 		bodyRect := canvas.Rect{X: in.X, Y: in.Y + shellChromeRows, W: in.W, H: max(0, in.H-shellChromeRows-1)}
-		s := newSurface(a, bodyRect.X, bodyRect.Y, bodyRect.W, bodyRect.H, reg)
-		body(s)
-		s.placeOn(cv)
+		body(newSurface(a, cv.Window(bodyRect), reg))
 
 		cv.PasteANSI(in.X, in.Y+in.H-1, component.RenderKeybar(a.Chrome, sh.Hints, in.W))
 	})
@@ -370,7 +368,7 @@ func setupFieldDefaults(c component.Control, id focus.ID, title string) componen
 func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
 	return paintFrame(a, "PLAY / NEW BOT GAME", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
-		s := newSurface(a, in.X, in.Y, in.W, in.H, r)
+		s := newSurface(a, cv.Window(in), r)
 
 		start := setupFieldDefaults(v.Start, "setup.start", "START")
 		if start.Variant == component.Ordinary {
@@ -385,7 +383,6 @@ func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 
 		cardGrid(s, fields, canvas.Rect{W: s.W(), H: max(1, s.H()-1)})
 		s.Text(0, s.H()-1, hint(a, "arrows move", "left/right change", "enter choose", "esc back"), s.styles.Dim)
-		s.placeOn(cv)
 	})
 }
 
@@ -405,7 +402,7 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 	r := optionalRegistry(reg)
 	fit := ComputeBoardFit(a.Size, w, h)
 	return paintFrame(a, "GAME OVER", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
-		s := newSurface(a, in.X, in.Y, in.W, in.H, r)
+		s := newSurface(a, cv.Window(in), r)
 
 		s.TextCentred(0, 1, s.W(), a.Chrome.Headline(v.Headline), s.styles.Heading)
 		s.TextCentred(0, 2, s.W(), v.Detail, s.styles.Dim)
@@ -428,7 +425,6 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 		cardGrid(s, v.Actions, canvas.Rect{X: rx, Y: top + recordRows, W: side, H: actionRows})
 
 		s.Text(0, s.H()-1, hint(a, "arrows choose", "enter select"), s.styles.Dim)
-		s.placeOn(cv)
 	})
 }
 

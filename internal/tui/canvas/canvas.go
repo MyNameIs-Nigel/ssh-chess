@@ -88,18 +88,28 @@ func (r Rect) Empty() bool { return r.W <= 0 || r.H <= 0 }
 
 // Canvas is a w-by-h grid of cells. The zero value is a 0x0 canvas on which
 // every operation is a no-op.
+//
+// A canvas may be a window onto part of another (Window): it shares the
+// parent's cells, addresses them from its own 0,0, and clips every write to
+// its own bounds, so a region of a screen can be drawn with local coordinates
+// and cannot touch anything outside itself.
 type Canvas struct {
 	w, h   int
 	cells  []Cell
+	stride int // width of the root canvas whose cells these are
+	ox, oy int // this canvas's top-left within the root
 	ground Style
 	plain  bool
 }
+
+// idx is the position of local cell x,y in the shared cell slice.
+func (c *Canvas) idx(x, y int) int { return (c.oy+y)*c.stride + c.ox + x }
 
 // New returns a w-by-h canvas with every cell a blank in ground. ground.Fg is
 // also the ink that text drawn with no foreground of its own takes.
 func New(w, h int, ground Style) *Canvas {
 	w, h = max(0, w), max(0, h)
-	c := &Canvas{w: w, h: h, cells: make([]Cell, w*h), ground: ground}
+	c := &Canvas{w: w, h: h, cells: make([]Cell, w*h), stride: w, ground: ground}
 	for i := range c.cells {
 		c.cells[i] = Cell{Glyph: " ", Style: ground}
 	}
@@ -112,6 +122,22 @@ func NewPlain(w, h int) *Canvas {
 	c.plain = true
 	return c
 }
+
+// Window returns a canvas over the part of c inside r (clamped to c), sharing
+// c's cells: drawing on it draws on c, in coordinates local to r and clipped to
+// it. No cells are copied. Windows nest. A window that falls outside c is
+// empty.
+func (c *Canvas) Window(r Rect) *Canvas {
+	x0, y0 := max(r.X, 0), max(r.Y, 0)
+	x1, y1 := min(r.X+r.W, c.w), min(r.Y+r.H, c.h)
+	w, h := max(0, x1-x0), max(0, y1-y0)
+	return &Canvas{w: w, h: h, cells: c.cells, stride: c.stride,
+		ox: c.ox + x0, oy: c.oy + y0, ground: c.ground, plain: c.plain}
+}
+
+// Origin is where this canvas's top-left cell sits in the root canvas it is a
+// window of: the screen position, for a window onto a whole frame.
+func (c *Canvas) Origin() (x, y int) { return c.ox, c.oy }
 
 // NewLike returns a blank w-by-h canvas with c's ground and colour mode, for
 // drawing a part that is then placed with Overlay.
@@ -138,7 +164,7 @@ func (c *Canvas) At(x, y int) Cell {
 	if !c.in(x, y) {
 		return Cell{}
 	}
-	return c.cells[y*c.w+x]
+	return c.cells[c.idx(x, y)]
 }
 
 func (c *Canvas) in(x, y int) bool { return x >= 0 && y >= 0 && x < c.w && y < c.h }
@@ -148,7 +174,7 @@ func (c *Canvas) put(x, y int, glyph string, st Style) {
 	if !c.in(x, y) {
 		return
 	}
-	cell := &c.cells[y*c.w+x]
+	cell := &c.cells[c.idx(x, y)]
 	cell.Glyph = glyph
 	cell.Attr = st.Attr
 	cell.Fg = st.Fg
@@ -166,7 +192,7 @@ func (c *Canvas) put(x, y int, glyph string, st Style) {
 func (c *Canvas) Fill(r Rect, st Style) {
 	for y := max(r.Y, 0); y < min(r.Y+r.H, c.h); y++ {
 		for x := max(r.X, 0); x < min(r.X+r.W, c.w); x++ {
-			c.cells[y*c.w+x] = Cell{Glyph: " ", Style: st}
+			c.cells[c.idx(x, y)] = Cell{Glyph: " ", Style: st}
 		}
 	}
 }
@@ -176,7 +202,7 @@ func (c *Canvas) Fill(r Rect, st Style) {
 func (c *Canvas) FillBG(r Rect, bg theme.Color) {
 	for y := max(r.Y, 0); y < min(r.Y+r.H, c.h); y++ {
 		for x := max(r.X, 0); x < min(r.X+r.W, c.w); x++ {
-			c.cells[y*c.w+x].Bg = bg
+			c.cells[c.idx(x, y)].Bg = bg
 		}
 	}
 }
@@ -265,7 +291,7 @@ func (c *Canvas) Overlay(src *Canvas, x, y int) {
 			if dx < 0 || dx >= c.w {
 				continue
 			}
-			c.cells[dy*c.w+dx] = src.cells[sy*src.w+sx]
+			c.cells[c.idx(dx, dy)] = src.cells[src.idx(sx, sy)]
 		}
 	}
 }

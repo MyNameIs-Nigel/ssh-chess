@@ -265,6 +265,21 @@ func TestThemeShorthandSetsBothAndRejectsCombination(t *testing.T) {
 		t.Fatal("-theme neon did not produce the same output as -chrome neon -board-theme neon")
 	}
 
+	// A chrome with no same-named board gets the default board.
+	club := mustRun(t, "-screen", "board", "-theme", "clubhouse", "-no-color", "-width", "100", "-height", "30")
+	explicit := mustRun(t, "-screen", "board", "-chrome", "clubhouse", "-board-theme", "walnut", "-no-color", "-width", "100", "-height", "30")
+	if club != explicit {
+		t.Fatal("-theme clubhouse did not produce clubhouse chrome with the walnut board")
+	}
+	coloured := mustRun(t, "-screen", "board", "-theme", "clubhouse", "-width", "100", "-height", "30")
+	if !strings.Contains(coloured, "48;2;201;167;116") { // walnut's light square, #c9a774
+		t.Error("-theme clubhouse did not render the walnut board's colours")
+	}
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"-theme", "no-such-theme"}, &stdout, &stderr); err == nil {
+		t.Error("-theme with an unknown name must still fail")
+	}
+
 	for _, args := range [][]string{
 		{"-theme", "neon", "-chrome", "ivory"},
 		{"-theme", "neon", "-board-theme", "ivory"},

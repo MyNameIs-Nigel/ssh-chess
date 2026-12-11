@@ -280,3 +280,72 @@ func TestRectInset(t *testing.T) {
 		t.Errorf("over-inset = %+v, want empty with non-negative size", got)
 	}
 }
+
+func TestWindowSharesCellsAndClipsToItself(t *testing.T) {
+	root := New(10, 5, gnd)
+	w := root.Window(Rect{X: 2, Y: 1, W: 4, H: 3})
+	if w.W() != 4 || w.H() != 3 {
+		t.Fatalf("window size = %dx%d, want 4x3", w.W(), w.H())
+	}
+	if x, y := w.Origin(); x != 2 || y != 1 {
+		t.Fatalf("Origin = %d,%d, want 2,1", x, y)
+	}
+	// Local coordinates; the overrun is clipped to the window, not the root.
+	if end := w.Text(1, 0, "abcdefgh", gnd); end != 9 {
+		t.Errorf("Text returned %d, want 9", end)
+	}
+	w.Text(-1, 1, "xyz", gnd)
+	w.Text(0, 3, "below", gnd) // outside the window, inside the root
+	w.Fill(Rect{X: 3, Y: 2, W: 9, H: 9}, Style{Fg: brass, Bg: lift})
+	w.HRule(0, 2, 9, "=", gnd)
+	wantRows(t, root,
+		"          ",
+		"   abc    ",
+		"  yz      ",
+		"  ====    ", // the Fill hit only in-window cells; HRule then ran to the window's edge
+		"          ",
+	)
+	// The window is a view, not a copy.
+	if got := root.At(3, 1).Glyph; got != "a" {
+		t.Errorf("root cell 3,1 = %q, want a", got)
+	}
+	if root.At(2, 1).Glyph != " " || root.At(6, 1).Glyph != " " {
+		t.Error("a window write leaked outside it")
+	}
+}
+
+func TestWindowsNestAndOverlayAndSerialise(t *testing.T) {
+	root := New(8, 4, gnd)
+	outer := root.Window(Rect{X: 1, Y: 1, W: 6, H: 3})
+	inner := outer.Window(Rect{X: 2, Y: 1, W: 9, H: 9}) // clamped to the outer window
+	if inner.W() != 4 || inner.H() != 2 {
+		t.Fatalf("nested window = %dx%d, want 4x2", inner.W(), inner.H())
+	}
+	if x, y := inner.Origin(); x != 3 || y != 2 {
+		t.Fatalf("nested Origin = %d,%d, want 3,2", x, y)
+	}
+	part := New(2, 1, Style{Fg: ink, Bg: lift})
+	part.Text(0, 0, "ok", gnd)
+	inner.Overlay(part, 3, 1) // second cell hangs off the window edge
+	inner.Text(0, 0, "hi", gnd)
+	wantRows(t, root, "        ", "        ", "   hi   ", "      o ")
+	empty := root.Window(Rect{X: 100, Y: 100, W: 3, H: 3})
+	empty.Text(0, 0, "x", gnd)
+	if empty.W() != 0 || empty.String() != "" {
+		t.Errorf("an off-canvas window must be empty, got %dx%d %q", empty.W(), empty.H(), empty.String())
+	}
+	// A window serialises only itself.
+	if got := stripSGR(outer.Window(Rect{X: 2, Y: 1, W: 2, H: 1}).String()); got != "hi" {
+		t.Errorf("window String = %q, want hi", got)
+	}
+}
+
+func TestWindowBlitAndPasteStayInside(t *testing.T) {
+	root := New(6, 3, gnd)
+	w := root.Window(Rect{X: 1, Y: 1, W: 3, H: 1})
+	p := NewPixels(5, 4)
+	p.Rect(0, 0, 5, 4, "#ff0000")
+	w.Blit(p, 0, 0)
+	w.PasteANSI(0, 0, "abcdef\nsecond")
+	wantRows(t, root, "      ", " abc  ", "      ")
+}

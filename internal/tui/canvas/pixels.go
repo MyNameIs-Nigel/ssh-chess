@@ -63,7 +63,7 @@ func (c *Canvas) Blit(p *Pixels, x, y int) {
 				continue
 			}
 			top, bot := p.Get(col, 2*row), p.Get(col, 2*row+1)
-			cell := &c.cells[(y+row)*c.w+x+col]
+			cell := &c.cells[c.idx(x+col, y+row)]
 			switch {
 			case top == "" && bot == "":
 				continue

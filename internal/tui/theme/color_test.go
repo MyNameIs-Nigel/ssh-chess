@@ -46,3 +46,18 @@ func TestMix(t *testing.T) {
 		t.Errorf("Mix with an unset second colour = %q, want the first unchanged", got)
 	}
 }
+
+func TestContrastHelpers(t *testing.T) {
+	if got := ContrastRatio("#000000", "#ffffff"); got < 20.9 || got > 21.1 {
+		t.Errorf("black on white = %.2f, want 21", got)
+	}
+	if got := ContrastRatio("#777777", "#777777"); got != 1 {
+		t.Errorf("a colour on itself = %.2f, want 1", got)
+	}
+	if got := Contrasting("#c9a774", "#fff9ec", "#231c17"); got != "#231c17" {
+		t.Errorf("on light walnut the dark piece colour reads better, got %s", got)
+	}
+	if got := Contrasting("#86583a", "#fff9ec", "#231c17"); got != "#fff9ec" {
+		t.Errorf("on dark walnut the light colour reads better, got %s", got)
+	}
+}

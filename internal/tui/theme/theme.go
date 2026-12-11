@@ -113,6 +113,14 @@ type BoardTheme struct {
 
 	Pieces  PieceSet
 	Squares SquareStyle
+
+	// TintStates makes every square state a tint of the square itself rather
+	// than a flat colour: Selected, LastMove and CheckSquare become the colour
+	// each square is mixed toward (55%, 38% and 75%), so a highlight keeps the
+	// light/dark checker underneath it. A legal destination is not tinted; an
+	// empty one carries a dot, an occupied one (a capture) a light LegalMove
+	// wash.
+	TintStates bool
 }
 
 // BoardSize is a preferred maximum square geometry. It is preference data;

@@ -57,10 +57,9 @@ const (
 
 // ── walnut ──────────────────────────────────────────────────────────────────
 // The default board: light and dark walnut squares, ivory and espresso
-// pieces. Square-state colours are flat until the sprite board lands
-// (docs/redesign-v2 PR 2), which tints each square toward brass instead —
-// these are the nearest single colour that reads on both a light and a dark
-// square.
+// pieces. State colours are tint targets (TintStates): a selected square is
+// its own colour mixed 55% toward brass, the last move 38%, check 75% toward
+// red. The sprite board (docs/redesign-v2 PR 2) adds corner notches on top.
 const (
 	walnutLightSqC = "#c9a774"
 	walnutDarkSqC  = "#86583a"
@@ -68,7 +67,7 @@ const (
 	walnutDarkPC   = "#231c17"
 	walnutSelC     = "#e8b860"
 	walnutLegalC   = "#8a9a5b"
-	walnutLastC    = "#b08d4c"
+	walnutLastC    = "#e8b860"
 	walnutCheckC   = "#d8432f"
 )
 
@@ -209,6 +208,7 @@ func init() {
 		CheckSquare: walnutCheckC,
 		Pieces:      PieceSet{Solid: solidPieces, Letter: letterPieces, Empty: " "},
 		Squares:     SquareTinted,
+		TintStates:  true,
 	})
 
 	registerChrome(ChromeTheme{

@@ -89,7 +89,7 @@ drawing code asked for, so the same code paints both.
 `internal/tui/canvas` is a pure `w×h` grid of cells: one single-width glyph, a foreground, a
 background and bold/faint/reverse each. A wide glyph is replaced by one `?` per column it would
 have taken. Operations: `Fill`, `FillBG`, `Text` (clipped), `TextRight`, `TextCentred`, `Box`,
-`HRule`, `Overlay` (a sub-canvas, opaque — how dialogs and cards are placed), `Blit` of a
+`HRule`, `Overlay` (a sub-canvas, opaque — how dialogs are placed), `Window` (a clipped, zero-copy view of part of a canvas), `Blit` of a
 half-block `Pixels` layer, and `PasteANSI`, the adapter that lets a string renderer draw onto a
 canvas. `String()` writes SGR only where the style changes between neighbours, as a delta where it
 can, and closes every row.
@@ -100,8 +100,9 @@ an empty background is *transparent*, keeping whatever is underneath — which i
 `PasteANSI` treats a string run left on the terminal default. The no-holes test reads every
 gallery scenario back out of the final string and requires an explicit background on every cell.
 
-Dashboard pages draw natively (`surface`: a body-sized canvas plus its screen origin, so overruns
-clip and hitboxes translate). The board and legacy menus are still assembled as strings and pass
+Dashboard pages draw natively on a `surface`: a `canvas.Window` onto the frame (shared cells,
+local coordinates, writes clipped to the window), so overruns clip, nothing is copied, and
+hitboxes translate by the window's origin. The board and legacy menus are still assembled as strings and pass
 through `frame`, which pastes them; PR 2 and PR 3 retire that bridge.
 
 ### Focus
@@ -151,8 +152,10 @@ B  .....##.....   N  ......#.#...   P  ............
 | Check | Square mixed 75% toward `#d8432f` |
 
 Precedence is the existing one (check > selected > legal > last move > cursor-only > base); the
-cursor is drawn over whatever wins. Until PR 2 the Walnut board carries flat approximations of
-these colours.
+cursor is drawn over whatever wins. Until PR 2 the Walnut board draws the tints (selected 55%, last
+move 38%, check 75%, a 30% green wash on an occupied legal square, a dot on an empty one) as
+whole-square fills, and marks the cursor with `[` `]` brackets on the square's middle row; the
+notches replace the brackets in PR 2. Reverse video is never used on a tinted board.
 
 ## Screens
 
@@ -232,7 +235,7 @@ scenarios.
 
 The foundation, plus the dashboard losing its worst bugs *without* layout change.
 
-- `internal/tui/canvas`: cell grid, `Fill`/`Text`/`Box`/`HRule`/`Overlay`/`Blit`/`PasteANSI`,
+- `internal/tui/canvas`: cell grid, `Fill`/`Text`/`Box`/`HRule`/`Overlay`/`Window`/`Blit`/`PasteANSI`,
   run-grouped serialisation, plain mode.
 - `clubhouse` chrome and `walnut` board registered and made the defaults for new players; the token
   ladder added to every coloured theme; stored `ivory`/`phosphor`/… players keep their look.
@@ -256,8 +259,10 @@ assembly it replaced; 80×24 still renders every screen.
 - A byte-count benchmark in the gallery tests: a Large frame stays under 40 KB.
 
 *Acceptance:* all six pieces distinguishable at a glance in a gallery sheet; every overlay visible on
-both square colours; a move repaints ≤ 6 board rows and a clock tick ≤ 4 (counted from consecutive
-frames); Standard and Compact keep figurines; the cursor never hides a piece.
+both square colours; between consecutive frames a clock tick changes only clock cells, and a move
+changes only the from/to squares, the previous last-move squares, the move list and the clocks
+(asserted on a cell diff of two rendered canvases, which is what Bubble Tea v2's cell-diff renderer
+turns into bytes); Standard and Compact keep figurines; the cursor never hides a piece.
 
 ### PR 3 — Play  (`redesign-v2-03-play`)
 
@@ -287,7 +292,10 @@ idempotent; Profile is complete at 80×24; selecting a preview applies it on the
   ASCII/plain pass; goldens and README media regenerated through `tui.mjs`.
 
 *Acceptance:* every screen in the gallery manifest at 80×24 and 120×32 in Clubhouse and Plain;
-the media in `docs/media` and the README images regenerated and committed.
+the media in `docs/media` and the README images regenerated and committed; no production code calls
+`PasteANSI` or `FromANSI` (the string bridge — `frame`, the dialog's re-read of its base frame, tabs,
+keybar, help and the legacy rows — exists only for tests, or is deleted); plain mode has no doubled
+borders where a card touches the frame (the brutalist setup and profile pages show `||` today).
 
 ## What this supersedes
 

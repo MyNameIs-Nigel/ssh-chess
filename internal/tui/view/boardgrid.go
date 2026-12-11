@@ -124,7 +124,7 @@ func renderGridCell(v BoardView, a theme.Appearance, sq, cw, ch, cellRow int) st
 		}
 	} else if st == stateLegal && center {
 		glyph = a.Chrome.Glyph("dot")
-		fg = a.Board.LegalMove
+		fg = legalDotInk(a, stateColor(a, st, light, false))
 	}
 
 	switch a.SquareStyle() {
@@ -162,7 +162,18 @@ func renderGridCell(v BoardView, a theme.Appearance, sq, cw, ch, cellRow int) st
 		if center {
 			text = glyph
 		}
-		return a.BoardFgBg(fg, stateColor(a, st, light)).Reverse(reverse).Render(centerLabel(text, cw))
+		bg := stateColor(a, st, light, !p.IsEmpty())
+		if cursor && center {
+			// The cursor is a pair of brackets at the square's edges on its
+			// middle row, never reverse video: inverting swaps the piece and
+			// square colours, which is what painted a bright band across the
+			// square and hid the piece.
+			ink := cursorInk(a, bg)
+			return a.BoardFgBg(ink, bg).Bold(true).Render("[") +
+				a.BoardFgBg(fg, bg).Render(centerLabel(text, max(0, cw-2))) +
+				a.BoardFgBg(ink, bg).Bold(true).Render("]")
+		}
+		return a.BoardFgBg(fg, bg).Render(centerLabel(text, cw))
 	}
 }
 

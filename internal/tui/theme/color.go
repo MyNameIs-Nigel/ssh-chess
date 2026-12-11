@@ -56,3 +56,34 @@ func Mix(a, b Color, t float64) Color {
 	lerp := func(x, y uint8) uint8 { return uint8(math.Round(float64(x)*(1-t) + float64(y)*t)) }
 	return RGBColor(lerp(ar, br), lerp(ag, bg), lerp(ab, bb))
 }
+
+// Luminance is the WCAG relative luminance of c, 0 (black) to 1 (white). A
+// colour that is not #rrggbb has none and reads as 0.
+func Luminance(c Color) float64 {
+	r, g, b, _ := c.RGB()
+	ch := func(v uint8) float64 {
+		f := float64(v) / 255
+		if f <= 0.03928 {
+			return f / 12.92
+		}
+		return math.Pow((f+0.055)/1.055, 2.4)
+	}
+	return 0.2126*ch(r) + 0.7152*ch(g) + 0.0722*ch(b)
+}
+
+// ContrastRatio is the WCAG contrast ratio of two colours, 1 to 21.
+func ContrastRatio(a, b Color) float64 {
+	la, lb := Luminance(a), Luminance(b)
+	if la < lb {
+		la, lb = lb, la
+	}
+	return (la + 0.05) / (lb + 0.05)
+}
+
+// Contrasting returns whichever of a and b reads better on bg.
+func Contrasting(bg, a, b Color) Color {
+	if ContrastRatio(bg, a) >= ContrastRatio(bg, b) {
+		return a
+	}
+	return b
+}

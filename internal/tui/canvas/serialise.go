@@ -27,7 +27,7 @@ func (c *Canvas) String() string {
 		}
 		var cur, curRaw Style
 		for x := 0; x < c.w; x++ {
-			cell := &c.cells[y*c.w+x]
+			cell := &c.cells[c.idx(x, y)]
 			if cell.Style != curRaw {
 				next := c.wire(cell.Style)
 				if next != cur {

@@ -1,7 +1,6 @@
 package theme
 
 import (
-	"math"
 	"strings"
 	"testing"
 	"unicode"
@@ -450,26 +449,6 @@ func TestClubhouseIsTheDocumentedPalette(t *testing.T) {
 	}
 }
 
-func luminance(c Color) float64 {
-	r, g, b, _ := c.RGB()
-	ch := func(v uint8) float64 {
-		f := float64(v) / 255
-		if f <= 0.03928 {
-			return f / 12.92
-		}
-		return math.Pow((f+0.055)/1.055, 2.4)
-	}
-	return 0.2126*ch(r) + 0.7152*ch(g) + 0.0722*ch(b)
-}
-
-func contrast(a, b Color) float64 {
-	la, lb := luminance(a), luminance(b)
-	if la < lb {
-		la, lb = lb, la
-	}
-	return (la + 0.05) / (lb + 0.05)
-}
-
 // TestClubhouseTextIsLegible holds every text token to a WCAG ratio on the
 // ground it is drawn on. Body text and anything a player must read to act
 // (ink, subtle, muted, the semantic colours) clears AA; Faint is the one
@@ -485,13 +464,13 @@ func TestClubhouseTextIsLegible(t *testing.T) {
 		{"Accent", c.Accent, 7}, {"Good", c.Good, 4.5}, {"Warn", c.Warn, 4.5}, {"Danger", c.Danger, 4.5},
 		{"Faint", c.Faint, 3},
 	} {
-		if got := contrast(tc.fg, c.Panel); got < tc.min {
+		if got := ContrastRatio(tc.fg, c.Panel); got < tc.min {
 			t.Errorf("%s on the ground is %.2f:1, want >= %.1f:1", tc.name, got, tc.min)
 		}
 	}
 	// A focused card sits on Lift: what is read there must still clear AA.
 	for name, fg := range map[string]Color{"Ink": c.Ink, "Subtle": c.Subtle, "Accent": c.Accent, "Dim": c.Dim} {
-		if got := contrast(fg, c.Lift); got < 4.5 {
+		if got := ContrastRatio(fg, c.Lift); got < 4.5 {
 			t.Errorf("%s on Lift is %.2f:1, want >= 4.5:1", name, got)
 		}
 	}

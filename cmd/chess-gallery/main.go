@@ -102,7 +102,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&o.boardSize, "board-size", "auto", "preferred board size: "+strings.Join(theme.BoardSizeNames(), ", "))
 	fs.StringVar(&o.mode, "mode", "live", "gameplay presentation mode (board screen only): "+strings.Join(modeNames(), ", "))
 	fs.StringVar(&o.dialog, "dialog", "none", "composite a dialog over the base screen: none, "+strings.Join(dialogKinds, ", "))
-	fs.StringVar(&o.theme, "theme", "", "deprecated: shorthand for -chrome and -board-theme together")
+	fs.StringVar(&o.theme, "theme", "", "deprecated: shorthand for -chrome and the board of the same name (the default board where there is none, as for clubhouse)")
 	fs.IntVar(&o.width, "width", 100, "terminal width")
 	fs.IntVar(&o.height, "height", 30, "terminal height")
 	fs.BoolVar(&o.noColor, "no-color", false, "strip all ANSI before writing")
@@ -123,7 +123,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("-theme cannot be combined with -chrome or -board-theme")
 		}
 		o.chrome = o.theme
-		o.boardTheme = o.theme
+		o.boardTheme = shorthandBoard(o.theme)
 	}
 
 	if o.all {
@@ -174,6 +174,19 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	_, err = fmt.Fprintln(stdout, finish(out, o.noColor))
 	return err
+}
+
+// shorthandBoard is the board -theme NAME selects: the board of that name, or
+// the default board when NAME is a chrome with no board of its own (clubhouse's
+// board is walnut). An unknown name passes through so the usual error names it.
+func shorthandBoard(name string) string {
+	if _, ok := theme.BoardByName(name); ok {
+		return name
+	}
+	if _, ok := theme.ChromeByName(name); ok {
+		return theme.DefaultBoard().Name
+	}
+	return name
 }
 
 // appearanceFor composes a chrome theme, a board theme and a size into one

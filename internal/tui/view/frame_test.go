@@ -114,7 +114,7 @@ func TestCardHitboxIsItsFullRectangle(t *testing.T) {
 	}
 	for _, w := range []int{80, 100} {
 		reg := hitbox.New()
-		s := newSurface(a, 3, 5, w, 20, reg)
+		s := newSurface(a, canvas.NewFor(a.Chrome, 3+w, 5+20).Window(canvas.Rect{X: 3, Y: 5, W: w, H: 20}), reg)
 		cardGrid(s, controls, s.bounds())
 		for _, c := range controls {
 			r, n := bbox(reg, string(c.ID), 3+w, 5+20)
@@ -147,7 +147,7 @@ func TestCardHitboxIsItsFullRectangle(t *testing.T) {
 func TestHitboxesAreClippedToTheVisibleBody(t *testing.T) {
 	a := defaultAppearance()
 	reg := hitbox.New()
-	s := newSurface(a, 0, 10, 60, 7, reg)
+	s := newSurface(a, canvas.NewFor(a.Chrome, 60, 40).Window(canvas.Rect{Y: 10, W: 60, H: 7}), reg)
 	cardGrid(s, []component.Control{
 		{ID: "one", Title: "ONE"}, {ID: "two", Title: "TWO"}, {ID: "three", Title: "THREE"},
 	}, canvas.Rect{W: 60, H: 30}) // 1 column at width 60; cards are 5 high -> 3rd is cut

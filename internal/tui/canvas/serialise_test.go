@@ -141,7 +141,7 @@ func TestSerialiseParseRoundTrip(t *testing.T) {
 		c := New(w, h, Style{})
 		for y := 0; y < h; y++ {
 			for x := 0; x < w; x++ {
-				c.cells[y*w+x] = Cell{
+				c.cells[c.idx(x, y)] = Cell{
 					Glyph: glyphs[rng.Intn(len(glyphs))],
 					Style: Style{Fg: cols[rng.Intn(len(cols))], Bg: cols[rng.Intn(len(cols))], Attr: Attr(rng.Intn(8))},
 				}

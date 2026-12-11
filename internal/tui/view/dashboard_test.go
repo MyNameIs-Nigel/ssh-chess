@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
@@ -46,7 +47,7 @@ func TestCardGridFocusOrderStableAcrossReflow(t *testing.T) {
 
 	order := func(w int) []focus.ID {
 		reg := hitbox.New()
-		s := newSurface(defaultAppearance(), 0, 0, w, 20, reg)
+		s := newSurface(defaultAppearance(), canvas.NewFor(defaultAppearance().Chrome, w, 20), reg)
 		cardGrid(s, controls, s.bounds())
 		return readingOrder(reg, w, 20)
 	}
