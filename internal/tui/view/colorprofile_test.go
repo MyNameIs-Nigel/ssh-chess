@@ -22,7 +22,7 @@ import (
 // quantise is c as an ANSI256 terminal shows it.
 func quantise(c theme.Color) theme.Color {
 	r, g, b, _ := c.RGB()
-	out := colorprofile.ANSI256.Convert(ansi.TrueColor(uint32(r)<<16 | uint32(g)<<8 | uint32(b)))
+	out := colorprofile.ANSI256.Convert(ansi.RGBColor{R: r, G: g, B: b})
 	rr, gg, bb, _ := out.RGBA()
 	return theme.RGBColor(uint8(rr>>8), uint8(gg>>8), uint8(bb>>8))
 }

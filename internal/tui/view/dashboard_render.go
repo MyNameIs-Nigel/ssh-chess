@@ -121,19 +121,6 @@ func cardGrid(s surface, controls []component.Control, r canvas.Rect) int {
 	return y - r.Y
 }
 
-// shellOrigin is the top-left of a dashboard page's interior, given the
-// terminal width — the same centring-pad-plus-border arithmetic boardOrigin
-// uses, kept beside renderShell for the same reason: the two cannot drift
-// apart without a test noticing.
-func shellOrigin(w int) (x, y int) {
-	cw := contentWidth(w)
-	pad := 0
-	if cw < w {
-		pad = (w - cw) / 2
-	}
-	return pad + 1, 1
-}
-
 // shellChromeRows is what the shell takes above a page's body: the identity
 // row, the two-row tab strip and a blank row. One more row at the foot holds
 // the key bar.

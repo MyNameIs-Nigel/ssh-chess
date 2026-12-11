@@ -42,21 +42,6 @@ func FormatClock(ms int64, untimed, asciiOnly bool) string {
 	}
 }
 
-// clockStyle emphasises the running clock and warns on a low one.
-func clockStyle(a theme.Appearance, ms int64, untimed, active bool) string {
-	text := FormatClock(ms, untimed, a.ASCIIOnly())
-	switch {
-	case !untimed && ms <= 0:
-		return a.Chrome.DangerStyle().Render(text)
-	case !untimed && ms < 10000:
-		return a.Chrome.DangerStyle().Render(text)
-	case active:
-		return a.Chrome.InkStyle().Bold(true).Render(text)
-	default:
-		return a.Chrome.DimStyle().Render(text)
-	}
-}
-
 // FormatRecord renders a win/loss/draw tally.
 func FormatRecord(r RecordLine) string {
 	return fmt.Sprintf("%dW · %dL · %dD", r.Wins, r.Losses, r.Draws)

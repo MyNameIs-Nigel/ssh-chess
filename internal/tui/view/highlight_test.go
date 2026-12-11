@@ -1,7 +1,6 @@
 package view
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
@@ -116,19 +115,6 @@ func TestCursorIsAnOverlay(t *testing.T) {
 			}
 		}
 	}
-}
-
-var sgrPattern = regexp.MustCompile("\x1b\\[([0-9;]*)m")
-
-func hasSGRParam(s, want string) bool {
-	for _, m := range sgrPattern.FindAllStringSubmatch(s, -1) {
-		for _, p := range strings.Split(m[1], ";") {
-			if p == want {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // TestBrutalistStatesAreDistinguishableWithoutColour is the accessibility

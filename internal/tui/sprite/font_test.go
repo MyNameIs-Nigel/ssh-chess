@@ -65,9 +65,6 @@ func TestTextWidth(t *testing.T) {
 	}
 }
 
-// grid reads a canvas as text, with every block element as its own glyph.
-func grid(cv *canvas.Canvas) string { return rowsOf(cv) }
-
 func textGrid(s string, ink Ink) string {
 	cv := square(TextWidth(s)+1, TextRows+1)
 	Text(cv, 0, 0, s, ink)

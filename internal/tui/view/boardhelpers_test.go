@@ -2,7 +2,6 @@ package view
 
 import (
 	"strings"
-	"testing"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
@@ -59,19 +58,6 @@ func squareText(cells [][]canvas.Cell) []string {
 // plainSquare is the whole square as one string with the rows joined by "/".
 func plainSquare(cv *canvas.Canvas, v BoardView, g BoardGeometry, sq int) string {
 	return strings.Join(squareText(squareCells(cv, v, g, sq)), "/")
-}
-
-// flatAppearance is a coloured appearance whose board does not tint states,
-// the other branch of the board's colour logic.
-func flatAppearance(t *testing.T) theme.Appearance {
-	t.Helper()
-	for _, a := range testAppearances() {
-		if a.SquareStyle() == theme.SquareTinted && !a.Board.TintStates {
-			return a
-		}
-	}
-	t.Fatal("no flat-tint board among the test appearances")
-	return theme.Appearance{}
 }
 
 // walnutAppearance is the default look: the clubhouse chrome on the walnut board.
