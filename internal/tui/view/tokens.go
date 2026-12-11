@@ -12,12 +12,6 @@ import (
 // meet, and where there is no pixel art to draw them with they are a letter in
 // a small box, which says the same thing.
 
-// tokenArt reports whether tokens can be pixel sprites: only on a canvas with
-// colour and a board theme with squares to put them on.
-func tokenArt(cv *canvas.Canvas, a theme.Appearance) bool {
-	return !cv.Plain()
-}
-
 // tokenSquare is the square a token stands on: the one that shows its side
 // best, the dark for a white piece and the light for a black one.
 func tokenSquare(a theme.Appearance, p sprite.Piece) theme.Color {

@@ -159,28 +159,6 @@ func (g *Game) sectionFocus(sec focus.Region) focus.State {
 	return focus.State{Region: sec, Item: id}
 }
 
-// timeControlBlurb is a plain clock explanation, "3 minutes + 2 seconds per
-// move". Untimed says explicitly that neither player can flag.
-func timeControlBlurb(tc content.TimeControl) string {
-	if tc.Untimed {
-		return "No clock. Neither player can flag."
-	}
-	mins := tc.InitialMs / 60000
-	secs := (tc.InitialMs % 60000) / 1000
-	unit := "minute"
-	if mins != 1 {
-		unit = "minutes"
-	}
-	blurb := fmt.Sprintf("%d %s", mins, unit)
-	if secs > 0 {
-		blurb += fmt.Sprintf(" %d seconds", secs)
-	}
-	if tc.IncrementMs > 0 {
-		blurb += fmt.Sprintf(" + %d seconds per move", tc.IncrementMs/1000)
-	}
-	return blurb
-}
-
 // seatFor resolves the chosen colour into a seat, using the game's own seeded
 // picker for RANDOM so a test can pin it. It is called at most once per Start
 // activation (from startMatchCmd, itself called at most once by beginStart's

@@ -34,11 +34,20 @@ import (
 // placeholder types, so the boot order is readable now and each later task is
 // an insertion rather than a rewrite.
 func Run() {
+	if code := run(); code != 0 {
+		os.Exit(code)
+	}
+}
+
+// run is Run's body, returning the process exit code instead of calling
+// os.Exit itself, so that the deferred store close and context cancels still
+// run on every failure path.
+func run() int {
 	// 1. Config, reported through the default logger — ours does not exist yet.
 	cfg, err := config.Load()
 	if err != nil {
 		slog.Error("config", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	// 2. The real logger.
@@ -49,7 +58,7 @@ func Run() {
 	c, err := content.LoadWithHard(cfg.DataDir, cfg.EnableHard)
 	if err != nil {
 		logger.Error("content load failed", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Debug("content loaded", "time_controls", len(c.TimeControls))
 
@@ -64,7 +73,7 @@ func Run() {
 	if err != nil {
 		cancelBoot()
 		logger.Error("store open failed", "path", cfg.DBPath, "error", err)
-		os.Exit(1)
+		return 1
 	}
 	defer func() { _ = st.Close() }()
 
@@ -74,7 +83,7 @@ func Run() {
 		// discover that one player at a time.
 		cancelBoot()
 		logger.Error("boot reconcile failed", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	cancelBoot()
 
@@ -83,7 +92,7 @@ func Run() {
 	proxyKeys, err := identity.LoadProxyKeys(cfg.ProxyKeysPath)
 	if err != nil {
 		logger.Error("proxy keys load failed", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	resolver := identity.NewResolver(cfg.DefaultSlot, proxyKeys)
 	logger.Debug("identity ready", "proxy_keys", len(proxyKeys))
@@ -102,7 +111,7 @@ func Run() {
 	})
 	if err != nil {
 		logger.Error("server init failed", "error", err)
-		os.Exit(1)
+		return 1
 	}
 
 	// 9. Signal handling.
@@ -134,7 +143,8 @@ func Run() {
 	}
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, ssh.ErrServerClosed) {
 		logger.Error("shutdown failed", "error", err)
-		os.Exit(1)
+		return 1
 	}
 	logger.Info("shutdown complete")
+	return 0
 }

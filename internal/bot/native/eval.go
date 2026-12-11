@@ -13,8 +13,6 @@ const (
 	// MateScore is the value of being mated. Kept well inside int range so
 	// that mate-distance adjustments cannot overflow.
 	MateScore = 100_000
-	// mateThreshold is how close to MateScore a score has to be to mean mate.
-	mateThreshold = MateScore - 1_000
 )
 
 var pieceValue = [7]int{

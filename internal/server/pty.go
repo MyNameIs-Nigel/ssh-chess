@@ -15,7 +15,7 @@ func RequirePTY() func(ssh.Handler) ssh.Handler {
 		return func(s ssh.Session) {
 			if _, _, ok := s.Pty(); !ok {
 				_, _ = io.WriteString(s, noPTYMessage)
-				s.Exit(0)
+				_ = s.Exit(0)
 				return
 			}
 			next(s)
