@@ -68,8 +68,8 @@ func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
 	if v != len(migrations) {
 		t.Errorf("schema version = %d, want %d", v, len(migrations))
 	}
-	if v != 2 {
-		t.Errorf("schema version = %d, want 2 for redesign/02", v)
+	if v != 3 {
+		t.Errorf("schema version = %d, want 3 for redesign-v2", v)
 	}
 
 	st = reopen(t, st, path)
@@ -85,12 +85,12 @@ func TestMigrationsApplyAndAreIdempotent(t *testing.T) {
 	}
 }
 
-// TestV2MigrationPreservesV1DataAndAddsNullableColumns builds a v1 database
-// by hand — the schema before redesign/02 — seeds an account, an active
-// match and a finished match, then opens it with the current store (which
-// applies migration v2) and checks nothing existing moved and the new
-// columns read empty until a preference is written.
-func TestV2MigrationPreservesV1DataAndAddsNullableColumns(t *testing.T) {
+// TestMigrationsPreserveV1DataAndAddNullableColumns builds a v1 database by
+// hand — the schema before redesign/02 — seeds an account, an active match and
+// a finished match, then opens it with the current store (which applies every
+// later migration) and checks nothing existing moved and the new columns read
+// empty until a preference is written.
+func TestMigrationsPreserveV1DataAndAddNullableColumns(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "chess.db")
 
@@ -137,17 +137,19 @@ func TestV2MigrationPreservesV1DataAndAddsNullableColumns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("schema version: %v", err)
 	}
-	if v != 2 {
-		t.Errorf("schema version = %d, want 2 after migrating a v1 database", v)
+	if v != len(migrations) {
+		t.Errorf("schema version = %d, want %d after migrating a v1 database", v, len(migrations))
 	}
 
 	handle, err := st.Handle(ctx, "fp-v1")
 	if err != nil || handle != "IRON BISHOP #7fq3" {
 		t.Errorf("handle after migration = %q, %v", handle, err)
 	}
-	chromeTheme, err := st.Theme(ctx, "fp-v1")
-	if err != nil || chromeTheme != "parchment" {
-		t.Errorf("theme after migration = %q, %v, want parchment unchanged", chromeTheme, err)
+	// The retired chrome column is kept as it was — a column is never dropped
+	// and a migration never destroys what a player stored — but nothing reads it.
+	var chromeTheme string
+	if err := st.db.QueryRowContext(ctx, `SELECT theme FROM accounts WHERE fingerprint = 'fp-v1'`).Scan(&chromeTheme); err != nil || chromeTheme != "parchment" {
+		t.Errorf("theme column after migration = %q, %v, want parchment unchanged", chromeTheme, err)
 	}
 
 	active, err := st.LoadMatch(ctx, "active-1")
@@ -169,14 +171,12 @@ func TestV2MigrationPreservesV1DataAndAddsNullableColumns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("appearance after migration: %v", err)
 	}
-	if pref.Board != "" || pref.Size != "" {
-		t.Errorf("Appearance = %+v, want the new columns to read empty until a preference is set", pref)
-	}
-	if pref.Chrome != "parchment" {
-		t.Errorf("Appearance.Chrome = %q, want the migrated theme column parchment", pref.Chrome)
+	// Parchment, chosen as a chrome, is the warm board now.
+	if want := (AppearancePreference{Board: "walnut"}); pref != want {
+		t.Errorf("Appearance = %+v, want %+v: the stored chrome becomes a board, everything else reads empty", pref, want)
 	}
 
-	if err := st.SetAppearance(ctx, "fp-v1", AppearancePreference{Chrome: "parchment", Board: "ivory", Size: "large"}); err != nil {
+	if err := st.SetAppearance(ctx, "fp-v1", AppearancePreference{Board: "slate", Size: "large"}); err != nil {
 		t.Fatalf("set appearance: %v", err)
 	}
 	st = reopen(t, st, path)
@@ -184,7 +184,7 @@ func TestV2MigrationPreservesV1DataAndAddsNullableColumns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("appearance after reopen: %v", err)
 	}
-	if pref != (AppearancePreference{Chrome: "parchment", Board: "ivory", Size: "large"}) {
+	if pref != (AppearancePreference{Board: "slate", Size: "large"}) {
 		t.Errorf("Appearance after reopen = %+v, want the written preference", pref)
 	}
 }
@@ -424,9 +424,9 @@ func TestArchiveAndRecord(t *testing.T) {
 	}
 }
 
-func TestAccountsAndThemes(t *testing.T) {
+func TestAccounts(t *testing.T) {
 	ctx := context.Background()
-	st, path := openTemp(t)
+	st, _ := openTemp(t)
 
 	if err := st.TouchAccount(ctx, "fp", "ssh-ed25519 AAAA", "IRON BISHOP #7fq3", 1000); err != nil {
 		t.Fatalf("touch: %v", err)
@@ -434,32 +434,6 @@ func TestAccountsAndThemes(t *testing.T) {
 	got, err := st.Handle(ctx, "fp")
 	if err != nil || got != "IRON BISHOP #7fq3" {
 		t.Fatalf("Handle = %q, %v", got, err)
-	}
-
-	// An account that never chose a theme reads as "", not as an error.
-	theme, err := st.Theme(ctx, "fp")
-	if err != nil {
-		t.Fatalf("Theme on a fresh account: %v", err)
-	}
-	if theme != "" {
-		t.Errorf("Theme = %q, want the empty string", theme)
-	}
-
-	if err := st.SetTheme(ctx, "fp", "phosphor"); err != nil {
-		t.Fatalf("set theme: %v", err)
-	}
-	st = reopen(t, st, path)
-	if theme, err = st.Theme(ctx, "fp"); err != nil || theme != "phosphor" {
-		t.Errorf("Theme after reopen = %q, %v", theme, err)
-	}
-
-	// A name theme.ByName no longer recognises still writes: rows are not
-	// validated, resolution is (phase2/05 falls back to CHESS_THEME).
-	if err := st.SetTheme(ctx, "fp", "theme-retired-in-2029"); err != nil {
-		t.Errorf("SetTheme with an unknown name must still write: %v", err)
-	}
-	if theme, _ = st.Theme(ctx, "fp"); theme != "theme-retired-in-2029" {
-		t.Errorf("Theme = %q, want the literal stored name", theme)
 	}
 
 	// Touching again updates last_seen but must not rewrite the handle: a
@@ -486,7 +460,7 @@ func TestAppearance(t *testing.T) {
 		t.Errorf("Appearance on a fresh account = %+v, want all empty", pref)
 	}
 
-	want := AppearancePreference{Chrome: "parchment", Board: "ivory", Size: "large"}
+	want := AppearancePreference{Board: "tournament", Pieces: "letters", Size: "large", Labels: FlagOff, Plain: FlagOn}
 	if err := st.SetAppearance(ctx, "fp", want); err != nil {
 		t.Fatalf("set appearance: %v", err)
 	}
@@ -496,8 +470,8 @@ func TestAppearance(t *testing.T) {
 		t.Errorf("Appearance after reopen = %+v, %v, want %+v", got, err, want)
 	}
 
-	// Unknown literals remain writable — retirement-safe, same as SetTheme.
-	retired := AppearancePreference{Chrome: "retired-chrome", Board: "retired-board", Size: "retired-size"}
+	// Unknown literals remain writable: rows are not validated, resolution is.
+	retired := AppearancePreference{Board: "retired-board", Pieces: "retired-pieces", Size: "retired-size", Labels: FlagOn}
 	if err := st.SetAppearance(ctx, "fp", retired); err != nil {
 		t.Errorf("SetAppearance with unknown literals must still write: %v", err)
 	}
@@ -519,6 +493,87 @@ func TestAppearance(t *testing.T) {
 	}
 }
 
+// TestAppearanceRoundTripsEveryField writes each field on its own and in every
+// state of the two flags, and reads it back: a flag is three states (never
+// chosen, on, off), and a value that stuck as another one would silently change
+// how the game looks for someone.
+func TestAppearanceRoundTripsEveryField(t *testing.T) {
+	ctx := context.Background()
+	st, path := openTemp(t)
+	seedAccount(t, st, "fp")
+
+	var prefs []AppearancePreference
+	for _, board := range []string{"", "walnut", "tournament", "slate"} {
+		prefs = append(prefs, AppearancePreference{Board: board})
+	}
+	for _, pieces := range []string{"", "pixel", "figurine", "letters"} {
+		prefs = append(prefs, AppearancePreference{Pieces: pieces})
+	}
+	for _, size := range []string{"", "auto", "compact", "standard", "large"} {
+		prefs = append(prefs, AppearancePreference{Size: size})
+	}
+	for _, labels := range []Flag{FlagUnset, FlagOn, FlagOff} {
+		for _, plain := range []Flag{FlagUnset, FlagOn, FlagOff} {
+			prefs = append(prefs, AppearancePreference{Labels: labels, Plain: plain})
+		}
+	}
+	prefs = append(prefs, AppearancePreference{Board: "slate", Pieces: "figurine", Size: "standard", Labels: FlagOff, Plain: FlagOn})
+
+	for _, want := range prefs {
+		if err := st.SetAppearance(ctx, "fp", want); err != nil {
+			t.Fatalf("set %+v: %v", want, err)
+		}
+		got, err := st.Appearance(ctx, "fp")
+		if err != nil || got != want {
+			t.Errorf("Appearance = %+v, %v, want %+v", got, err, want)
+		}
+	}
+	// And across a reopen, which is what a restart is.
+	last := prefs[len(prefs)-1]
+	st = reopen(t, st, path)
+	if got, err := st.Appearance(ctx, "fp"); err != nil || got != last {
+		t.Errorf("Appearance after reopen = %+v, %v, want %+v", got, err, last)
+	}
+}
+
+// TestUnsetFieldsAreNullNotEmptyStrings: "never chose" is NULL in the column, so a
+// later migration or query can tell it from a stored value without a
+// special-cased empty string.
+func TestUnsetFieldsAreNullNotEmptyStrings(t *testing.T) {
+	ctx := context.Background()
+	st, _ := openTemp(t)
+	seedAccount(t, st, "fp")
+	if err := st.SetAppearance(ctx, "fp", AppearancePreference{Pieces: "letters"}); err != nil {
+		t.Fatal(err)
+	}
+	var board, size sql.NullString
+	var labels, plain sql.NullInt64
+	if err := st.db.QueryRowContext(ctx, `SELECT board_theme, board_size, piece_labels, plain FROM accounts WHERE fingerprint = 'fp'`).
+		Scan(&board, &size, &labels, &plain); err != nil {
+		t.Fatal(err)
+	}
+	if board.Valid || size.Valid || labels.Valid || plain.Valid {
+		t.Errorf("unset fields stored as board=%v size=%v labels=%v plain=%v, want NULL for all", board, size, labels, plain)
+	}
+}
+
+func TestFlag(t *testing.T) {
+	for _, tc := range []struct {
+		f         Flag
+		def, want bool
+	}{
+		{FlagUnset, true, true}, {FlagUnset, false, false},
+		{FlagOn, false, true}, {FlagOff, true, false},
+	} {
+		if got := tc.f.Or(tc.def); got != tc.want {
+			t.Errorf("Flag(%d).Or(%v) = %v, want %v", tc.f, tc.def, got, tc.want)
+		}
+	}
+	if FlagOf(true) != FlagOn || FlagOf(false) != FlagOff {
+		t.Error("FlagOf does not map a chosen value to on/off")
+	}
+}
+
 func TestAccountErrors(t *testing.T) {
 	ctx := context.Background()
 	st, _ := openTemp(t)
@@ -528,12 +583,6 @@ func TestAccountErrors(t *testing.T) {
 	}
 	if _, err := st.Handle(ctx, "ghost"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Handle for an unknown account = %v, want ErrNotFound", err)
-	}
-	if _, err := st.Theme(ctx, "ghost"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("Theme for an unknown account = %v, want ErrNotFound", err)
-	}
-	if err := st.SetTheme(ctx, "ghost", "ivory"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("SetTheme for an unknown account = %v, want ErrNotFound", err)
 	}
 	if _, err := st.LoadMatch(ctx, "ghost"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("LoadMatch for an unknown id = %v, want ErrNotFound", err)

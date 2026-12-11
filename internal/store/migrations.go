@@ -74,6 +74,48 @@ var migrations = []string{
 	// preserving a retired literal without rewriting history.
 	`ALTER TABLE accounts ADD COLUMN board_theme TEXT;
 	ALTER TABLE accounts ADD COLUMN board_size  TEXT;`,
+
+	// v3 (redesign-v2): one look, a plain switch, three boards and three piece
+	// styles. Chrome is retired as a choice — Clubhouse is the only look — so
+	// accounts.theme is kept (columns are never dropped) but nothing reads it
+	// again, and what players had stored there is folded into the new columns:
+	//
+	//	piece_style   TEXT     pixel | figurine | letters, NULL = never chosen
+	//	piece_labels  INTEGER  1 | 0, NULL = never chosen
+	//	plain         INTEGER  1 | 0, NULL = never chosen
+	//
+	// The retired names map to the nearest board that still exists, so a player
+	// who stored one opens a recognisable look:
+	//
+	//	ivory, parchment, clubhouse  -> walnut   (the warm boards)
+	//	phosphor, neon               -> slate    (the blue boards)
+	//	brutalist, as board or chrome-> plain = 1, board walnut
+	//
+	// A board the player chose wins over the chrome they stored; a chrome only
+	// decides when no board was chosen, which is how the old resolver chose a
+	// board named after the chrome. A value nothing here knows is left alone, and
+	// resolution falls back to the configured default for it.
+	//
+	// The same mapping is theme.ParseBoardChoice, and a test holds the two
+	// together. Both UPDATEs are idempotent and leave alone a row that already
+	// holds new values: a current board name matches no retired arm, and plain
+	// is only ever filled in where it is NULL, so a player who has since turned
+	// it off is not turned on again by a second run.
+	`ALTER TABLE accounts ADD COLUMN piece_style  TEXT;
+	ALTER TABLE accounts ADD COLUMN piece_labels INTEGER;
+	ALTER TABLE accounts ADD COLUMN plain        INTEGER;
+
+	UPDATE accounts SET plain = 1
+	WHERE plain IS NULL AND (theme = 'brutalist' OR board_theme = 'brutalist');
+
+	UPDATE accounts SET board_theme = CASE
+		WHEN board_theme IN ('phosphor', 'neon')                     THEN 'slate'
+		WHEN board_theme IN ('ivory', 'parchment', 'brutalist')      THEN 'walnut'
+		WHEN board_theme IN ('walnut', 'tournament', 'slate')        THEN board_theme
+		WHEN theme IN ('phosphor', 'neon')                           THEN 'slate'
+		WHEN theme IN ('clubhouse', 'ivory', 'parchment', 'brutalist') THEN 'walnut'
+		ELSE board_theme
+	END;`,
 }
 
 func (st *Store) migrate(ctx context.Context) error {

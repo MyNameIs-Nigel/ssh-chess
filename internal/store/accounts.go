@@ -50,33 +50,97 @@ func (st *Store) Handle(ctx context.Context, fingerprint string) (string, error)
 	return h, nil
 }
 
-// AppearancePreference is a player's literal stored appearance choice, one
-// field per independent preference. A field is "" when the player never
-// chose it, which is the common case for a fresh account and is not an
-// error.
-//
-// Literals are not validated against the theme registries here — an
-// identity retired in a future release must not orphan a row, so resolution
-// (internal/server) is what falls back for a name it no longer recognises,
-// the same path an account that never chose one takes.
-type AppearancePreference struct {
-	Chrome string
-	Board  string
-	Size   string
+// Flag is a stored on/off choice that can also be "never chosen": the third
+// state is what lets a deployment's configured default apply to a player who has
+// not touched the setting, rather than freezing whatever the default was the day
+// they first connected.
+type Flag uint8
+
+// The three states of a Flag. The zero value is unset.
+const (
+	FlagUnset Flag = iota
+	FlagOn
+	FlagOff
+)
+
+// FlagOf is the Flag for a chosen value.
+func FlagOf(on bool) Flag {
+	if on {
+		return FlagOn
+	}
+	return FlagOff
 }
 
-// SetAppearance writes chrome, board and size in one statement, so a rapid
-// sequence of preference changes can never land as a mixed state where one
-// field is newer than the others. It validates that the account exists, not
-// that the literals name a registered theme — an unknown value stays
-// writable for the same retirement-safe reason SetTheme documents below.
+// Or resolves the flag: its value when chosen, def when not.
+func (f Flag) Or(def bool) bool {
+	switch f {
+	case FlagOn:
+		return true
+	case FlagOff:
+		return false
+	}
+	return def
+}
+
+// arg is the flag as a SQL argument: NULL, 1 or 0.
+func (f Flag) arg() any {
+	switch f {
+	case FlagOn:
+		return 1
+	case FlagOff:
+		return 0
+	}
+	return nil
+}
+
+func flagFrom(v sql.NullInt64) Flag {
+	switch {
+	case !v.Valid:
+		return FlagUnset
+	case v.Int64 != 0:
+		return FlagOn
+	}
+	return FlagOff
+}
+
+// AppearancePreference is a player's literal stored appearance choice, one
+// field per independent preference. A field is "" (or FlagUnset) when the
+// player never chose it, which is the common case for a fresh account and is not
+// an error.
+//
+// Literals are not validated against the theme registries here — an identity
+// retired in a future release must not orphan a row, so resolution
+// (internal/server) is what falls back for a name it no longer recognises, the
+// same path an account that never chose one takes.
+//
+// There is no chrome field. The accounts.theme column still exists, because a
+// column is never dropped, but nothing reads or writes it: Clubhouse is the one
+// look, and v3 of the schema folded what players had stored there into board and
+// plain.
+type AppearancePreference struct {
+	// Board is the palette name, Pieces the piece style, Size the board size.
+	Board  string
+	Pieces string
+	Size   string
+	// Labels is whether pixel pieces carry their SAN letter; Plain is plain
+	// mode, the colour-free ASCII accessibility switch.
+	Labels Flag
+	Plain  Flag
+}
+
+// SetAppearance writes every appearance field in one statement, so a rapid
+// sequence of preference changes can never land as a mixed state where one field
+// is newer than the others. It validates that the account exists, not that the
+// literals name a palette or style — an unknown value stays writable for the same
+// retirement-safe reason AppearancePreference documents.
 func (st *Store) SetAppearance(ctx context.Context, fingerprint string, p AppearancePreference) error {
 	if fingerprint == "" {
 		return ErrInvalidKey
 	}
-	res, err := st.db.ExecContext(ctx,
-		`UPDATE accounts SET theme = ?, board_theme = ?, board_size = ? WHERE fingerprint = ?`,
-		p.Chrome, p.Board, p.Size, fingerprint)
+	res, err := st.db.ExecContext(ctx, `
+		UPDATE accounts SET board_theme = ?, piece_style = ?, board_size = ?, piece_labels = ?, plain = ?
+		WHERE fingerprint = ?`,
+		nullString(p.Board), nullString(p.Pieces), nullString(p.Size), p.Labels.arg(), p.Plain.arg(), fingerprint)
 	if err != nil {
 		return fmt.Errorf("store: set appearance: %w", err)
 	}
@@ -90,69 +154,28 @@ func (st *Store) SetAppearance(ctx context.Context, fingerprint string, p Appear
 	return nil
 }
 
-// Appearance returns a player's stored appearance preference. Each field
-// reads "" for a column that is NULL — an account that predates this
+// Appearance returns a player's stored appearance preference. Each field reads
+// "" (or FlagUnset) for a column that is NULL — an account that predates this
 // preference, or one that simply never chose a value for it.
 func (st *Store) Appearance(ctx context.Context, fingerprint string) (AppearancePreference, error) {
 	if fingerprint == "" {
 		return AppearancePreference{}, ErrInvalidKey
 	}
-	var chrome, board, size sql.NullString
+	var board, pieces, size sql.NullString
+	var labels, plain sql.NullInt64
 	err := st.db.QueryRowContext(ctx,
-		`SELECT theme, board_theme, board_size FROM accounts WHERE fingerprint = ?`, fingerprint).
-		Scan(&chrome, &board, &size)
+		`SELECT board_theme, piece_style, board_size, piece_labels, plain FROM accounts WHERE fingerprint = ?`,
+		fingerprint).Scan(&board, &pieces, &size, &labels, &plain)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AppearancePreference{}, ErrNotFound
 	}
 	if err != nil {
 		return AppearancePreference{}, fmt.Errorf("store: read appearance: %w", err)
 	}
-	return AppearancePreference{Chrome: chrome.String, Board: board.String, Size: size.String}, nil
-}
-
-// SetTheme records a player's chosen chrome theme by its literal name.
-//
-// Deprecated: use SetAppearance, which writes all three preferences
-// atomically. Retained as a thin wrapper over the same accounts.theme column
-// for callers not yet moved over; scheduled for removal in redesign/07.
-func (st *Store) SetTheme(ctx context.Context, fingerprint, themeName string) error {
-	if fingerprint == "" {
-		return ErrInvalidKey
-	}
-	res, err := st.db.ExecContext(ctx,
-		`UPDATE accounts SET theme = ? WHERE fingerprint = ?`, themeName, fingerprint)
-	if err != nil {
-		return fmt.Errorf("store: set theme: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("store: set theme: %w", err)
-	}
-	if n == 0 {
-		return fmt.Errorf("store: set theme: %w", ErrNotFound)
-	}
-	return nil
-}
-
-// Theme returns a player's chosen chrome theme name, or "" when they never
-// chose one. An unset theme is not an error — it is the common case.
-//
-// Deprecated: use Appearance, which reads all three preferences atomically.
-// Scheduled for removal in redesign/07.
-func (st *Store) Theme(ctx context.Context, fingerprint string) (string, error) {
-	if fingerprint == "" {
-		return "", ErrInvalidKey
-	}
-	var name sql.NullString
-	err := st.db.QueryRowContext(ctx,
-		`SELECT theme FROM accounts WHERE fingerprint = ?`, fingerprint).Scan(&name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	if err != nil {
-		return "", fmt.Errorf("store: read theme: %w", err)
-	}
-	return name.String, nil
+	return AppearancePreference{
+		Board: board.String, Pieces: pieces.String, Size: size.String,
+		Labels: flagFrom(labels), Plain: flagFrom(plain),
+	}, nil
 }
 
 // Record is a player's win/loss/draw tally over finished games.
