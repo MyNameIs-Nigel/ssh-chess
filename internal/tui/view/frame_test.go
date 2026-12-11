@@ -234,8 +234,8 @@ func TestFocusIsNeverReverseVideoOnADashboardPage(t *testing.T) {
 // TestFrameSize records how many bytes a full frame is and holds it to a
 // budget, so a change that bloats the serialisation shows up here and not in
 // a player's latency. Budgets are ~25% above what the canvas emits today
-// (play 8.9 KB, board 13.8 KB; the string assembly it replaced was 10.7 KB
-// and 18.5 KB).
+// (play 8.9 KB, board 19 KB — the pixel board is eight times the styled cells
+// of the figurine one, and 40 KB is the hard ceiling the redesign allows).
 func TestFrameSize(t *testing.T) {
 	a := defaultAppearance()
 	for _, tc := range []struct {
@@ -244,7 +244,7 @@ func TestFrameSize(t *testing.T) {
 		budget int
 	}{
 		{"play", ScreenPlay, 11000},
-		{"board", ScreenBoard, 17000},
+		{"board", ScreenBoard, 24000},
 	} {
 		out, _ := Render(tc.screen, fixtureFor(tc.screen), a, 120, 32)
 		t.Logf("%s 120x32: %d bytes", tc.name, len(out))

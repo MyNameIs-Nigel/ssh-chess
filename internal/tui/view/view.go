@@ -11,6 +11,8 @@
 // same ones from a real match (phase2/05). There is one renderer, used twice.
 package view
 
+import "github.com/mynameis-nigel/ssh-chess/internal/tui/component"
+
 // Color is a side. It mirrors sim.Color (phase2/01) so no translation layer
 // ever exists between the engine and the renderer.
 type Color uint8
@@ -119,12 +121,31 @@ type MovePair struct {
 // PlayerCard is one side's identity, clock and capture tray.
 type PlayerCard struct {
 	Handle    string // "IRON BISHOP #7fq3", or "ROOK  ·  LEVEL 4"
+	Role      string // the line under the handle: "you · white", "bot · black"
 	ClockMs   int64
 	Untimed   bool
 	Active    bool // their clock is the one running
 	Connected bool
 	Captured  []Piece
 }
+
+// Tone is how loudly a status speaks. It is chosen by whoever knows what the
+// status means; the renderer only knows how each tone looks, so it never has
+// to read the words to decide a colour.
+type Tone uint8
+
+const (
+	// ToneNeutral is a state that asks nothing of the player: waiting.
+	ToneNeutral Tone = iota
+	// ToneAccent is the player's own turn, the one thing to act on.
+	ToneAccent
+	// ToneGood is a win.
+	ToneGood
+	// ToneWarn is something to notice: a draw offer on the table.
+	ToneWarn
+	// ToneDanger is check, or a loss.
+	ToneDanger
+)
 
 // MenuItem is one selectable row.
 //
@@ -155,10 +176,19 @@ type BoardView struct {
 	White       PlayerCard
 	Black       PlayerCard
 	TimeControl string
-	Status      string // "YOUR MOVE", "THINKING…", "OPPONENT DISCONNECTED"
-	Offer       string // "" or "DRAW OFFERED — [Y]ES / [N]O"
+	Version     string // the build, "1.4.0", for the header band
 	Spectators  int
-	Keybar      string
+
+	// Status is the chip under the board: "YOUR MOVE", "THINKING…", "DRAW
+	// OFFERED". StatusTone says how it is drawn; Detail is the plain sentence
+	// beside it ("Knight f3 selected · 4 moves, 1 capture"), and when it is
+	// empty the board says what is under the cursor instead.
+	Status     string
+	StatusTone Tone
+	Detail     string
+	// Hints is the footer, most important first; the renderer keeps as many
+	// as fit.
+	Hints []component.KeyHint
 }
 
 // NewBoardView returns a BoardView with the "nothing here" sentinels already
@@ -291,20 +321,6 @@ type LobbyView struct {
 	Selected  int
 	Resume    *ResumeCard
 	Watchable []WatchRow
-}
-
-// LegacyResultView is the Phase 1/2 game-over screen: a menu-item action
-// list rather than boxed component.Control actions. redesign/05 rewired the
-// live Bubble Tea model onto the boxed-action ResultView/RenderResult in
-// dashboard.go; this type is kept only for RenderLegacyResult's own
-// zero-value totality test, with no production caller left.
-type LegacyResultView struct {
-	Board    BoardView
-	Headline string // "CHECKMATE — YOU WIN"
-	Detail   string // "by checkmate on move 31"
-	Record   RecordLine
-	Actions  []MenuItem
-	Selected int
 }
 
 // ArchiveView is the list of finished games with the selected row's PGN.

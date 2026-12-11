@@ -140,6 +140,53 @@ func scenarios() []scenario {
 		}
 	}
 
+	// The board at the size the redesign is judged at, in every position the
+	// gallery has: the approved 120x32 Large frame.
+	for _, fix := range []string{"default", "check", "promotion", "endgame", "mate", "as-black"} {
+		out = append(out, scenario{
+			Name: "board-120x32-" + fix, Desc: "The Large board at 120x32, " + fix + " position",
+			Screen: view.ScreenBoard, Fixture: fix, Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 120, Height: 32,
+		})
+	}
+	out = append(out,
+		scenario{
+			Name: "board-spectator-120x32", Desc: "A spectator's board at 120x32: both names, no hitboxes",
+			Screen: view.ScreenBoard, Fixture: "spectating", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 120, Height: 32, Mode: "spectator",
+		},
+		scenario{
+			Name: "board-result-120x32", Desc: "The final position in result mode at 120x32",
+			Screen: view.ScreenBoard, Fixture: "mate", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 120, Height: 32, Mode: "result",
+		},
+		scenario{
+			Name: "board-80x24", Desc: "The board at the 80x24 floor: Standard squares, medium plates",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "board-stacked-80x40", Desc: "The stacked plan: a Large board in a terminal too narrow for a side column",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 80, Height: 40,
+		},
+		scenario{
+			Name: "board-plain-80x24", Desc: "The board in plain mode: letters on bracketed squares, no colour",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: "brutalist", Board: "brutalist", Size: "auto",
+			Width: 80, Height: 24,
+		},
+		scenario{
+			Name: "board-plain-120x32", Desc: "The Large board in plain mode at 120x32",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: "brutalist", Board: "brutalist", Size: "auto",
+			Width: 120, Height: 32,
+		},
+		scenario{
+			Name: "sprite-sheet", Desc: "Every piece on both squares and every square state, as the board draws them",
+			Screen: view.ScreenSprites, Fixture: "default", Chrome: lookChrome, Board: lookBoard, Size: "auto",
+			Width: 100, Height: 30,
+		},
+	)
+
 	// Every GameplayView.Mode over the same position, proving redesign/06's
 	// live/spectator/playback/result composition shares one renderer even
 	// though only live and result are wired to production behavior.

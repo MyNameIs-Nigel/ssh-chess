@@ -247,6 +247,8 @@ func viewFor(screen view.Screen, f fixture) any {
 			return f.result()
 		}
 		return resultScenario("win")
+	case view.ScreenSprites:
+		return view.SpriteSheetView{}
 	}
 	return nil
 }

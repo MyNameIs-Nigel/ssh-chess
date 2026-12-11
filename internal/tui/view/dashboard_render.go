@@ -10,6 +10,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/sprite"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -386,21 +387,17 @@ func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 	})
 }
 
-// RenderResult draws the redesigned game-over screen: the final board at
-// redesign/06's real fit — the same ComputeBoardFit RenderGameplay derives
-// for a live board, so Result never shows a board size the player could not
-// have reached playing the game — plus outcome/record and boxed actions
-// beside it.
+// RenderResult draws the redesigned game-over screen: the final board plus
+// outcome, record and boxed actions beside it.
 //
 // The side panel here only ever needs to hold RECORD and up to three action
 // cards, far less demanding than a live gameplay panel's move list and both
-// player cards, so — unlike RenderGameplay — Result always composes
+// player plates, so — unlike RenderGameplay — Result always composes
 // side-by-side; the frame's own MaxContentWidth cap keeps the panel well
 // under the width a card grid would ever reflow to two columns at, so the
 // three actions always read as one clear vertical list.
 func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
-	fit := ComputeBoardFit(a.Size, w, h)
 	return paintFrame(a, "GAME OVER", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
 		s := newSurface(a, cv.Window(in), r)
 
@@ -408,14 +405,13 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 		s.TextCentred(0, 2, s.W(), v.Detail, s.styles.Dim)
 		top := 4
 
-		g := fit.Geometry
+		// The board is the largest the preference allows that fits beside the
+		// actions in the rows left under the headline, with a row for the hint.
+		colRows := max(1, s.H()-top-1)
+		g := resultGeometry(a.Size, s.W(), colRows)
 		bw, bh := boardBlockSize(g)
 		side := max(1, s.W()-bw-BoardGap)
-		colRows := max(bh, s.H()-top-1)
-
-		for i, row := range centreRows(RenderBoardGrid(v.Board, a, g), colRows) {
-			s.PasteANSI(0, top+i, row)
-		}
+		drawBoard(s.Canvas, 0, top+max(0, colRows-bh)/2, v.Board, a, g)
 
 		rx := bw + BoardGap
 		s.Text(rx, top, "RECORD", s.styles.Dim)
@@ -426,6 +422,21 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 
 		s.Text(0, s.H()-1, hint(a, "arrows choose", "enter select"), s.styles.Dim)
 	})
+}
+
+// resultGeometry is the board size the result screen shows: the first the
+// preference allows whose whole block fits beside a panel of the minimum width
+// and inside rows. A result board that does not fit is clipped, which loses
+// the file legend first, so this never picks one.
+func resultGeometry(pref theme.BoardSize, w, rows int) BoardGeometry {
+	cands := candidateGeometries(pref)
+	for _, g := range cands {
+		bw, bh := boardBlockSize(g)
+		if bw+BoardGap+gameplaySidePanelMinWidth <= w && bh <= rows {
+			return g
+		}
+	}
+	return CompactBoardGeometry()
 }
 
 // dialogSize picks a modal's panel size. A grid dialog (Columns > 1, the
@@ -451,6 +462,27 @@ func dialogSize(v DialogView, w, h int) (dw, dh int) {
 	return dw, dh
 }
 
+// drawDialogPieces draws each action's man in the middle of its card, under the
+// title: a king-token square in the board's colours, the same sprite the board
+// draws. It draws only where the card has the room and the board has pixels to
+// offer; otherwise the card is its title alone, which is always enough.
+func drawDialogPieces(panel *canvas.Canvas, a theme.Appearance, pieces []Piece, rects []component.DialogActionRect) {
+	if panel.Plain() || a.SquareStyle() != theme.SquareTinted {
+		return
+	}
+	for i, r := range rects {
+		if i >= len(pieces) || pieces[i].IsEmpty() || r.H < PromotionActionHeight || r.W < sprite.Width+2 {
+			continue
+		}
+		bg := a.Board.LightSquare
+		if pieces[i].Color() == White {
+			bg = a.Board.DarkSquare
+		}
+		sprite.Draw(panel, r.X+(r.W-sprite.Width)/2, r.Y+2,
+			sprite.Square{Bg: bg, Piece: sprite.Piece(pieces[i]), Letters: true}, spriteLook(a))
+	}
+}
+
 // RenderDialog draws d as a modal composited over base — base is any already
 // rendered w-by-h screen, and the dialog wins overlap per 00-ux-vision's
 // "Overlays render last and therefore win overlap" rule.
@@ -470,8 +502,10 @@ func dialogSize(v DialogView, w, h int) (dw, dh int) {
 // base screen's hitboxes out from under it.
 func RenderDialog(v DialogView, base string, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	dw, dh := dialogSize(v, w, h)
-	d := component.Dialog{Title: v.Title, Body: v.Body, Variant: v.Variant, Actions: v.Actions, Columns: v.Columns}
+	d := component.Dialog{Title: v.Title, Body: v.Body, Variant: v.Variant, Actions: v.Actions,
+		Columns: v.Columns, ActionHeight: v.ActionHeight}
 	panel, rects := component.DialogCanvas(a.Chrome, d, dw, dh)
+	drawDialogPieces(panel, a, v.Pieces, rects)
 	x0 := max(0, (w-dw)/2)
 	y0 := max(0, (h-dh)/2)
 

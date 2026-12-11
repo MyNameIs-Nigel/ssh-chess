@@ -40,15 +40,18 @@ func midgameBoard() BoardView {
 	v.LastFrom = 12
 	v.LastTo = 28
 	v.TimeControl = "3+2 BLITZ"
-	v.Status = "YOUR MOVE"
-	v.Keybar = "arrows move · enter select · / type · ? help"
+	v.Version = "1.0.0"
+	v.Status, v.StatusTone = "YOUR MOVE", ToneAccent
+	v.Hints = []component.KeyHint{
+		{Key: "←↑↓→", Label: "move"}, {Key: "enter", Label: "select"}, {Key: "/", Label: "type"}, {Key: "?", Label: "help"},
+	}
 	v.Spectators = 2
 	v.White = PlayerCard{
-		Handle: "IRON BISHOP #7fq3", ClockMs: 9400, Active: true, Connected: true,
+		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 9400, Active: true, Connected: true,
 		Captured: []Piece{BlackPawn, BlackBishop},
 	}
 	v.Black = PlayerCard{
-		Handle: "THUNDEROUS KNIGHT #9dm1", ClockMs: 298000, Connected: true,
+		Handle: "THUNDEROUS KNIGHT #9dm1", Role: "opponent · black", ClockMs: 298000, Connected: true,
 		Captured: []Piece{WhitePawn, WhitePawn, WhiteKnight},
 	}
 	sans := [][2]string{
@@ -70,7 +73,8 @@ func selectionBoard() BoardView {
 	v.Selected = 21                  // Nb3
 	v.LegalTo = []int{38, 27, 11, 4} // quiet moves, a capture and an occupied square
 	v.Cursor = 38
-	v.Status = "HOLDING — enter to drop, esc to cancel"
+	v.Status, v.StatusTone = "HOLDING", ToneAccent
+	v.Detail = "Knight b3 selected · 4 moves, 1 capture"
 	return v
 }
 
@@ -81,7 +85,7 @@ func checkBoard() BoardView {
 	v.CheckAt = 60
 	v.Cursor = 60
 	v.ToMove = Black
-	v.Status = "CHECK"
+	v.Status, v.StatusTone = "CHECK", ToneDanger
 	v.White.Active = false
 	v.Black.Active = true
 	return v
@@ -106,8 +110,8 @@ func boardVariants() map[string]BoardView {
 	}
 }
 
-// --- Legacy fixtures: LegacyResultView/LegacyProfileView plus the Phase
-// 1/2 Title/Lobby/Archive screens, still built directly by internal/tui. ---
+// --- Legacy fixtures: LegacyProfileView plus the Phase 1/2 Title/Lobby/
+// Archive screens, still built directly by internal/tui. ---
 
 func titleFixture() TitleView {
 	return TitleView{
@@ -182,24 +186,6 @@ func legacyProfileFixture() LegacyProfileView {
 			{Label: "FASTEST MATE", Value: "11 moves"},
 			{Label: "TOTAL MOVES", Value: "1,204"},
 		},
-	}
-}
-
-func legacyResultFixture() LegacyResultView {
-	b := midgameBoard()
-	b.Status = ""
-	b.CheckAt = 60
-	return LegacyResultView{
-		Board:    b,
-		Headline: "CHECKMATE — YOU WIN",
-		Detail:   "by checkmate on move 31",
-		Record:   RecordLine{Wins: 12, Losses: 8, Draws: 3},
-		Actions: []MenuItem{
-			{Label: "REMATCH", Hint: "same level, same clock"},
-			{Label: "ARCHIVE", Hint: "review the game"},
-			{Label: "LOBBY", Hint: "back to the menu"},
-		},
-		Selected: 0,
 	}
 }
 
@@ -349,6 +335,8 @@ func fixtureFor(s Screen) any {
 		return midgameBoard()
 	case ScreenResult:
 		return resultFixture()
+	case ScreenSprites:
+		return SpriteSheetView{}
 	}
 	return nil
 }
@@ -371,6 +359,8 @@ func zeroFor(s Screen) any {
 		return BoardView{}
 	case ScreenResult:
 		return ResultView{}
+	case ScreenSprites:
+		return SpriteSheetView{}
 	}
 	return nil
 }

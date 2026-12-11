@@ -6,13 +6,17 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/identity"
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
 // TestDirectEntryLandsOnPlay: the live PRESS ANY KEY title gate is gone —
@@ -434,8 +438,15 @@ func TestDrawOfferIsAnInlineStripNotAModal(t *testing.T) {
 	if h.game.input.Mode != input.ModeCursor {
 		t.Fatalf("input mode = %v, want unchanged cursor mode — board focus stays on the square state", h.game.input.Mode)
 	}
-	if got := h.game.offerText(); got == "" {
-		t.Fatal("the inline offer strip carries no text")
+	bv := h.game.boardView()
+	if bv.Status != "DRAW OFFERED" || bv.StatusTone != view.ToneWarn {
+		t.Fatalf("status = %q tone %v, want a warning chip saying DRAW OFFERED", bv.Status, bv.StatusTone)
+	}
+	if !strings.Contains(bv.Detail, "y accepts") || !strings.Contains(bv.Detail, "n declines") {
+		t.Fatalf("detail = %q, want the answer keys spelled out", bv.Detail)
+	}
+	if keys := hintKeys(bv.Hints); !strings.HasPrefix(keys, "y n ") {
+		t.Fatalf("hints = %q, want y and n first while an offer is on the table", keys)
 	}
 
 	// Declining takes it down and does not draw the game.
@@ -1055,5 +1066,53 @@ func TestReconnectingToAFinishedMatchOffersNoResume(t *testing.T) {
 
 	if id, ok := h.mgr.ActiveFor(h.t.Context(), testFP); ok {
 		t.Errorf("a finished match (%s) is still offered for resume", id)
+	}
+}
+
+// hintKeys is the footer's keys in order, space-separated.
+func hintKeys(hints []component.KeyHint) string {
+	keys := make([]string, len(hints))
+	for i, h := range hints {
+		keys[i] = h.Key
+	}
+	return strings.Join(keys, " ") + " "
+}
+
+// TestTheLiveBoardIsExactlyTheTerminalAtEverySize renders the real model's
+// board — the match, the clocks, the move list, the cursor — at the sizes a
+// player's terminal can be, and checks the frame is exactly that size, carries
+// the sixty-four squares as hitboxes, names both players and keeps under the
+// 40 KB frame budget.
+func TestTheLiveBoardIsExactlyTheTerminalAtEverySize(t *testing.T) {
+	h := newHarness(t)
+	h.startScriptedGame("blitz-3-2")
+	h.waitForTurn()
+	h.playUCI("e2e4")
+	h.awaitPly(1)
+
+	for _, sz := range []struct{ w, h int }{{80, 24}, {100, 30}, {120, 32}, {160, 48}} {
+		h.send(tea.WindowSizeMsg{Width: sz.w, Height: sz.h})
+		out := renderOf(h.game.View())
+		rows := strings.Split(out, "\n")
+		if len(rows) != sz.h {
+			t.Fatalf("%dx%d: frame has %d rows", sz.w, sz.h, len(rows))
+		}
+		for i, row := range rows {
+			if w := lipgloss.Width(row); w != sz.w {
+				t.Fatalf("%dx%d: row %d is %d columns wide", sz.w, sz.h, i, w)
+			}
+		}
+		if n := h.game.reg.Len(); n != 64 {
+			t.Errorf("%dx%d: %d hitboxes, want the 64 squares", sz.w, sz.h, n)
+		}
+		plain := ansi.Strip(out)
+		for _, want := range []string{"GAMBIT", "you · white", "MOVES", "e4"} {
+			if !strings.Contains(plain, want) {
+				t.Errorf("%dx%d: frame lacks %q", sz.w, sz.h, want)
+			}
+		}
+		if len(out) > 40<<10 {
+			t.Errorf("%dx%d: frame is %d bytes, over the 40 KB budget", sz.w, sz.h, len(out))
+		}
 	}
 }

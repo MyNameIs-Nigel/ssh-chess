@@ -105,11 +105,8 @@ func (g *Game) resultView() view.ResultView {
 			Focused: id == focused,
 		}
 	}
-	board := g.boardView()
-	board.Keybar = ""
-	board.Status = ""
 	return view.ResultView{
-		Board:    board,
+		Board:    g.boardView(),
 		Headline: resultHeadline(g.snap, g.seat),
 		Detail:   resultDetail(g.snap),
 		Record:   view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},

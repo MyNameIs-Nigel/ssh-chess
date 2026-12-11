@@ -9,6 +9,7 @@ import (
 
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
@@ -571,5 +572,159 @@ func TestTheAssemblerImportsNoBubbleTea(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// ---- the live board's prose ---------------------------------------------
+
+func TestSelectionDetailCountsDestinationsAndCaptures(t *testing.T) {
+	fen := func(s string) sim.Position { return sim.MustParseFEN(s) }
+	at := func(name string) int {
+		sq, ok := sim.ParseSquareName(name)
+		if !ok {
+			t.Fatalf("bad square %q", name)
+		}
+		return sq
+	}
+	for _, tc := range []struct {
+		name string
+		pos  sim.Position
+		from string
+		want string
+	}{
+		{"start knight", sim.StartPosition(), "g1", "Knight g1 selected · 2 moves"},
+		{"one move is singular", fen("4k3/8/8/8/8/P7/8/4K3 w - - 0 1"), "a3", "Pawn a3 selected · 1 move"},
+		{"a capture is counted", fen("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1"), "e4", "Pawn e4 selected · 2 moves, 1 capture"},
+		{"en passant is a capture", fen("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1"), "e5", "Pawn e5 selected · 2 moves, 1 capture"},
+		{"promotions are one move per square", fen("1n2k3/P7/8/8/8/8/8/4K3 w - - 0 1"), "a7", "Pawn a7 selected · 2 moves, 1 capture"},
+		{"nothing to do", sim.StartPosition(), "a1", "Rook a1 selected · no legal moves"},
+		{"an empty square selects nothing", sim.StartPosition(), "e4", ""},
+	} {
+		if got := selectionDetail(tc.pos, at(tc.from)); got != tc.want {
+			t.Errorf("%s: selectionDetail = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestStatusToneFollowsTheSituation(t *testing.T) {
+	quiet := snapOf(t, "e2e4", untimed(), baseMs)
+	check := snapOf(t, "e2e4 f7f5 d1h5", untimed(), baseMs)
+	mate := snapOf(t, "f2f3 e7e5 g2g4 d8h4", untimed(), baseMs)
+	mate.Result, mate.Termination = sim.BlackWins, sim.Checkmate
+	draw := snapOf(t, "e2e4", untimed(), baseMs)
+	draw.Result, draw.Termination = sim.Draw, sim.Agreement
+
+	for _, tc := range []struct {
+		name string
+		snap match.Snapshot
+		seat match.Seat
+		want view.Tone
+	}{
+		{"your move", quiet, match.SeatBlack, view.ToneAccent},
+		{"waiting", quiet, match.SeatWhite, view.ToneNeutral},
+		{"in check on your move", check, match.SeatBlack, view.ToneDanger},
+		{"their king in check", check, match.SeatWhite, view.ToneNeutral},
+		{"a win", mate, match.SeatBlack, view.ToneGood},
+		{"a loss", mate, match.SeatWhite, view.ToneDanger},
+		{"a draw", draw, match.SeatWhite, view.ToneNeutral},
+	} {
+		if got := statusTone(tc.snap, tc.seat); got != tc.want {
+			t.Errorf("%s: statusTone = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestTheDetailLineSaysTheMostUsefulThing: a refused action outranks typing,
+// which outranks an offer, which outranks what is selected; and a finished
+// game says how it ended.
+func TestTheDetailLineSaysTheMostUsefulThing(t *testing.T) {
+	snap := snapOf(t, "e2e4", untimed(), baseMs)
+	g1, _ := sim.ParseSquareName("g8")
+	all := boardOpts{Seat: match.SeatBlack, Selected: g1, Typing: true, Buffer: "Nf", Offer: offerIncoming, Err: "that move is not legal here"}
+
+	for _, tc := range []struct {
+		name   string
+		mutate func(*boardOpts)
+		want   string
+	}{
+		{"error first", func(o *boardOpts) {}, "That move is not legal here"},
+		{"then typing", func(o *boardOpts) { o.Err = "" }, "Typing a move: Nf_  ·  enter plays it, esc cancels"},
+		{"then an incoming offer", func(o *boardOpts) { o.Err, o.Typing = "", false }, "Your opponent offers a draw · y accepts, n declines"},
+		{"then our own offer", func(o *boardOpts) { o.Err, o.Typing, o.Offer = "", false, offerOutgoing }, "Draw offered · waiting for your opponent to answer"},
+		{"then the selection", func(o *boardOpts) { o.Err, o.Typing, o.Offer = "", false, offerNone }, "Knight g8 selected · 2 moves"},
+		{"else nothing", func(o *boardOpts) { o.Err, o.Typing, o.Offer, o.Selected = "", false, offerNone, -1 }, ""},
+	} {
+		o := all
+		tc.mutate(&o)
+		if got := detailLine(snap, o); got != tc.want {
+			t.Errorf("%s: detailLine = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+
+	over := snapOf(t, "e2e4", untimed(), baseMs)
+	over.Result, over.Termination = sim.WhiteWins, sim.Resignation
+	if got := detailLine(over, all); got != resultDetail(over) {
+		t.Errorf("a finished game's detail = %q, want %q whatever else is set", got, resultDetail(over))
+	}
+}
+
+func TestAssembleFillsTheStatusChipRolesAndVersion(t *testing.T) {
+	snap := snapOf(t, "e2e4", untimed(), baseMs)
+
+	v := assembleBoard(snap, boardOpts{Seat: match.SeatBlack, YouLabel: "ME", ThemLabel: "NORMAL · LEVEL 3", ThemBot: true,
+		Selected: -1, Version: "1.2.3", NowMs: baseMs})
+	if v.Black.Role != "you · black" || v.White.Role != "bot · white" {
+		t.Errorf("roles = %q / %q, want you · black / bot · white", v.Black.Role, v.White.Role)
+	}
+	if v.Status != "YOUR MOVE" || v.StatusTone != view.ToneAccent || v.Version != "1.2.3" {
+		t.Errorf("status %q tone %v version %q", v.Status, v.StatusTone, v.Version)
+	}
+
+	human := assembleBoard(snap, boardOpts{Seat: match.SeatWhite, Selected: -1, NowMs: baseMs})
+	if human.Black.Role != "opponent · black" || human.White.Role != "you · white" {
+		t.Errorf("roles = %q / %q", human.White.Role, human.Black.Role)
+	}
+
+	// A draw offer takes the chip over, from either side, until the game ends.
+	for _, offer := range []offerState{offerIncoming, offerOutgoing} {
+		v := assembleBoard(snap, boardOpts{Seat: match.SeatBlack, Selected: -1, Offer: offer, NowMs: baseMs})
+		if v.Status != "DRAW OFFERED" || v.StatusTone != view.ToneWarn {
+			t.Errorf("offer %v: status %q tone %v, want a DRAW OFFERED warning", offer, v.Status, v.StatusTone)
+		}
+	}
+	over := snap
+	over.Result, over.Termination = sim.WhiteWins, sim.Resignation
+	if v := assembleBoard(over, boardOpts{Seat: match.SeatBlack, Selected: -1, Offer: offerIncoming, NowMs: baseMs}); v.Status == "DRAW OFFERED" {
+		t.Error("an offer outlived the game on the status chip")
+	}
+}
+
+func TestBoardHintsFollowWhatTheKeysDoNow(t *testing.T) {
+	keys := func(g *Game) string { return hintKeys(g.boardHints()) }
+	labelOf := func(g *Game, key string) string {
+		for _, h := range g.boardHints() {
+			if h.Key == key {
+				return h.Label
+			}
+		}
+		return ""
+	}
+
+	g := &Game{input: input.New(28)}
+	if got := labelOf(g, "enter"); got != "pick up" {
+		t.Errorf("idle enter = %q, want pick up", got)
+	}
+	g.input.Selected = 28
+	if got := labelOf(g, "enter"); got != "put down" {
+		t.Errorf("enter with a piece in hand = %q, want put down", got)
+	}
+	// The keys that must survive a narrow footer come before the optional ones.
+	if got := keys(g); !strings.HasPrefix(got, "←↑↓→ enter / esc ? ") {
+		t.Errorf("hint order = %q", got)
+	}
+
+	g.input.Mode = input.ModeTyping
+	if got := keys(g); got != "enter esc " {
+		t.Errorf("typing hints = %q, want only enter and esc", got)
 	}
 }

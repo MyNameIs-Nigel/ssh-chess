@@ -35,98 +35,97 @@ func TestBoardGeometriesAreTheThreeRequired(t *testing.T) {
 
 // TestBoardGridExactDimensions checks every required geometry produces
 // exactly RankGutter+8*CellWidth columns by 8*CellHeight+1 rows — the file
-// legend row included — matching the width formula RenderBoard's own
-// BoardWidth documents.
+// legend row included — and that drawing it touches nothing outside that block.
 func TestBoardGridExactDimensions(t *testing.T) {
-	a := defaultAppearance()
-	for _, g := range BoardGeometries() {
-		t.Run(g.Name, func(t *testing.T) {
-			rows := RenderBoardGrid(midgameBoard(), a, g)
-			wantRows := 8*g.CellHeight + 1
-			if len(rows) != wantRows {
-				t.Fatalf("got %d rows, want %d", len(rows), wantRows)
-			}
-			wantW := RankGutter + 8*g.CellWidth
-			for i, r := range rows {
-				if got := lipgloss.Width(r); got != wantW {
-					t.Fatalf("row %d is %d columns, want exactly %d:\n%s", i, got, wantW, ansi.Strip(r))
+	for _, a := range testAppearances() {
+		for _, g := range BoardGeometries() {
+			t.Run(a.Chrome.Name+"/"+g.Name, func(t *testing.T) {
+				w, h := boardBlockSize(g)
+				if w != RankGutter+8*g.CellWidth || h != 8*g.CellHeight+1 {
+					t.Fatalf("block is %dx%d, want %dx%d", w, h, RankGutter+8*g.CellWidth, 8*g.CellHeight+1)
 				}
-			}
-		})
+				const margin = 2
+				cv := newScreen(a, w+2*margin, h+2*margin)
+				ground := cv.At(0, 0)
+				drawBoard(cv, margin, margin, midgameBoard(), a, g)
+				for y := 0; y < cv.H(); y++ {
+					for x := 0; x < cv.W(); x++ {
+						inside := x >= margin && x < margin+w && y >= margin && y < margin+h
+						if !inside && cv.At(x, y) != ground {
+							t.Fatalf("cell %d,%d outside the block was drawn on: %+v", x, y, cv.At(x, y))
+						}
+					}
+				}
+			})
+		}
 	}
 }
 
-// TestBoardGridCompactMatchesClassicBoardWidth checks Compact's own formula
-// against RenderBoard's fixed BoardWidth/BoardHeight constants directly —
-// the two are required to describe the same 26x9 block.
-func TestBoardGridCompactMatchesClassicBoardWidth(t *testing.T) {
-	g := CompactBoardGeometry()
-	if got := RankGutter + 8*g.CellWidth; got != BoardWidth {
-		t.Errorf("compact geometry width %d does not match BoardWidth %d", got, BoardWidth)
+// pieceMarker is what a piece looks like in the centre of its square at a
+// geometry: its stamped SAN letter on the pixel board, its glyph elsewhere.
+func pieceMarker(a theme.Appearance, g BoardGeometry, p Piece) string {
+	if g.pixelSquares() && a.SquareStyle() == theme.SquareTinted {
+		return string("KQRBNP"[p.Type()])
 	}
-	if got := 8*g.CellHeight + 1; got != BoardHeight {
-		t.Errorf("compact geometry height %d does not match BoardHeight %d", got, BoardHeight)
-	}
+	return a.Piece(int(p.Type()), p.Color() == White)
 }
 
-// TestBoardGridPieceCentredInSquare checks the piece glyph sits on the
-// vertical-centre row of its square at Standard and Large, not on every row
-// — a glyph repeated down the whole square height would not read as
-// centred, it would read as a smear.
-func TestBoardGridPieceCentredInSquare(t *testing.T) {
+// TestBoardGridPieceIsMarkedOnTheCentreRowOnly checks the piece's marker sits on
+// the vertical-centre row of its square at Standard and Large, not on every row
+// — a glyph repeated down the whole square height would not read as centred, it
+// would read as a smear.
+func TestBoardGridPieceIsMarkedOnTheCentreRowOnly(t *testing.T) {
 	a := defaultAppearance()
 	v := NewBoardView()
 	v.Board[SquareIndex(4, 0)].Piece = WhiteKing // e1
-	glyph := a.Piece(int(King), true)
+	marker := pieceMarker(a, LargeBoardGeometry(), WhiteKing)
 
 	for _, g := range []BoardGeometry{StandardBoardGeometry(), LargeBoardGeometry()} {
 		t.Run(g.Name, func(t *testing.T) {
-			rows := RenderBoardGrid(v, a, g)
-			// e1's square is the last CellHeight rows (rank 0, drawn last).
-			band := rows[len(rows)-1-g.CellHeight : len(rows)-1]
+			want := pieceMarker(a, g, WhiteKing)
+			rows := squareText(squareCells(boardCanvas(v, a, g), v, g, SquareIndex(4, 0)))
 			count := 0
-			for i, r := range band {
-				stripped := ansi.Strip(r)
-				if strings.Contains(stripped, glyph) {
+			for i, r := range rows {
+				if strings.Contains(r, want) {
 					count++
 					if i != g.CellHeight/2 {
-						t.Errorf("glyph appeared on row %d of the square, want the centre row %d", i, g.CellHeight/2)
+						t.Errorf("marker appeared on row %d of the square, want the centre row %d", i, g.CellHeight/2)
 					}
 				}
 			}
 			if count != 1 {
-				t.Fatalf("glyph appeared on %d rows of the square, want exactly 1", count)
+				t.Fatalf("marker %q appeared on %d rows of the square, want exactly 1 (letter would be %q)", want, count, marker)
 			}
 		})
 	}
 }
 
 // TestBoardGridFlippedKeepsSquareIdentity mirrors
-// TestFlippedBoardKeepsSquareIdentity for the grid prototype: flipping must
-// move the white king's rows from the bottom band to the top band of the
-// output at every required geometry, and must never change the glyph used.
+// TestFlippedBoardKeepsSquareIdentity for the grid: flipping must move the
+// white king's rows from the bottom band to the top band of the output at
+// every required geometry, and must never change what marks it.
 func TestBoardGridFlippedKeepsSquareIdentity(t *testing.T) {
 	a := defaultAppearance()
-	glyph := a.Piece(int(King), true)
 
 	for _, g := range BoardGeometries() {
 		t.Run(g.Name, func(t *testing.T) {
+			marker := pieceMarker(a, g, WhiteKing)
 			v := NewBoardView()
 			v.Board[SquareIndex(4, 0)].Piece = WhiteKing // e1: rank 0
 
-			normal := RenderBoardGrid(v, a, g)
+			normal := boardRows(v, a, g)
 			v.Flipped = true
-			flipped := RenderBoardGrid(v, a, g)
+			flipped := boardRows(v, a, g)
 
 			if strings.Join(normal, "\n") == strings.Join(flipped, "\n") {
 				t.Fatal("flipping did not change the output")
 			}
 
 			half := len(normal) / 2
-			if !bandContains(normal[half:], glyph) {
+			if !bandContains(normal[half:], marker) {
 				t.Error("normal orientation: white king is not in the bottom half")
 			}
-			if !bandContains(flipped[:half], glyph) {
+			if !bandContains(flipped[:half], marker) {
 				t.Error("flipped orientation: white king did not move to the top half")
 			}
 		})
@@ -144,44 +143,43 @@ func bandContains(rows []string, glyph string) bool {
 
 // TestBoardGridZeroValueIsBounded is the totality requirement for a
 // zero-value BoardView and a zero-value BoardGeometry — the latter is what
-// exercises RenderBoardGrid's own max(1, ...) guards.
+// exercises drawBoard's own max(1, ...) guards.
 func TestBoardGridZeroValueIsBounded(t *testing.T) {
-	a := defaultAppearance()
-	rows := RenderBoardGrid(BoardView{}, a, BoardGeometry{})
-	if len(rows) == 0 {
-		t.Fatal("zero-value render produced no rows")
-	}
-	for i, r := range rows {
-		if lipgloss.Width(r) <= 0 {
-			t.Fatalf("row %d has zero width", i)
+	for _, a := range testAppearances() {
+		rows := boardRows(BoardView{}, a, BoardGeometry{})
+		if len(rows) == 0 {
+			t.Fatal("zero-value render produced no rows")
 		}
-	}
-}
-
-// TestBoardGridBrutalistStaysASCII extends the accessibility contract to
-// the grid prototype at every geometry.
-func TestBoardGridBrutalistStaysASCII(t *testing.T) {
-	a := appearanceByName(t, "brutalist")
-	for _, g := range BoardGeometries() {
-		out := strings.Join(RenderBoardGrid(midgameBoard(), a, g), "\n")
-		for i, r := range out {
-			if r > 127 {
-				t.Fatalf("%s: byte %d is %q — brutalist output must be pure ASCII", g.Name, i, r)
+		for i, r := range rows {
+			if lipgloss.Width(r) <= 0 {
+				t.Fatalf("row %d has zero width", i)
 			}
 		}
 	}
 }
 
-// BenchmarkRenderBoardGridLarge is this task's required performance
-// diagnostic: rendering a Large board — the biggest geometry, the most
-// styled cells — across every board theme. It is diagnostic rather than a
-// brittle nanosecond gate; what it actually guards is structural, not
-// timed: RenderBoardGrid takes a BoardView by value and returns freshly
-// built strings on every call, so there is nothing here a benchmark run
-// could warm into a stale cache. The acceptance property this stands in for
-// — no derived board or clock cached anywhere in match/actor state — holds
-// by construction: this package imports neither.
-func BenchmarkRenderBoardGridLarge(b *testing.B) {
+// TestBoardGridBrutalistStaysASCII extends the accessibility contract to
+// the grid at every geometry.
+func TestBoardGridBrutalistStaysASCII(t *testing.T) {
+	a := appearanceByName(t, "brutalist")
+	for _, g := range BoardGeometries() {
+		out := a.Fold(strings.Join(boardRows(midgameBoard(), a, g), "\n"))
+		for i, r := range out {
+			if r > 127 {
+				t.Fatalf("%s: byte %d is %q — brutalist output must be pure ASCII", g.Name, i, r)
+			}
+		}
+		if strings.Contains(out, "\x1b[3") || strings.Contains(out, "\x1b[4") {
+			t.Errorf("%s: brutalist board carries colour", g.Name)
+		}
+	}
+}
+
+// BenchmarkDrawBoardLarge is the board's performance diagnostic: a Large board
+// — the biggest geometry, the most styled cells — across every board theme,
+// onto a canvas, and serialised. It is a diagnostic rather than a brittle
+// nanosecond gate.
+func BenchmarkDrawBoardLarge(b *testing.B) {
 	v := midgameBoard()
 	g := LargeBoardGeometry()
 	for _, bt := range theme.BoardAll() {
@@ -189,14 +187,14 @@ func BenchmarkRenderBoardGridLarge(b *testing.B) {
 		b.Run(bt.Name, func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				_ = RenderBoardGrid(v, a, g)
+				_ = boardCanvas(v, a, g).String()
 			}
 		})
 	}
 }
 
 // BenchmarkRenderGameplayLarge benchmarks the full production composition
-// (board, both player cards, move list, status, keybar) at Large geometry
+// (board, both player plates, move list, status, keybar) at Large geometry
 // across every board theme — the shape a live render actually pays for on
 // every frame, not just the grid in isolation.
 func BenchmarkRenderGameplayLarge(b *testing.B) {

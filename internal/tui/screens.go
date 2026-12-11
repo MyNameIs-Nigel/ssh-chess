@@ -57,6 +57,3 @@ func (c colourChoice) id() string {
 	}
 	return "white"
 }
-
-// boardKeybar is the key hint line under the board.
-const boardKeybar = "↑↓←→ MOVE · ENTER PICK UP · TYPE NOTATION · F FLIP · D DRAW · R RESIGN · ESC PLAY · ? HELP"

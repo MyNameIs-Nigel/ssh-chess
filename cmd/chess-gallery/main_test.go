@@ -42,6 +42,7 @@ func TestGalleryDependsOnOnlyTheViewSeam(t *testing.T) {
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/focus":     true,
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox":    true,
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas":    true,
+		"github.com/mynameis-nigel/ssh-chess/internal/tui/sprite":    true,
 	}
 	allowedCharm := map[string]bool{
 		"charm.land/lipgloss/v2": true,
@@ -181,7 +182,14 @@ func TestScenarioSetCoversPlayAndTitleAreAbsent(t *testing.T) {
 // exceeds its scenario's own requested width.
 func TestAllRendersManifestWithoutOverWideRows(t *testing.T) {
 	out := mustRun(t, "-all")
-	count := strings.Count(out, "──── ")
+	// A label is a line that starts with the rule; a rule glyph inside a
+	// rendered frame (a box's border) never starts a line.
+	count := 0
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "──── ") {
+			count++
+		}
+	}
 	if want := len(scenarios()); count != want {
 		t.Fatalf("got %d labelled scenario renders, want %d", count, want)
 	}
@@ -338,11 +346,10 @@ func TestDefaultAdHocRenderIsPlayClubhouseAuto100x30(t *testing.T) {
 }
 
 // TestBoardSizeScalesTheFramedBoard checks that an explicit -board-size
-// still renders the full framed gameplay screen (player cards, clocks, move
-// list, GAMBIT panel title) at every size, and that a bigger geometry
-// produces a visibly taller render — redesign/06 promotes RenderBoardGrid
-// into that same production composition rather than keeping it a separate,
-// unframed prototype path.
+// still renders the full gameplay screen (player plates, clocks, move list,
+// the GAMBIT header band) at every size, and that a bigger geometry draws a
+// different board — redesign/06 promotes the board into that same production
+// composition rather than keeping it a separate, unframed prototype path.
 func TestBoardSizeScalesTheFramedBoard(t *testing.T) {
 	heights := map[string]int{}
 	for _, sz := range []string{"compact", "standard", "large"} {
@@ -459,6 +466,7 @@ func TestZeroValueScreensRenderBounded(t *testing.T) {
 		view.ScreenSetup:   view.SetupView{},
 		view.ScreenBoard:   view.BoardView{},
 		view.ScreenResult:  view.ResultView{},
+		view.ScreenSprites: view.SpriteSheetView{},
 	}
 	for _, s := range view.Screens() {
 		t.Run(string(s), func(t *testing.T) {
@@ -590,5 +598,32 @@ func TestEveryCellHasAnExplicitBackground(t *testing.T) {
 func TestScenarioCountIsSubstantial(t *testing.T) {
 	if n := len(scenarios()); n < 40 {
 		t.Fatalf("only %d scenarios declared — the reviewed set requires substantially more", n)
+	}
+}
+
+// largeFrameBudget is the byte ceiling on one Large gameplay frame at 120x32:
+// the pixel board is eight times the styled cells of the figurine one, and a
+// frame that grows past this is a frame a slow link feels on every clock tick
+// the renderer cannot diff down.
+const largeFrameBudget = 40 << 10
+
+// TestLargeFramesStayUnderBudget renders every 120x32 board scenario and holds
+// its serialised size to the budget, and reports the sizes so a creeping change
+// is visible in the test log long before it reaches it.
+func TestLargeFramesStayUnderBudget(t *testing.T) {
+	for _, sc := range scenarios() {
+		if sc.Screen != view.ScreenBoard || sc.Width < 120 || sc.Height < 32 {
+			continue
+		}
+		t.Run(sc.Name, func(t *testing.T) {
+			out, err := renderScenario(sc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("%d bytes", len(out))
+			if len(out) > largeFrameBudget {
+				t.Errorf("%s is %d bytes, over the %d-byte budget", sc.Name, len(out), largeFrameBudget)
+			}
+		})
 	}
 }
