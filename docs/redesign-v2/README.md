@@ -67,34 +67,55 @@ ANSI256 cube. Walnut dark, BrassDim and Line sit just inside the cells of that p
 their hue family (a brown, a dark gold, a neutral grey) instead of landing on the dusty rose
 `#875f5f`; `TestTokensKeepTheirHueFamilyInANSI256` pins it.
 
-Borders are the light single line (`┌ ┐ └ ┘ ─ │`). Text is never inverted. A theme that predates
-the ladder gets `Band`, `Lift`, `Line`, `Subtle`, `Faint` and `AccentDim` derived at registration
-(`withDerivedTokens`), so every renderer may rely on them.
+Borders are the light single line (`┌ ┐ └ ┘ ─ │`). Text is never inverted. There is one look, so every renderer may
+rely on every token being set.
 
 ### Board palettes
 
-| Palette | Light | Dark | Notes |
-| --- | --- | --- | --- |
-| **Walnut** (default) | `#c9a774` | `#86582c` | White piece `#fff9ec`, black piece `#231c17` |
-| Tournament | `#a9b98a` | `#5f7d4c` | PR 4 |
-| Slate | `#8aa6bc` | `#4a6a84` | PR 4 |
+| Palette | Light | Dark | White piece | Black piece | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **Walnut** (default) | `#c9a774` | `#86582c` | `#fff9ec` | `#231c17` | Brass tints at their own colour |
+| Tournament | `#96b278` | `#5f7d4c` | `#fffbea` | `#17231a` | Green and cream; check red `#e44232` |
+| Slate | `#90b0cf` | `#4a739c` | `#f6fbff` | `#131d29` | Blue; brass tints `#ecb850` and `#e8b82e`, check `#ec4232` |
 
-Pieces are a separate preference (PR 4): **Pixel** (default), Figurine, Letters. Pixel needs the
-Large geometry; Standard (4×2) and Compact (3×1) keep figurines or letters. At 120×32, Auto picks
-Large.
+Tournament and Slate began as the mockup's `#a9b98a`/`#5f7d4c` and `#8aa6bc`/`#4a6a84`. In 256
+colours (which is what an SSH client without `COLORTERM` gets) those became a khaki `#afaf87`, a teal
+`#87afaf` and a violet `#5f5f87`: the cube has no cell between the mockup's blues, and the sage sat a
+few units from the khaki. The shipped squares are the nearest colours that land on a green, a
+steel blue and a felt green, and keep the mockup's checker contrast. A brass wash mixed into a blue
+square goes grey, so Slate's two tints are targets a little more saturated than Walnut's.
+`TestEveryBoardKeepsItsHueFamilyInANSI256` holds every palette's squares and every state tint to
+their hue family once quantised, and `TestEveryBoardContrastHoldsInANSI256` holds the men, the dot,
+the notches and the cursor to their contrast.
+
+### Piece styles
+
+Pieces are a separate preference: **Pixel** (default), Figurine, Letters.
+
+| Style | What it draws |
+| --- | --- |
+| Pixel | The lettered 12×6 quadrant sprites at Large. Standard (4×2) and Compact (3×1) have no room for them and fall back to figurines. A **Labels** switch (on by default) hides the SAN letters. |
+| Figurine | The Unicode glyphs, one cell wide, tinted by side, at every size. |
+| Letters | The SAN letter in bold, the same for both sides, told apart by ink colour. |
+
+At 120×32, Auto picks Large. Labels has no effect on the other two styles. The Resume thumbnail, the
+persona tokens and the king tokens use the chosen palette but are always pictures, whatever the
+style.
 
 ### Plain mode
 
-As built (PR 2): the plain board is an ASCII grid where a square is two rows tall (`+---` over
+As built: the plain board is an ASCII grid where a square is two rows tall (`+---` over
 `| r `, closed by a column and a row), blank on light squares and `.` on empty dark ones; a
 one-row square has no room for rules and flanks a dark square with colons. States are marks
 beside the man — `(N)` selected, `!K!` check, `<p>` capture, `=r=` last move, `*` a legal empty
 square — and the cursor is reverse video over the square's interior.
 
-ASCII and no-colour output is an accessibility toggle (PR 4), not a theme someone picks by accident.
-Until then `brutalist` *is* plain mode: no colour parameter is ever emitted, only bold, faint and
-reverse, and every glyph folds to ASCII. A plain canvas serialises without colour whatever the
-drawing code asked for, so the same code paints both.
+Plain is an accessibility switch on the Profile page, not a board and not a look someone picks by
+accident. It overrides the board, the piece style and Labels without forgetting them, so turning it
+off gives back exactly what the player chose (`Appearance.WithPlain`). No colour parameter is ever
+emitted, only bold, faint and reverse, and every glyph folds to ASCII. A plain canvas serialises
+without colour whatever the drawing code asked for, so the same code paints both. The Profile page is
+its single-column form in plain mode at every size, since there is no colour to preview a palette in.
 
 ## The canvas
 
@@ -117,7 +138,7 @@ local coordinates, writes clipped to the window), so overruns clip, nothing is c
 hitboxes translate by the window's origin. The board and gameplay screen draw natively too
 (PR 2): `drawBoard` paints onto the screen canvas and `layoutGameplay` measures every part once,
 so drawing, hitboxes and tests read the same rectangles. Only the legacy menus (title, lobby,
-archive, legacy profile) still pass through `frame`, which pastes strings; PR 3 and PR 5 retire it.
+archive) still pass through `frame`, which pastes strings; PR 3 and PR 5 retire it.
 
 `PutQuad` draws one cell of 2×2 quadrant pixels (`canvas.Quad`) and `Put` one pre-measured glyph;
 the sprites use them, because a cell's two colours stay the same across all its patterns and the
@@ -237,8 +258,11 @@ Left: handle, "playing since", **record** in 7-pixel digits (Good / Bad / Subtle
 from data the store already keeps — no filler metrics. Right: **board** options (Walnut, Tournament,
 Slate) each previewing two real squares with real pieces; **pieces** options (Pixel, Figurine,
 Letters) shown side by side so the figurine preview itself argues for Pixel; a **Labels** toggle for the
-SAN letters; **board size** chips with "showing LARGE at 120×32"; and an **accessibility** group:
-Plain ASCII/no colour, Reduce motion. Changes apply instantly and save in the background.
+SAN letters; **board size** chips with "showing LARGE at 120x32"; and an **accessibility** group with the
+Plain switch. Changes apply instantly and save in the background.
+
+The mockup's MONO card and "Reduce motion" are not in the product: plain is a switch and not a board,
+and the game has no decorative motion for a setting to turn off.
 
 ### Result
 
@@ -355,6 +379,54 @@ only filled button.
 *Acceptance:* a player who stored any retired value opens a recognisable look; the migration is
 idempotent; Profile is complete at 80×24; selecting a preview applies it on the same frame.
 
+*As built.* `theme` is one `Look` (Clubhouse, or `PlainLook`), three `BoardPalette`s, a `PieceStyle`, a
+`Labels` flag and a `BoardSize`, composed into an `Appearance`; `WithPlain` swaps the look and keeps the
+rest. The two five-theme registries, `SpacedHeadings`, `TintStates`, the dotted board and the flat state
+colours are gone.
+
+*Persistence.* Schema v3 adds `piece_style`, `piece_labels` and `plain`, all nullable: NULL is "never
+chose", so a deployment's configured default still applies to a player who has not touched a setting.
+`accounts.theme` is kept (a column is never dropped) but nothing reads or writes it. The migration folds
+what players stored into the new columns, and `theme.ParseBoardChoice` is the same table in Go (a test
+holds the two together):
+
+| Stored | Becomes |
+| --- | --- |
+| board `ivory`, `parchment` | `walnut` |
+| board `phosphor`, `neon` | `slate` |
+| board `brutalist` | `walnut` and `plain = 1` |
+| no board, chrome `clubhouse`, `ivory`, `parchment` | board `walnut` |
+| no board, chrome `phosphor`, `neon` | board `slate` |
+| no board, chrome `brutalist` | board `walnut` and `plain = 1` |
+| chrome `brutalist` with a board chosen | that board, mapped, and `plain = 1` |
+| a board already `walnut`, `tournament`, `slate` | unchanged |
+| anything else | unchanged, and resolution falls back to the default for it |
+
+A board the player chose wins over their chrome; a chrome decides only when no board was chosen, which
+is how the old resolver picked a board named after the chrome. The updates only fill `plain` where it is
+NULL and match no current board name, so running them again, or over a database the new code has
+written to, changes nothing.
+
+*Resolution* is a stored value this release recognises, then the configured default, then the built-in
+one, per field: Board, Pieces, Labels, Plain and Size each fall through on their own. `CHESS_THEME` and
+`CHESS_BOARD_THEME` still take every name they ever took: `brutalist` means plain, every other retired
+chrome means Clubhouse (and, under `CHESS_BOARD_THEME=match`, the board that name came with), a retired
+board maps as above. There are no new environment variables.
+
+*Profile.* Four sections, each its own focus region: BOARD, PIECES (with the Labels switch beneath the
+cards), BOARD SIZE and ACCESSIBILITY. Arrows walk a section and clamp, Tab and Shift+Tab move between
+them (landing on the chosen choice), Enter or Space chooses, and a click is an Enter. Focus is the lifted
+fill, the marker `▸` and the accent colour; chosen is the tick and, on a chip, the dim brass fill; a
+choice can be both. At 100 columns and 23 page rows or more it is the two-column page of the mockup,
+with live previews drawn by the board's own square painter, so a preview is the real thing in that
+palette and that piece style. Below that, and in plain mode, it is one column of one-row choices (a
+palette is a two-square swatch, a style a name), which is what fits 80×24. The facts are games, favourite
+time control and longest game, read off finished games (an abandoned match counts for nothing) when the
+tab is opened, and left out when there is nothing behind them. A failed save shows a note that blocks
+nothing and does not undo the choice. Two deliberate departures from the mockup: the size note says
+`120x32` with an ASCII x, since `×` is East-Asian-ambiguous in width, and the Labels switch sits on the
+PIECES label row rather than beside the cards, so it costs no width at 100 columns.
+
 ### PR 5 — Finish  (`redesign-v2-05-finish`)
 
 - Result, Games, Help and dialogs in the new language; the 80×24 compact pass for every screen; the
@@ -377,6 +449,6 @@ Older docs keep their status as records of completed work.
 
 ## Out of scope
 
-Anything in `sim`, `match`, `bot`, `store` (beyond the PR 4 migration), the server or the PTY code;
+Anything in `sim`, `match`, `bot`, `store` (beyond the PR 4 migration and its read-only player stats), the server or the PTY code;
 new features (archive, spectating, multiplayer); sound; animation beyond the clock; a cross-fleet
 widget library.

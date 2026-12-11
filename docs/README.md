@@ -77,7 +77,7 @@ allows.
 | `internal/log/` | 1 | `slog` setup |
 | `internal/identity/` | 1 | Direct + proxied identity resolution |
 | `internal/server/` | 1 | wish server, middleware, PTY guard, shutdown hooks |
-| `internal/tui/theme/` | 1, R, v2 | Chrome and board themes (Clubhouse and Walnut are the defaults), colour tokens and mixing |
+| `internal/tui/theme/` | 1, R, v2 | The Clubhouse look and its plain form, three board palettes, piece styles, colour tokens and mixing |
 | `internal/tui/canvas/` | v2 | Pure cell grid every frame is painted on: styled cells, boxes, overlays, pixel blits, run-grouped SGR |
 | `internal/tui/focus/` | R | Semantic focus ids, regions, movement and reflow reconciliation |
 | `internal/tui/component/` | R | Pure tabs, controls, badges, keybars and dialogs |
@@ -220,7 +220,7 @@ Every task file follows the same shape so agents can execute without extra conte
 | [`redesign/README.md`](redesign/README.md) | **Phase 2.5 index.** Build order, branch/PR workflow and precedence |
 | [`redesign/00-ux-vision-and-information-architecture.md`](redesign/00-ux-vision-and-information-architecture.md) | **Redesign keystone.** Tabbed Clubhouse UX, responsive and appearance contracts |
 | [`redesign/01-component-system-and-focus.md`](redesign/01-component-system-and-focus.md) | Boxed components, tabs, semantic focus and full hitboxes |
-| [`redesign/02-appearance-preferences-and-persistence.md`](redesign/02-appearance-preferences-and-persistence.md) | Independent chrome/board/size and backward-compatible persistence |
+| [`redesign/02-appearance-preferences-and-persistence.md`](redesign/02-appearance-preferences-and-persistence.md) | Independent chrome/board/size and backward-compatible persistence (chrome retired in redesign-v2 PR 4) |
 | [`redesign/03-gallery-and-responsive-prototypes.md`](redesign/03-gallery-and-responsive-prototypes.md) | Scenario gallery for pages, setup, dialogs, responsive states and board sizes |
 | [`redesign/04-tabbed-shell-and-dashboard.md`](redesign/04-tabbed-shell-and-dashboard.md) | Live Play/Games/Profile/Help shell and direct dashboard entry |
 | [`redesign/05-play-setup-results-and-dialogs.md`](redesign/05-play-setup-results-and-dialogs.md) | Boxed setup/results and shared dialog behavior |
