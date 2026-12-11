@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
@@ -116,7 +117,7 @@ func TestSetupHitboxIsTheDrawnCard(t *testing.T) {
 	v := setupFixture()
 	reg := hitbox.New()
 	out := RenderSetup(v, a, 120, 32, reg)
-	cv := canvas.FromANSI(out, 120, 32)
+	cv := canvastest.FromANSI(out, 120, 32)
 	for _, id := range []string{"setup.opponent.2", "setup.time.c", "setup.colour.black"} {
 		r, _ := bbox(reg, id, 120, 32)
 		for _, p := range [][2]int{{r.X, r.Y}, {r.X + r.W - 1, r.Y}, {r.X, r.Y + r.H - 1}, {r.X + r.W - 1, r.Y + r.H - 1}} {
@@ -142,7 +143,7 @@ func TestStartIsTheOnlySolidBrassButton(t *testing.T) {
 	for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
 		v := setupFixture()
 		reg := hitbox.New()
-		cv := canvas.FromANSI(RenderSetup(v, a, sz.w, sz.h, reg), sz.w, sz.h)
+		cv := canvastest.FromANSI(RenderSetup(v, a, sz.w, sz.h, reg), sz.w, sz.h)
 		start, _ := bbox(reg, "setup.start", sz.w, sz.h)
 		for y := 0; y < sz.h; y++ {
 			for x := 0; x < sz.w; x++ {
@@ -159,7 +160,7 @@ func TestStartIsTheOnlySolidBrassButton(t *testing.T) {
 	}
 	// And the play page has none beyond its tab: a card is a border, never a fill.
 	// (The hero's plinth is brass, and is a picture rather than a button.)
-	cv := canvas.FromANSI(RenderPlay(playFixture(), a, 120, 32), 120, 32)
+	cv := canvastest.FromANSI(RenderPlay(playFixture(), a, 120, 32), 120, 32)
 	hero := layoutPlay(layoutShell(120, 32), playSpecFor(true)).Hero.Region
 	for y := 3; y < 32; y++ {
 		for x := 0; x < 120; x++ {
@@ -186,7 +187,7 @@ func TestChosenAndFocusedAreDifferentThings(t *testing.T) {
 		reg := hitbox.New()
 		out := RenderSetup(v, a, 120, 32, reg)
 		r, _ := bbox(reg, "setup.time.c", 120, 32)
-		return canvas.FromANSI(out, 120, 32), ansi.Strip(out), r
+		return canvastest.FromANSI(out, 120, 32), ansi.Strip(out), r
 	}
 	idle, idleText, r := render("", false)
 	chosen, chosenText, _ := render("", true)
@@ -240,7 +241,7 @@ func TestRandomIsASplitKing(t *testing.T) {
 	a := walnutAppearance(theme.SizeAuto)
 	v := setupFixture()
 	reg := hitbox.New()
-	cv := canvas.FromANSI(RenderSetup(v, a, 120, 32, reg), 120, 32)
+	cv := canvastest.FromANSI(RenderSetup(v, a, 120, 32, reg), 120, 32)
 	rw, _ := bbox(reg, "setup.colour.white", 120, 32)
 	rr, _ := bbox(reg, "setup.colour.random", 120, 32)
 	left, right := cv.At(rr.X+2, rr.Y+1), cv.At(rr.X+2+5, rr.Y+1)
@@ -317,7 +318,7 @@ func TestStartIsDisabledHonestly(t *testing.T) {
 	v := setupFixture()
 	v.Start.Disabled, v.Start.Title = true, "STARTING…"
 	reg := hitbox.New()
-	cv := canvas.FromANSI(RenderSetup(v, a, 120, 32, reg), 120, 32)
+	cv := canvastest.FromANSI(RenderSetup(v, a, 120, 32, reg), 120, 32)
 	r, _ := bbox(reg, "setup.start", 120, 32)
 	if cv.At(r.X, r.Y).Bg == a.Look.Accent {
 		t.Error("a disabled START is still brass")

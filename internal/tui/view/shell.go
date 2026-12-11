@@ -97,12 +97,12 @@ func formatBandRecord(r RecordLine) string {
 	return fmt.Sprintf("%dW %dL %dD", r.Wins, r.Losses, r.Draws)
 }
 
-// renderShell draws the shell around a page that is a plain surface: the page
+// paintShell paints the shell around a page that is a plain surface: the page
 // is the column less its margins, starting a row below the rule.
 //
-// Play and setup, which compose their own pages, use renderDashboard instead.
-func renderShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, body func(s surface)) string {
-	return renderDashboard(a, sh, w, h, reg, func(cv *canvas.Canvas, r shellRects) {
+// Play and setup, which compose their own pages, use paintDashboard instead.
+func paintShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, body func(s surface)) Frame {
+	return paintDashboard(a, sh, w, h, reg, func(cv *canvas.Canvas, r shellRects) {
 		page := canvas.Rect{
 			X: r.X0 + shellMargin, Y: r.Page.Y + 1,
 			W: r.CW - 2*shellMargin, H: max(0, r.Page.H-1),
@@ -111,17 +111,15 @@ func renderShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registr
 	})
 }
 
-// renderDashboard is the whole of a dashboard frame: the ground-filled canvas,
+// paintDashboard is the whole of a dashboard frame: the ground-filled canvas,
 // the shell, and whatever paint draws onto the page.
-func renderDashboard(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, paint func(cv *canvas.Canvas, r shellRects)) string {
+func paintDashboard(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, paint func(cv *canvas.Canvas, r shellRects)) Frame {
 	if !Fits(w, h) {
-		return ResizePrompt(a, w, h)
+		return resizeFrame(a, w, h)
 	}
-	cv := newScreen(a, w, h)
+	f := newFrame(a, w, h)
 	r := layoutShell(w, h)
-	drawShell(cv, a, sh, r, reg)
-	paint(cv, r)
-	// Fold last, on the composed frame, so nothing that entered from outside
-	// this package can smuggle a non-ASCII rune into plain mode.
-	return a.Fold(cv.String())
+	drawShell(f.cv, a, sh, r, reg)
+	paint(f.cv, r)
+	return f
 }

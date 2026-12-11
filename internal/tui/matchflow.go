@@ -155,6 +155,11 @@ func (g *Game) matchStarted(m matchStartedMsg) tea.Cmd {
 		return nil
 	}
 
+	// Whatever this session was attached to (the finished game a rematch comes
+	// from) is let go now that its replacement exists, and not before: a start
+	// that fails leaves the screen it came from with its game intact.
+	g.leaveMatch()
+
 	g.matchID = m.id
 	g.sub = m.sub
 	g.seat = m.seat

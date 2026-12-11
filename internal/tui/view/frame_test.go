@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
@@ -37,7 +38,7 @@ func TestEveryScreenIsPaintedEdgeToEdge(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					cv := canvas.FromANSI(out, sz.w, sz.h)
+					cv := canvastest.FromANSI(out, sz.w, sz.h)
 					for y := 0; y < sz.h; y++ {
 						for x := 0; x < sz.w; x++ {
 							if cv.At(x, y).Bg == "" {
@@ -58,7 +59,7 @@ func TestEveryScreenIsPaintedEdgeToEdge(t *testing.T) {
 func TestMarginBesideTheColumnIsTheScreenGround(t *testing.T) {
 	a := defaultAppearance()
 	const w, h = 200, 40
-	cv := canvas.FromANSI(RenderPlay(playFixture(), a, w, h), w, h)
+	cv := canvastest.FromANSI(RenderPlay(playFixture(), a, w, h), w, h)
 	r := layoutShell(w, h)
 	for _, x := range []int{0, r.X0 - 1, r.X0 + r.CW, w - 1} {
 		if got := cv.At(x, 10).Bg; got != a.Look.Bg {
@@ -82,24 +83,6 @@ func TestMarginBesideTheColumnIsTheScreenGround(t *testing.T) {
 				t.Errorf("margin cell %d,%d holds %q: only the band and the rules reach the edge", x, y, g)
 			}
 		}
-	}
-}
-
-// TestBridgedRowsCannotBreakTheBorder: a string row wider than the interior is
-// cut with an ellipsis; it must not run over the frame's right border.
-func TestBridgedRowsCannotBreakTheBorder(t *testing.T) {
-	a := defaultAppearance()
-	out := frame(a, "T", MinWidth, MinHeight, func(inner, rows int) []string {
-		return []string{strings.Repeat("x", 500), "short"}
-	})
-	cv := canvas.FromANSI(out, MinWidth, MinHeight)
-	for y := 1; y < MinHeight-1; y++ {
-		if got := cv.At(MinWidth-1, y).Glyph; got != a.Look.Border.V {
-			t.Fatalf("row %d: right border is %q, want %q", y, got, a.Look.Border.V)
-		}
-	}
-	if got := cv.At(MinWidth-2, 1).Glyph; got != a.Look.Ellipsis() {
-		t.Errorf("an overrunning row should end in %q, ends in %q", a.Look.Ellipsis(), got)
 	}
 }
 
@@ -181,16 +164,18 @@ func TestHitboxesAreClippedToTheVisibleBody(t *testing.T) {
 func TestDialogOverlayTouchesOnlyItsOwnFootprint(t *testing.T) {
 	a := defaultAppearance()
 	const w, h = 100, 30
-	base := RenderPlay(playFixture(), a, w, h)
+	f := PaintPlay(playFixture(), a, w, h)
+	base := f.String()
 	dv := DialogView{
 		Title: "RESIGN?", Variant: component.Danger, Body: "Your opponent will win.",
 		Actions: []component.Control{{ID: "r", Title: "RESIGN", Variant: component.Danger}, {ID: "c", Title: "CANCEL", Focused: true}},
 	}
-	out := RenderDialog(dv, base, a, w, h)
+	f.ShowDialog(dv, nil)
+	out := f.String()
 	dw, dh := dialogSize(dv, w, h)
 	x0, y0 := (w-dw)/2, (h-dh)/2
 
-	b, o := canvas.FromANSI(base, w, h), canvas.FromANSI(out, w, h)
+	b, o := canvastest.FromANSI(base, w, h), canvastest.FromANSI(out, w, h)
 	changed := 0
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
@@ -215,8 +200,9 @@ func TestDialogRegistersEachActionAtItsDrawnPosition(t *testing.T) {
 	dv := DialogView{Title: "T", Body: "b", Actions: []component.Control{
 		{ID: "dialog.ok", Title: "OK"}, {ID: "dialog.cancel", Title: "CANCEL", Focused: true},
 	}}
-	out := RenderDialog(dv, RenderPlay(playFixture(), a, w, h, reg), a, w, h, reg)
-	cv := canvas.FromANSI(out, w, h)
+	f := PaintPlay(playFixture(), a, w, h, reg)
+	f.ShowDialog(dv, reg)
+	cv := canvastest.FromANSI(f.String(), w, h)
 	for _, id := range []string{"dialog.ok", "dialog.cancel"} {
 		r, n := bbox(reg, id, w, h)
 		if n != r.W*r.H || n == 0 {
@@ -285,7 +271,7 @@ func TestPlainStartIsTheOnlyReverseVideoOnSetup(t *testing.T) {
 	a := plainAppearance()
 	for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
 		out := RenderSetup(setupFixture(), a, sz.w, sz.h)
-		cv := canvas.FromANSI(out, sz.w, sz.h)
+		cv := canvastest.FromANSI(out, sz.w, sz.h)
 		start := 0
 		for y := 0; y < sz.h; y++ {
 			if strings.Contains(rowOf(cv, y), "START GAME") {

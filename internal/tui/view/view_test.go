@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -194,7 +195,6 @@ func TestBelowMinimumSizeShowsResizePrompt(t *testing.T) {
 		{MinWidth - 1, MinHeight},
 		{MinWidth, MinHeight - 1},
 		{40, 10},
-		{0, 0},
 	}
 	for _, a := range testAppearances() {
 		for _, s := range Screens() {
@@ -203,9 +203,9 @@ func TestBelowMinimumSizeShowsResizePrompt(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !strings.Contains(ansi.Strip(out), "RESIZE TERMINAL") {
+				if text := ansi.Strip(out); !strings.Contains(text, "80x24") || !strings.Contains(text, fmt.Sprintf("%dx%d", sz.w, sz.h)) {
 					t.Fatalf("%s/%s at %dx%d did not return the resize prompt, got:\n%s",
-						s, appName(a), sz.w, sz.h, ansi.Strip(out))
+						s, appName(a), sz.w, sz.h, text)
 				}
 			}
 		}
@@ -427,7 +427,7 @@ func TestFlippedBoardKeepsSquareIdentity(t *testing.T) {
 func boardRankOrder(t *testing.T, a theme.Appearance, v BoardView, w, h int) []rune {
 	t.Helper()
 	bx, by, g := boardOriginOf(t, a, v, w, h)
-	cv := canvas.FromANSI(RenderBoard(v, a, w, h), w, h)
+	cv := canvastest.FromANSI(RenderBoard(v, a, w, h), w, h)
 	var out []rune
 	for dr := 0; dr < 8; dr++ {
 		out = append(out, []rune(cv.At(bx, by+dr*g.CellHeight+g.CellHeight/2).Glyph)...)
@@ -460,10 +460,10 @@ func TestSquareNaming(t *testing.T) {
 }
 
 func TestRenderRejectsMismatchedView(t *testing.T) {
-	if _, err := Render(ScreenBoard, TitleView{}, defaultAppearance(), MinWidth, MinHeight); err == nil {
-		t.Fatal("rendering a TitleView as a board succeeded")
+	if _, err := Render(ScreenBoard, PlayView{}, defaultAppearance(), MinWidth, MinHeight); err == nil {
+		t.Fatal("rendering a PlayView as a board succeeded")
 	}
-	if _, err := Render(Screen("nope"), TitleView{}, defaultAppearance(), MinWidth, MinHeight); err == nil {
+	if _, err := Render(Screen("nope"), PlayView{}, defaultAppearance(), MinWidth, MinHeight); err == nil {
 		t.Fatal("rendering an unknown screen succeeded")
 	}
 }
@@ -571,28 +571,5 @@ func TestRequiredInformationIsNeverDropped(t *testing.T) {
 			assertMaxWidth(t, RenderBoard(v, a, w, h), w)
 			assertRowCount(t, RenderBoard(v, a, w, h), h)
 		}
-	}
-}
-
-// TestLegacyRenderersSurviveZeroValue keeps the Phase 1/2 renderers —
-// RenderTitle, RenderLobby and RenderArchive — to the same totality bar as every
-// redesigned renderer, even though none has a production caller left in
-// internal/tui and none participates in Screens()/Render() or this package's
-// per-screen golden sweep. They go in PR 5; until then they stay total.
-func TestLegacyRenderersSurviveZeroValue(t *testing.T) {
-	for _, a := range testAppearances() {
-		t.Run(appName(a), func(t *testing.T) {
-			for name, out := range map[string]string{
-				"title":   RenderTitle(TitleView{}, a, MinWidth, MinHeight),
-				"lobby":   RenderLobby(LobbyView{}, a, MinWidth, MinHeight),
-				"archive": RenderArchive(ArchiveView{}, a, MinWidth, MinHeight),
-			} {
-				if strings.TrimSpace(out) == "" {
-					t.Fatalf("%s: render is empty", name)
-				}
-				assertMaxWidth(t, out, MinWidth)
-				assertRowCount(t, out, MinHeight)
-			}
-		})
 	}
 }

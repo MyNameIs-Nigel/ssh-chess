@@ -168,8 +168,20 @@ func fixtures() []fixture {
 			result: func() view.ResultView { return resultScenario("loss") },
 		},
 		{
-			name: "result-draw", desc: "Result screen after a draw",
+			name: "result-draw", desc: "Result screen after a stalemate",
 			result: func() view.ResultView { return resultScenario("draw") },
+		},
+		{
+			name: "result-resigned", desc: "Result screen after resigning: a loss, in the bad colour",
+			result: func() view.ResultView { return resultScenario("resigned") },
+		},
+		{
+			name: "result-time", desc: "Result screen after the opponent's clock ran out",
+			result: func() view.ResultView { return resultScenario("time") },
+		},
+		{
+			name: "result-agreed", desc: "Result screen after an agreed draw in an untimed game",
+			result: func() view.ResultView { return resultScenario("agreed") },
 		},
 	}
 }
@@ -819,38 +831,67 @@ func setupScenario(focusedID string) view.SetupView {
 	}
 }
 
-// resultScenario builds the boxed-action Result screen for a win, a loss or
-// a draw, reusing an existing position fixture's board for the final
-// position — a result screen only needs a plausible finished-looking board,
-// not a position that is itself the fixture of record.
+// resultHints are the keys of the result screen, as the model builds them.
+func resultHints() []component.KeyHint {
+	return []component.KeyHint{
+		{Key: "↑↓", Label: "choose"}, {Key: "enter", Label: "select"}, {Key: "r", Label: "rematch"},
+		{Key: "n", Label: "new game"}, {Key: "esc", Label: "play"}, {Key: "?", Label: "help"},
+	}
+}
+
+// resultActions are the three cards under a result, with REMATCH focused.
+func resultActions() []component.Control {
+	return []component.Control{
+		{ID: "result.rematch", Title: "REMATCH", Description: "colours swapped, same bot and clock", Shortcut: "r", Variant: component.Primary, Focused: true},
+		{ID: "result.new", Title: "NEW GAME", Description: "pick another bot or time control", Shortcut: "n"},
+		{ID: "result.dashboard", Title: "BACK TO PLAY", Shortcut: "esc"},
+	}
+}
+
+// resultScenario builds the game-over screen for how a game can end: "win" and
+// "loss" by checkmate, "draw" by stalemate, "resigned" (a loss), "time" (a win
+// on the clock) and "agreed" (an untimed draw). A result only needs a plausible
+// finished board, not a position that is itself the fixture of record.
 func resultScenario(kind string) view.ResultView {
-	baseName := "mate"
-	if kind == "draw" {
-		baseName = "default"
-	}
-	base, _ := fixtureByName(baseName)
-	b := base.board()
+	b := mateBoard()
 	b.Status, b.Detail, b.Hints = "", "", nil
-	headline, detail := base.headline, base.detail
-	switch kind {
-	case "win":
-		headline, detail = "CHECKMATE — YOU WIN", "by checkmate on move 31"
-	case "loss":
-		headline, detail = "CHECKMATE — YOU LOSE", "by checkmate on move 40"
-		b.CheckAt = at("e1")
-	case "draw":
-		headline, detail = "DRAW — AGREED", "by agreement on move 24"
-	}
-	return view.ResultView{
-		Board: b, Headline: headline, Detail: detail,
+	v := view.ResultView{
+		Board: b, Outcome: view.OutcomeWin, Headline: "CHECKMATE",
+		Verdict: "You win with white in 31 moves.", Detail: "Qxf7# was checkmate.",
+		Opponent: "Bishop · level 3", TimeControl: "3+2 blitz", YourMs: 42600, TheirMs: 118100,
 		Record: view.RecordLine{Wins: 12, Losses: 8, Draws: 3},
-		Actions: []component.Control{
-			{ID: "result.rematch", Title: "REMATCH", Description: "Same opponent and time, colours swapped.",
-				Variant: component.Primary, Focused: true},
-			{ID: "result.archive", Title: "ARCHIVE", Description: "Archive browsing arrives in a future release.", Locked: true},
-			{ID: "result.dashboard", Title: "DASHBOARD", Description: "Back to Play."},
-		},
+		Saved:  true, Actions: resultActions(), Hints: resultHints(),
 	}
+	switch kind {
+	case "loss":
+		v.Board.CheckAt, v.Board.LastFrom, v.Board.LastTo = at("e1"), at("c5"), at("b4")
+		v.Board.White.ClockMs, v.Board.Black.ClockMs = 31200, 8400
+		v.Outcome, v.Verdict, v.Detail = view.OutcomeLoss, "You lose with white in 40 moves.", "Bb4# was checkmate."
+		v.YourMs, v.TheirMs = 31200, 8400
+	case "draw":
+		b := defaultBoard()
+		b.Status, b.Detail, b.Hints = "", "", nil
+		b.Selected, b.LegalTo, b.Cursor, b.CheckAt = -1, nil, -1, -1
+		v.Board = b
+		v.Outcome, v.Headline = view.OutcomeDraw, "STALEMATE"
+		v.Verdict, v.Detail = "Drawn with white in 24 moves.", "No legal move, and no check."
+		v.YourMs, v.TheirMs = 298000, 192000
+	case "resigned":
+		v.Board.CheckAt = -1
+		v.Outcome, v.Headline = view.OutcomeLoss, "RESIGNED"
+		v.Verdict, v.Detail = "You lose with white in 17 moves.", "You resigned."
+	case "time":
+		v.Board.CheckAt = -1
+		v.Headline = "TIME"
+		v.Verdict, v.Detail = "You win with white in 22 moves.", "Bishop's clock ran out."
+		v.YourMs, v.TheirMs = 74000, 0
+	case "agreed":
+		v.Board.CheckAt = -1
+		v.Outcome, v.Headline = view.OutcomeDraw, "DRAW"
+		v.Verdict, v.Detail = "Drawn with white in 24 moves.", "Both sides agreed to a draw."
+		v.TimeControl, v.Untimed = "untimed", true
+	}
+	return v
 }
 
 // --- Dialogs --------------------------------------------------------------

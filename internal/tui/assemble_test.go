@@ -728,3 +728,132 @@ func TestBoardHintsFollowWhatTheKeysDoNow(t *testing.T) {
 		t.Errorf("typing hints = %q, want only enter and esc", got)
 	}
 }
+
+// ---- the result screen ---------------------------------------------------
+
+// resultSnap is a finished game of n full moves, the last of them lastSAN.
+func resultSnap(res sim.Result, term sim.Termination, moves int, lastSAN string) match.Snapshot {
+	snap := match.Snapshot{Result: res, Termination: term, Moves: make([]sim.Move, moves*2-1)}
+	for i := 0; i < len(snap.Moves); i++ {
+		snap.SAN = append(snap.SAN, "e4")
+	}
+	if lastSAN != "" && len(snap.SAN) > 0 {
+		snap.SAN[len(snap.SAN)-1] = lastSAN
+	}
+	return snap
+}
+
+// TestResultWordsComeFromHowTheGameEnded: the headline is a word, not a sentence,
+// and the verdict and the quiet line read right for whoever is looking.
+func TestResultWordsComeFromHowTheGameEnded(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		snap                match.Snapshot
+		seat                match.Seat
+		word, verdict, note string
+		outcome             view.Outcome
+	}{
+		{"mate won", resultSnap(sim.WhiteWins, sim.Checkmate, 31, "Re8#"), match.SeatWhite,
+			"CHECKMATE", "You win with white in 31 moves.", "Re8# was checkmate.", view.OutcomeWin},
+		{"mate lost", resultSnap(sim.WhiteWins, sim.Checkmate, 31, "Re8#"), match.SeatBlack,
+			"CHECKMATE", "You lose with black in 31 moves.", "Re8# was checkmate.", view.OutcomeLoss},
+		{"i resigned", resultSnap(sim.BlackWins, sim.Resignation, 17, ""), match.SeatWhite,
+			"RESIGNED", "You lose with white in 17 moves.", "You resigned.", view.OutcomeLoss},
+		{"they resigned", resultSnap(sim.WhiteWins, sim.Resignation, 17, ""), match.SeatWhite,
+			"RESIGNED", "You win with white in 17 moves.", "Bishop resigned.", view.OutcomeWin},
+		{"my flag fell", resultSnap(sim.BlackWins, sim.Timeout, 9, ""), match.SeatWhite,
+			"TIME", "You lose with white in 9 moves.", "Your clock ran out.", view.OutcomeLoss},
+		{"their flag fell", resultSnap(sim.WhiteWins, sim.Timeout, 1, ""), match.SeatWhite,
+			"TIME", "You win with white in 1 move.", "Bishop's clock ran out.", view.OutcomeWin},
+		{"stalemate", resultSnap(sim.Draw, sim.Stalemate, 40, ""), match.SeatBlack,
+			"STALEMATE", "Drawn with black in 40 moves.", "No legal move, and no check.", view.OutcomeDraw},
+		{"agreed", resultSnap(sim.Draw, sim.Agreement, 24, ""), match.SeatWhite,
+			"DRAW", "Drawn with white in 24 moves.", "Both sides agreed to a draw.", view.OutcomeDraw},
+		{"repetition", resultSnap(sim.Draw, sim.ThreefoldRepetition, 24, ""), match.SeatWhite,
+			"REPETITION", "Drawn with white in 24 moves.", "The same position came up three times.", view.OutcomeDraw},
+		{"fifty moves", resultSnap(sim.Draw, sim.FiftyMove, 80, ""), match.SeatWhite,
+			"DRAW", "Drawn with white in 80 moves.", "No capture or pawn move in 50 moves.", view.OutcomeDraw},
+		{"bare kings", resultSnap(sim.Draw, sim.InsufficientMaterial, 60, ""), match.SeatWhite,
+			"DRAW", "Drawn with white in 60 moves.", "Neither side has the pieces to mate.", view.OutcomeDraw},
+		{"flag and no mate", resultSnap(sim.Draw, sim.TimeoutVsInsufficientMaterial, 60, ""), match.SeatWhite,
+			"DRAW", "Drawn with white in 60 moves.", "Time ran out; mate was impossible.", view.OutcomeDraw},
+		{"abandoned", match.Snapshot{Result: sim.ResultOngoing, Termination: sim.Abandoned}, match.SeatWhite,
+			"ABANDONED", "No result with white.", "The game was abandoned.", view.OutcomeDraw},
+		{"mate without a mating move on record", resultSnap(sim.WhiteWins, sim.Checkmate, 3, "Qxf7"), match.SeatWhite,
+			"CHECKMATE", "You win with white in 3 moves.", "The king had no escape.", view.OutcomeWin},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resultWord(tc.snap.Termination); got != tc.word {
+				t.Errorf("word = %q, want %q", got, tc.word)
+			}
+			if got := resultVerdict(tc.snap, tc.seat); got != tc.verdict {
+				t.Errorf("verdict = %q, want %q", got, tc.verdict)
+			}
+			if got := resultNote(tc.snap, tc.seat, "Bishop"); got != tc.note {
+				t.Errorf("note = %q, want %q", got, tc.note)
+			}
+			if got := resultOutcome(tc.snap, tc.seat); got != tc.outcome {
+				t.Errorf("outcome = %v, want %v", got, tc.outcome)
+			}
+		})
+	}
+}
+
+// TestEveryTerminationHasAHeadlineWordAndAQuietLine: no ending may fall through
+// to the generic words, which is how a real ending ships as "GAME OVER".
+func TestEveryTerminationHasAHeadlineWordAndAQuietLine(t *testing.T) {
+	seen := map[string]sim.Termination{}
+	for _, term := range []sim.Termination{
+		sim.Checkmate, sim.Stalemate, sim.Timeout, sim.Resignation, sim.Agreement, sim.ThreefoldRepetition,
+		sim.FiftyMove, sim.InsufficientMaterial, sim.TimeoutVsInsufficientMaterial, sim.Abandoned,
+	} {
+		word := resultWord(term)
+		if word == "" || word == "GAME OVER" || word != strings.ToUpper(word) {
+			t.Errorf("termination %q is headlined %q", term, word)
+		}
+		for _, r := range word {
+			if r != ' ' && (r < 'A' || r > 'Z') {
+				t.Errorf("%q has %q, which the display font cannot draw", word, r)
+			}
+		}
+		if note := resultNote(match.Snapshot{Termination: term, Result: sim.Draw}, match.SeatWhite, "Bishop"); note == "" {
+			t.Errorf("termination %q has no quiet line", term)
+		}
+		seen[word] = term
+	}
+	if resultWord(sim.TerminationNone) != "GAME OVER" {
+		t.Error("the zero termination is the one allowed to be generic")
+	}
+}
+
+// TestAssembleResultReadsTheClocksAndKeepsAnAbandonedGameOutOfTheSaved: the
+// clocks are the snapshot's, frozen at the end; the saved note is for the games
+// the store counts.
+func TestAssembleResultReadsTheClocksAndKeepsAnAbandonedGameOutOfTheSaved(t *testing.T) {
+	snap := resultSnap(sim.WhiteWins, sim.Checkmate, 31, "Re8#")
+	snap.WhiteMs, snap.BlackMs = 42_600, 118_100
+	snap.Clock = sim.Clock{}
+	opts := resultOpts{Seat: match.SeatBlack, Opponent: "Bishop · level 3", OpponentName: "Bishop", TimeControl: "3+2 blitz", NowMs: baseMs + 60_000}
+	v := assembleResult(snap, opts)
+	if v.YourMs != 118_100 || v.TheirMs != 42_600 {
+		t.Errorf("black sees clocks %d / %d, want their own 118100 first", v.YourMs, v.TheirMs)
+	}
+	if v.Untimed || !v.Saved || v.Opponent != "Bishop · level 3" || v.TimeControl != "3+2 blitz" {
+		t.Errorf("view = %+v", v)
+	}
+	if got := assembleResult(match.Snapshot{Termination: sim.Abandoned}, opts); got.Saved {
+		t.Error("an abandoned game counts for nothing and is not saved to the player's games")
+	}
+	snap.Clock = sim.Clock{Untimed: true}
+	if !assembleResult(snap, opts).Untimed {
+		t.Error("an untimed game has clocks to show")
+	}
+}
+
+func TestCapitalWord(t *testing.T) {
+	for in, want := range map[string]string{"BISHOP": "Bishop", "bishop": "Bishop", "": "", "q": "Q", "NEW KNIGHT": "New knight"} {
+		if got := capitalWord(in); got != want {
+			t.Errorf("capitalWord(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

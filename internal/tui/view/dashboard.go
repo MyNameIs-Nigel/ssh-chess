@@ -66,63 +66,72 @@ func (s Screen) Description() string {
 	return ""
 }
 
-// Render dispatches to the renderer for one first-class screen. It is the
+// Render is Paint as the string a terminal is sent.
+func Render(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.Registry) (string, error) {
+	f, err := Paint(screen, v, a, w, h, reg...)
+	return f.String(), err
+}
+
+// Paint dispatches to the painter for one first-class screen. It is the
 // gallery's entry point; the live TUI calls the typed functions directly.
 //
 // A mismatched view struct is an error rather than a panic: the gallery is a
 // developer tool and a clear message beats a stack trace.
-func Render(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.Registry) (string, error) {
+func Paint(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.Registry) (Frame, error) {
+	mismatch := func(want string) (Frame, error) {
+		return Frame{}, fmt.Errorf("screen %q needs a %s, got %T", screen, want, v)
+	}
 	switch screen {
 	case ScreenPlay:
 		pv, ok := v.(PlayView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a PlayView, got %T", screen, v)
+			return mismatch("PlayView")
 		}
-		return RenderPlay(pv, a, w, h, reg...), nil
+		return PaintPlay(pv, a, w, h, reg...), nil
 	case ScreenGames:
 		gv, ok := v.(GamesView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a GamesView, got %T", screen, v)
+			return mismatch("GamesView")
 		}
-		return RenderGames(gv, a, w, h, reg...), nil
+		return PaintGames(gv, a, w, h, reg...), nil
 	case ScreenProfile:
 		pv, ok := v.(ProfileView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a ProfileView, got %T", screen, v)
+			return mismatch("ProfileView")
 		}
-		return RenderProfile(pv, a, w, h, reg...), nil
+		return PaintProfile(pv, a, w, h, reg...), nil
 	case ScreenHelp:
 		hv, ok := v.(HelpView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a HelpView, got %T", screen, v)
+			return mismatch("HelpView")
 		}
-		return RenderHelp(hv, a, w, h, reg...), nil
+		return PaintHelp(hv, a, w, h, reg...), nil
 	case ScreenSetup:
 		sv, ok := v.(SetupView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a SetupView, got %T", screen, v)
+			return mismatch("SetupView")
 		}
-		return RenderSetup(sv, a, w, h, reg...), nil
+		return PaintSetup(sv, a, w, h, reg...), nil
 	case ScreenBoard:
 		bv, ok := v.(BoardView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a BoardView, got %T", screen, v)
+			return mismatch("BoardView")
 		}
-		return RenderBoard(bv, a, w, h, reg...), nil
+		return PaintBoard(bv, a, w, h, reg...), nil
 	case ScreenResult:
 		rv, ok := v.(ResultView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a ResultView, got %T", screen, v)
+			return mismatch("ResultView")
 		}
-		return RenderResult(rv, a, w, h, reg...), nil
+		return PaintResult(rv, a, w, h, reg...), nil
 	case ScreenSprites:
 		sv, ok := v.(SpriteSheetView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a SpriteSheetView, got %T", screen, v)
+			return mismatch("SpriteSheetView")
 		}
-		return RenderSpriteSheet(sv, a, w, h, reg...), nil
+		return PaintSpriteSheet(sv, a, w, h, reg...), nil
 	}
-	return "", fmt.Errorf("unknown screen %q", screen)
+	return Frame{}, fmt.Errorf("unknown screen %q", screen)
 }
 
 // ShellView is the dashboard chrome shared by Play, Games, Profile, Help and setup:
@@ -182,19 +191,6 @@ type HelpView struct {
 	Offset int
 }
 
-// ResultView is the redesigned game-over screen: the final board, the
-// outcome, the player's record and semantic boxed actions —
-// result.rematch, result.archive and result.dashboard, per 00-ux-vision.
-// redesign/05 rewired the live Bubble Tea model onto this type in place of
-// the old menu-item-based one.
-type ResultView struct {
-	Board    BoardView
-	Headline string
-	Detail   string
-	Record   RecordLine
-	Actions  []component.Control
-}
-
 // DialogView is a modal — help, confirmation, promotion, a locked
 // explanation, an error, or a setup chooser — composited over any suitable
 // base screen. It is a thin, orthogonal wrapper around component.Dialog: the
@@ -213,6 +209,11 @@ type DialogView struct {
 	// for the promotion chooser; a dialog that sets neither is unchanged.
 	Pieces       []Piece
 	ActionHeight int
+}
+
+// component is the modal as the component package draws it.
+func (d DialogView) component() component.Dialog {
+	return component.Dialog{Title: d.Title, Body: d.Body, Variant: d.Variant, Actions: d.Actions, ActionHeight: d.ActionHeight}
 }
 
 // PromotionActionHeight is the height of a promotion choice: its border, the

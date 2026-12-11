@@ -16,7 +16,7 @@
   GAMBIT v1.0.0                                                                       
   no support destination yet — release notes will say where to find one               
   ┌────────────────────────────────────────────────────────────────────────────────┐  
-  │ ▸ DISCONNECT                                                                   │  
+  │ ▸ DISCONNECT  End this session and return to the arcade lobby.                 │  
   └────────────────────────────────────────────────────────────────────────────────┘  
                                                                                       
                                                                                       

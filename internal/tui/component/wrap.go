@@ -68,3 +68,18 @@ func wrapLines(t theme.Look, s string, width, maxLines int) []string {
 	}
 	return lines
 }
+
+// fitClauses fits a sentence of comma-separated clauses into w columns by
+// dropping clauses from its end ("colours swapped, same bot and clock" becomes
+// "colours swapped."), and returns "" when not even the first fits: a cut
+// clause says nothing.
+func fitClauses(s string, w int) string {
+	for lipgloss.Width(s) > w {
+		i := strings.LastIndex(s, ", ")
+		if i < 0 {
+			return ""
+		}
+		s = s[:i] + "."
+	}
+	return s
+}

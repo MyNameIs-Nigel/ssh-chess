@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -345,7 +346,7 @@ func TestMetaSharesTheTitleRowAndYieldsToTheTitle(t *testing.T) {
 	th := theme.Clubhouse()
 	c := Control{ID: "c", Title: "RESUME", Meta: "YOUR MOVE", Shortcut: "r", Description: "vs bishop"}
 	rows := strings.Split(ansi.Strip(RenderControl(th, c, 40, 4)), "\n")
-	if !strings.Contains(rows[1], "RESUME") || !strings.Contains(rows[1], "YOUR MOVE  [r]") {
+	if !strings.Contains(rows[1], "RESUME") || !strings.Contains(rows[1], "YOUR MOVE  r ") {
 		t.Errorf("title row = %q, want the title and its meta together", rows[1])
 	}
 	if !strings.Contains(rows[2], "vs bishop") {
@@ -380,7 +381,7 @@ func TestPlainControlFocusIsBoldNotColour(t *testing.T) {
 func TestControlDrawsOnlyInsideItsRectangle(t *testing.T) {
 	th := theme.Clubhouse()
 	cv := canvas.NewFor(th, 30, 12)
-	before := canvas.FromANSI(cv.String(), 30, 12)
+	before := canvastest.FromANSI(cv.String(), 30, 12)
 	r := canvas.Rect{X: 5, Y: 3, W: 20, H: 5}
 	DrawControl(cv, th, Control{ID: "c", Title: "TITLE", Description: strings.Repeat("long text ", 20), Focused: true, Meta: strings.Repeat("m", 40)}, r)
 	for y := 0; y < 12; y++ {
@@ -435,4 +436,88 @@ func lookName(l theme.Look) string {
 		return "plain"
 	}
 	return "clubhouse"
+}
+
+// TestShortcutIsABadgeAtTheRightEndOfTheTitleRow: the key that does a control is
+// drawn as a quiet badge, the same one a card carries, and in plain mode as
+// brackets.
+func TestShortcutIsABadgeAtTheRightEndOfTheTitleRow(t *testing.T) {
+	th := theme.Clubhouse()
+	cv := ControlCanvas(th, Control{ID: "c", Title: "BACK TO PLAY", Shortcut: "esc"}, 30, 3)
+	if got := rowText(cv, 1); !strings.HasSuffix(got, " esc  │") {
+		t.Errorf("title row = %q, want the badge at the right inset", got)
+	}
+	if c := cv.At(30-2-BadgeWidth("esc"), 1); c.Bg != th.Line || c.Fg != th.Dim {
+		t.Errorf("badge = %+v, want muted on the line colour", c)
+	}
+	plain := ControlCanvas(theme.PlainLook(), Control{ID: "c", Title: "BACK TO PLAY", Shortcut: "esc"}, 30, 3)
+	if got := rowText(plain, 1); !strings.Contains(got, "[esc]") {
+		t.Errorf("plain title row = %q, want [esc]", got)
+	}
+	// With a state glyph, the badge sits to its left and neither is lost.
+	both := ControlCanvas(th, Control{ID: "c", Title: "NORMAL", Shortcut: "n", Chosen: true}, 30, 3)
+	if got := rowText(both, 1); !strings.Contains(got, " n  ✓") {
+		t.Errorf("chosen row = %q, want the badge then the tick", got)
+	}
+	// A badge the title has no room for is dropped, not the title.
+	tight := ControlCanvas(th, Control{ID: "c", Title: "A LONGISH TITLE", Shortcut: "esc"}, 24, 3)
+	if got := rowText(tight, 1); !strings.Contains(got, "A LONGISH TITLE") || strings.Contains(got, "esc") {
+		t.Errorf("narrow row = %q, want the title kept", got)
+	}
+}
+
+// TestThreeRowControlPutsItsDescriptionAfterTheTitle: with no row for a
+// description the card keeps it on the title row instead of dropping it, gives up
+// its last clauses before it cuts one, and shows none when the first will not fit.
+func TestThreeRowControlPutsItsDescriptionAfterTheTitle(t *testing.T) {
+	th := theme.Clubhouse()
+	c := Control{ID: "r", Title: "REMATCH", Description: "colours swapped, same bot and clock", Shortcut: "r"}
+	for _, tc := range []struct {
+		w    int
+		want string
+	}{
+		{60, "REMATCH  colours swapped, same bot and clock"},
+		{40, "REMATCH  colours swapped."},
+		{24, "REMATCH"},
+	} {
+		got := rowText(ControlCanvas(th, c, tc.w, 3), 1)
+		if !strings.Contains(got, tc.want) || (tc.w == 24 && strings.Contains(got, "colours")) {
+			t.Errorf("%d wide: row %q, want %q", tc.w, got, tc.want)
+		}
+		if tc.w == 40 && strings.Contains(got, "same bot") {
+			t.Errorf("40 wide: row %q kept a clause that does not fit", got)
+		}
+	}
+	// A taller control keeps its description on its own rows, as before.
+	tall := ControlCanvas(th, Control{ID: "r", Title: "REMATCH", Description: "colours swapped"}, 40, 4)
+	if got := rowText(tall, 1); strings.Contains(got, "colours") {
+		t.Errorf("a four-row control repeated its description on the title row: %q", got)
+	}
+	if got := rowText(tall, 2); !strings.Contains(got, "colours swapped") {
+		t.Errorf("a four-row control lost its description row: %q", got)
+	}
+	// Locked copy stays in the faint ink.
+	locked := ControlCanvas(th, Control{ID: "l", Title: "WATCH", Description: "spectate", Locked: true}, 40, 3)
+	row := rowText(locked, 1)
+	if c := locked.At(len([]rune(row[:strings.Index(row, "spectate")])), 1); c.Fg != th.Faint {
+		t.Errorf("locked description is %s, want the faint ink %s", c.Fg, th.Faint)
+	}
+}
+
+func TestFitClauses(t *testing.T) {
+	for _, tc := range []struct {
+		s    string
+		w    int
+		want string
+	}{
+		{"colours swapped, same bot and clock", 40, "colours swapped, same bot and clock"},
+		{"colours swapped, same bot and clock", 20, "colours swapped."},
+		{"colours swapped, same bot and clock", 10, ""},
+		{"a, b, c", 5, "a, b."},
+		{"", 3, ""},
+	} {
+		if got := fitClauses(tc.s, tc.w); got != tc.want {
+			t.Errorf("fitClauses(%q, %d) = %q, want %q", tc.s, tc.w, got, tc.want)
+		}
+	}
 }

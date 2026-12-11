@@ -110,70 +110,6 @@ func boardVariants() map[string]BoardView {
 	}
 }
 
-// --- Legacy fixtures: LegacyProfileView plus the Phase 1/2 Title/Lobby/
-// Archive screens, still built directly by internal/tui. ---
-
-func titleFixture() TitleView {
-	return TitleView{
-		Version: "1.0.0",
-
-		Tagline: "Bots or humans. Real clocks.",
-		Handle:  "IRON BISHOP #7fq3",
-		Menu: []MenuItem{
-			{Label: "PLAY", Hint: "pick an opponent"},
-			{Label: "ARCHIVE", Hint: "your finished games"},
-			{Label: "PROFILE", Hint: "handle and record"},
-			{Label: "QUIT", Hint: "disconnect"},
-		},
-		Selected: 0,
-	}
-}
-
-func lobbyFixture() LobbyView {
-	return LobbyView{
-		Handle: "IRON BISHOP #7fq3",
-		Modes: []MenuItem{
-			{Label: "PLAY A BOT", Hint: "four bots"},
-			{Label: "MULTIPLAYER", Locked: true, LockNote: "arrives in a future release"},
-			{Label: "ARCHIVE", Hint: "past games"},
-			{Label: "PROFILE", Hint: "your record"},
-		},
-		Selected: 0,
-		Resume: &ResumeCard{
-			Opponent: "ROOK", TimeControl: "3+2", Move: 14,
-			ClockMs: 131000, YourMove: true,
-		},
-		Watchable: []WatchRow{
-			{White: "STONE ROOK #2kp8", Black: "SWIFT PAWN #b41c", TimeControl: "3+2", Move: 21, Spectators: 2},
-			{White: "GRIM KNIGHT #77aa", Black: "PALE QUEEN #0c3d", TimeControl: "10+0", Move: 8, Spectators: 1},
-		},
-	}
-}
-
-func archiveFixture() ArchiveView {
-	return ArchiveView{
-		Rows: []ArchiveRow{
-			{ID: "#0142", Opponent: "BISHOP", TimeControl: "3+2", Result: "1-0", Termination: "checkmate", Moves: 31, Age: "2d ago"},
-			{ID: "#0141", Opponent: "ROOK", TimeControl: "1+0", Result: "0-1", Termination: "time", Moves: 44, Age: "2d ago"},
-			{ID: "#0140", Opponent: "KNIGHT", TimeControl: "10+0", Result: "1/2-1/2", Termination: "stalemate", Moves: 88, Age: "5d ago"},
-			{ID: "#0139", Opponent: "PALE QUEEN #0c3d", TimeControl: "5+3", Result: "*", Termination: "abandoned", Moves: 12, Age: "1w ago"},
-		},
-		Selected: 0,
-		Page:     1,
-		Pages:    4,
-		PGN: `[Event "GAMBIT"]
-[Site "play.ssharcade.dev"]
-[Date "2026.08.06"]
-[White "IRON BISHOP #7fq3"]
-[Black "BISHOP"]
-[Result "1-0"]
-[TimeControl "180+2"]
-
-1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6
-8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 11. c4 c6 12. cxb5 axb5 1-0`,
-	}
-}
-
 // --- redesign/03 fixtures: the first-class Play/Games/Profile/Help/Setup
 // and boxed-action Result screens. ---
 
@@ -312,15 +248,16 @@ func resultFixture() ResultView {
 	b.Status = ""
 	b.CheckAt = 60
 	return ResultView{
-		Board:    b,
-		Headline: "CHECKMATE — YOU WIN",
-		Detail:   "by checkmate on move 31",
-		Record:   RecordLine{Wins: 12, Losses: 8, Draws: 3},
+		Board: b, Outcome: OutcomeWin, Headline: "CHECKMATE",
+		Verdict: "You win with white in 31 moves.", Detail: "Re8# was checkmate.",
+		Opponent: "Bishop · level 3", TimeControl: "3+2 blitz", YourMs: 42600, TheirMs: 118100,
+		Record: RecordLine{Wins: 12, Losses: 8, Draws: 3}, Saved: true,
 		Actions: []component.Control{
-			{ID: "result.rematch", Title: "REMATCH", Variant: component.Primary, Focused: true},
-			{ID: "result.archive", Title: "ARCHIVE", Locked: true},
-			{ID: "result.dashboard", Title: "DASHBOARD"},
+			{ID: "result.rematch", Title: "REMATCH", Description: "colours swapped, same bot and clock", Shortcut: "r", Variant: component.Primary, Focused: true},
+			{ID: "result.new", Title: "NEW GAME", Description: "pick another bot or time control", Shortcut: "n"},
+			{ID: "result.dashboard", Title: "BACK TO PLAY", Shortcut: "esc"},
 		},
+		Hints: []component.KeyHint{{Key: "↑↓", Label: "choose"}, {Key: "enter", Label: "select"}, {Key: "r", Label: "rematch"}},
 	}
 }
 

@@ -121,19 +121,29 @@ func cardGrid(s surface, controls []component.Control, r canvas.Rect) int {
 	return y - r.Y
 }
 
-// RenderGames draws the Games tab: Archive and Watch Live as a peer pair.
+// RenderGames is PaintGames as the string a terminal is sent.
 func RenderGames(v GamesView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+	return PaintGames(v, a, w, h, reg...).String()
+}
+
+// PaintGames paints the Games tab: Archive and Watch Live as a peer pair.
+func PaintGames(v GamesView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)
-	return renderShell(a, v.Shell, w, h, r, func(s surface) {
+	return paintShell(a, v.Shell, w, h, r, func(s surface) {
 		cardGrid(s, []component.Control{v.Archive, v.Watch}, s.bounds())
 	})
 }
 
-// RenderHelp draws the Help tab: dashboard/gameplay summaries, version and
-// support data, and a boxed Disconnect action.
+// RenderHelp is PaintHelp as the string a terminal is sent.
 func RenderHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+	return PaintHelp(v, a, w, h, reg...).String()
+}
+
+// PaintHelp paints the Help tab: dashboard/gameplay summaries, version and
+// support data, and a boxed Disconnect action.
+func PaintHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)
-	return renderShell(a, v.Shell, w, h, r, func(s surface) {
+	return paintShell(a, v.Shell, w, h, r, func(s surface) {
 		controls := make([]component.Control, 0, len(v.Sections))
 		for _, sec := range v.Sections {
 			controls = append(controls, component.Control{
@@ -184,59 +194,6 @@ func totalHelpLines(sections []HelpSection) int {
 	return n
 }
 
-// RenderResult draws the redesigned game-over screen: the final board plus
-// outcome, record and boxed actions beside it.
-//
-// The side panel here only ever needs to hold RECORD and up to three action
-// cards, far less demanding than a live gameplay panel's move list and both
-// player plates, so — unlike RenderGameplay — Result always composes
-// side-by-side; the frame's own MaxContentWidth cap keeps the panel well
-// under the width a card grid would ever reflow to two columns at, so the
-// three actions always read as one clear vertical list.
-func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	r := optionalRegistry(reg)
-	return paintFrame(a, "GAME OVER", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
-		s := newSurface(a, cv.Window(in), r)
-
-		s.TextCentred(0, 1, s.W(), v.Headline, s.styles.Heading)
-		s.TextCentred(0, 2, s.W(), v.Detail, s.styles.Dim)
-		top := 4
-
-		// The board is the largest the preference allows that fits beside the
-		// actions in the rows left under the headline, with a row for the hint.
-		colRows := max(1, s.H()-top-1)
-		g := resultGeometry(a, s.W(), colRows)
-		bw, bh := boardBlockSize(g)
-		side := max(1, s.W()-bw-BoardGap)
-		drawBoard(s.Canvas, 0, top+max(0, colRows-bh)/2, v.Board, a, g)
-
-		rx := bw + BoardGap
-		s.Text(rx, top, "RECORD", s.styles.Dim)
-		s.Text(rx, top+1, ansi.Truncate(formatRecord(a, v.Record), side, a.Look.Ellipsis()), s.styles.Ink)
-		const recordRows = 3
-		actionRows := max(3, colRows-recordRows)
-		cardGrid(s, v.Actions, canvas.Rect{X: rx, Y: top + recordRows, W: side, H: actionRows})
-
-		s.Text(0, s.H()-1, hint(a, "arrows choose", "enter select"), s.styles.Dim)
-	})
-}
-
-// resultGeometry is the board size the result screen shows: the first the
-// preference allows whose whole block fits beside a panel of the minimum width
-// and inside rows. A result board that does not fit is clipped, which loses
-// the file legend first, so this never picks one.
-func resultGeometry(a theme.Appearance, w, rows int) BoardGeometry {
-	grid := a.Plain()
-	cands := candidateGeometries(a.Size, grid)
-	for _, g := range cands {
-		bw, bh := boardBlockSize(g)
-		if bw+BoardGap+gameplaySidePanelMinWidth <= w && bh <= rows {
-			return g
-		}
-	}
-	return CompactBoardGeometry().framed(grid)
-}
-
 // dialogSize picks a modal's panel size: 60 columns by up to 12 rows, or what a
 // dialog with tall (pictured) actions needs.
 func dialogSize(v DialogView, w, h int) (dw, dh int) {
@@ -273,42 +230,4 @@ func drawDialogPieces(panel *canvas.Canvas, a theme.Appearance, pieces []Piece, 
 		sprite.Draw(panel, r.X+(r.W-sprite.Width)/2, r.Y+2,
 			sprite.Square{Bg: bg, Piece: sprite.Piece(pieces[i]), Letters: a.Labels}, spriteLook(a))
 	}
-}
-
-// RenderDialog draws d as a modal composited over base — base is any already
-// rendered w-by-h screen, and the dialog wins overlap per 00-ux-vision's
-// "Overlays render last and therefore win overlap" rule.
-//
-// base is read back into a canvas and the dialog, drawn on a canvas of its
-// own, is overlaid whole: no cell of the dialog is ever a splice of the two.
-//
-// When reg is given, every action's complete box is registered as a hitbox
-// at its true screen position — the panel's own centred origin plus the
-// rect component.DialogCanvas returned — so a click on a dialog action
-// resolves exactly like Enter on it (00-ux-vision, "Every visible action
-// also has a full-control mouse target"). Unlike every other Render*
-// function's reg parameter, this one deliberately does *not* clear the
-// registry first: base is already fully rendered and its own hitboxes are
-// already registered, and the doc requires dialog controls to be registered
-// *after* them so the dialog wins on overlap — clearing here would erase the
-// base screen's hitboxes out from under it.
-func RenderDialog(v DialogView, base string, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	dw, dh := dialogSize(v, w, h)
-	d := component.Dialog{Title: v.Title, Body: v.Body, Variant: v.Variant, Actions: v.Actions,
-		ActionHeight: v.ActionHeight}
-	panel, rects := component.DialogCanvas(a.Look, d, dw, dh)
-	drawDialogPieces(panel, a, v.Pieces, rects)
-	x0 := max(0, (w-dw)/2)
-	y0 := max(0, (h-dh)/2)
-
-	if len(reg) > 0 && reg[0] != nil {
-		for _, rect := range rects {
-			reg[0].AddRect(string(rect.ID), x0+rect.X, y0+rect.Y, rect.W, rect.H, nil)
-		}
-	}
-
-	cv := newScreen(a, w, h)
-	cv.PasteANSI(0, 0, base)
-	cv.Overlay(panel, x0, y0)
-	return a.Fold(cv.String())
 }

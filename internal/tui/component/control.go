@@ -17,11 +17,17 @@ import (
 //	│   and here                   │
 //	└──────────────────────────────┘
 //
+//	┌──────────────────────────────┐
+//	│ ▸ TITLE  what it does     r  │   three rows tall: the description goes on
+//	└──────────────────────────────┘   the title row, and the shortcut is a badge
+//
 // The title lives on its own row inside the card, not in the border, so
 // nothing that marks state can crowd it out: the focus marker has a two-cell
 // slot of its own that is reserved whether or not it is shown (so focusing a
 // card never moves its text), and the lock, cross and tick sit at the right
-// edge. Meta text and the shortcut share the title row to the left of those.
+// edge. The shortcut is a badge to the left of those, and meta text to the left
+// of that. A card with no room for description rows puts its description after
+// the title instead, as many clauses of it as fit.
 //
 // Focus is three cues at once, so it survives a terminal with no colour: the
 // ▸ marker, a bold accent border, and a lifted fill. No text is ever
@@ -109,7 +115,15 @@ func DrawControl(cv *canvas.Canvas, t theme.Look, c Control, r canvas.Rect) {
 
 	title := c.Title
 	titleW := canvas.Width(title)
-	if info := controlMeta(c); info != "" {
+	// The title is entitled to all of its width plus a two-cell gap before the
+	// shortcut and the meta get what is left; a badge with no room is dropped.
+	if c.Shortcut != "" {
+		if x := edge - BadgeWidth(c.Shortcut); x >= titleX+titleW+2 {
+			DrawBadge(cv, t, x, y, c.Shortcut)
+			edge = x - 1
+		}
+	}
+	if info := c.Meta; info != "" {
 		// The title is entitled to all of its width plus a two-cell gap; meta
 		// takes what is left, truncated, and is dropped when too little
 		// remains.
@@ -127,9 +141,9 @@ func DrawControl(cv *canvas.Canvas, t theme.Look, c Control, r canvas.Rect) {
 	}
 	cv.Text(titleX, y, title, controlTitleStyle(s, c))
 
-	// Description rows below the title.
+	// Description rows below the title, or after it when there are none.
 	rows := r.H - 3
-	if rows <= 0 || c.Description == "" {
+	if c.Description == "" {
 		return
 	}
 	body := s.Subtle
@@ -138,6 +152,13 @@ func DrawControl(cv *canvas.Canvas, t theme.Look, c Control, r canvas.Rect) {
 		body = s.Dim // Faint is too quiet on the lifted fill
 	case c.Locked || c.Disabled:
 		body = s.Faint
+	}
+	if rows <= 0 {
+		x := titleX + canvas.Width(title) + 2
+		if note := fitClauses(c.Description, edge-x); note != "" {
+			cv.Text(x, y, note, body)
+		}
+		return
 	}
 	for i, line := range wrapLines(t, c.Description, right-titleX, rows) {
 		cv.Text(titleX, y+1+i, line, body)
@@ -191,15 +212,4 @@ func controlMetaStyle(s canvas.Styles, c Control) canvas.Style {
 		return s.Warn
 	}
 	return s.Dim
-}
-
-func controlMeta(c Control) string {
-	meta := c.Meta
-	if c.Shortcut != "" {
-		if meta != "" {
-			meta += "  "
-		}
-		meta += "[" + c.Shortcut + "]"
-	}
-	return meta
 }

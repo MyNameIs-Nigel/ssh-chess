@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
@@ -332,7 +333,7 @@ func TestEverySizeRendersExactlyItsFrame(t *testing.T) {
 					out := RenderGameplay(GameplayView{Board: bv, Mode: mode}, a, sz.w, sz.h)
 					assertRowCount(t, out, sz.h)
 					assertMaxWidth(t, out, sz.w)
-					if got := canvas.FromANSI(out, sz.w, sz.h); got.W() != sz.w {
+					if got := canvastest.FromANSI(out, sz.w, sz.h); got.W() != sz.w {
 						t.Fatalf("%s/%v/%s %dx%d: bad canvas", appName(a), mode, name, sz.w, sz.h)
 					}
 				}

@@ -11,7 +11,7 @@
   GAMBIT v1.0.0     │ Disconnect? This game and its clock will continue. You   │                    
   no support destina│ can resume with the same SSH key.                        │                    
   ┌─────────────────│                                                          │─────────────────┐  
-  │ ▸ DISCONNECT    │                                                          │                 │  
+  │ ▸ DISCONNECT  En│                                                          │                 │  
   └─────────────────│                                                          │─────────────────┘  
                     │                                                          │                    
                     │                                                          │                    

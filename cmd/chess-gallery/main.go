@@ -38,6 +38,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
@@ -187,7 +188,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	out, err := renderScreen(screen, f, a, o.width, o.height, o.dialog, mode)
+	out, err := renderScreen(screen, f, a, o.width, o.height, o.dialog, mode, nil)
 	if err != nil {
 		return err
 	}
@@ -327,30 +328,30 @@ func boardFor(f fixture) view.BoardView {
 // same way it always has; it no longer switches to a separate unframed
 // prototype, so a dialog composites over any board size exactly as it does
 // over every other screen.
-func renderScreen(screen view.Screen, f fixture, a theme.Appearance, w, h int, dialogKind string, mode view.GameplayMode) (string, error) {
-	var out string
-	var err error
+func renderScreen(screen view.Screen, f fixture, a theme.Appearance, w, h int, dialogKind string, mode view.GameplayMode, reg *hitbox.Registry) (string, error) {
+	var frame view.Frame
 	switch {
 	case screen == view.ScreenBoard && mode != view.ModeLive:
-		out = view.RenderGameplay(view.GameplayView{Board: boardFor(f), Mode: mode}, a, w, h)
+		frame = view.PaintGameplay(view.GameplayView{Board: boardFor(f), Mode: mode}, a, w, h, reg)
 	default:
 		v := viewFor(screen, f)
 		if pv, ok := v.(view.ProfileView); ok {
 			v = chosenFor(pv, a)
 		}
-		out, err = view.Render(screen, v, a, w, h)
-		if err != nil {
+		var err error
+		if frame, err = view.Paint(screen, v, a, w, h, reg); err != nil {
 			return "", err
 		}
 	}
 	if dialogKind == "" || dialogKind == "none" {
-		return out, nil
+		return frame.String(), nil
 	}
 	dv, ok := dialogViewFor(dialogKind)
 	if !ok {
 		return "", fmt.Errorf("unknown dialog %q — valid dialogs are none, %s", dialogKind, strings.Join(dialogKinds, ", "))
 	}
-	return view.RenderDialog(dv, out, a, w, h), nil
+	frame.ShowDialog(dv, reg)
+	return frame.String(), nil
 }
 
 // colorDepths lists every valid -colors value, richest first.

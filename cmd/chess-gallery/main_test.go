@@ -17,7 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
-	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
@@ -656,7 +656,7 @@ func TestEveryCellHasAnExplicitBackground(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					cv := canvas.FromANSI(out, w, h)
+					cv := canvastest.FromANSI(out, w, h)
 					var holes []string
 					for y := 0; y < h; y++ {
 						for x := 0; x < w; x++ {
@@ -865,7 +865,7 @@ func TestPlayIn256ColoursKeepsItsLook(t *testing.T) {
 	if !strings.Contains(out, "48;5;94m") || strings.Contains(out, "48;5;95m") {
 		t.Error("the walnut tokens are not the brown cell 94 in 256 colours")
 	}
-	cv := canvas.FromANSI(out, 120, 32)
+	cv := canvastest.FromANSI(out, 120, 32)
 	for y := 0; y < 32; y++ {
 		for x := 0; x < 120; x++ {
 			if cv.At(x, y).Bg == "" {

@@ -119,12 +119,13 @@ func TestRenderPlayZeroValueIsBounded(t *testing.T) {
 // underneath is still present outside the dialog's footprint.
 func TestRenderDialogCompositesOverBase(t *testing.T) {
 	a := defaultAppearance()
-	base := RenderPlay(playFixture(), a, 100, 30)
+	f := PaintPlay(playFixture(), a, 100, 30)
 	dv := DialogView{
 		Title: "RESIGN?", Variant: component.Danger, Body: "Your opponent will win.",
 		Actions: []component.Control{{ID: "dialog.resign", Title: "RESIGN"}, {ID: "dialog.cancel", Title: "CANCEL"}},
 	}
-	out := RenderDialog(dv, base, a, 100, 30)
+	f.ShowDialog(dv, nil)
+	out := f.String()
 	if lipgloss.Width(strings.SplitN(out, "\n", 2)[0]) != 100 {
 		t.Fatal("compositing a dialog changed the frame width")
 	}

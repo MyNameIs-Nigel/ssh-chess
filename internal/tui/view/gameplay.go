@@ -20,7 +20,12 @@ import (
 // production and the gallery's spectator/playback/result fixtures share one
 // composition rather than internal/tui growing a second copy of it.
 func RenderBoard(v BoardView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return RenderGameplay(GameplayView{Board: v, Mode: ModeLive}, a, w, h, reg...)
+	return PaintBoard(v, a, w, h, reg...).String()
+}
+
+// PaintBoard is RenderBoard as a Frame, which a dialog can be laid over.
+func PaintBoard(v BoardView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
+	return PaintGameplay(GameplayView{Board: v, Mode: ModeLive}, a, w, h, reg...)
 }
 
 // RenderGameplay draws the flagship board screen at any GameplayView.Mode.
@@ -33,17 +38,19 @@ func RenderBoard(v BoardView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 // The screen has no frame. The board is the page: one header band above it,
 // one footer below, and the ground everywhere else.
 func RenderGameplay(v GameplayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+	return PaintGameplay(v, a, w, h, reg...).String()
+}
+
+// PaintGameplay is RenderGameplay as a Frame.
+func PaintGameplay(v GameplayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)
 	if !Fits(w, h) {
-		return ResizePrompt(a, w, h)
+		return resizeFrame(a, w, h)
 	}
-	cv := newScreen(a, w, h)
+	f := newFrame(a, w, h)
 	fit := fitFor(a, w, h)
-	rc := layoutGameplay(fit.Layout, v.Board, a, w, h)
-	drawGameplay(cv, v, a, rc, r)
-	// Fold last, on the composed frame, so nothing that entered from outside
-	// this package can smuggle a non-ASCII rune into plain mode.
-	return a.Fold(cv.String())
+	drawGameplay(f.cv, v, a, layoutGameplay(fit.Layout, v.Board, a, w, h), r)
+	return f
 }
 
 // gameplayRects is where every part of the gameplay screen sits at one

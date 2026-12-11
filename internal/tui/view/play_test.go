@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
@@ -167,7 +168,7 @@ func TestPlayHitboxesAreExact(t *testing.T) {
 			}
 			reg := hitbox.New()
 			out := RenderPlay(v, a, sz.w, sz.h, reg)
-			cv := canvas.FromANSI(out, sz.w, sz.h)
+			cv := canvastest.FromANSI(out, sz.w, sz.h)
 			pr := layoutPlay(layoutShell(sz.w, sz.h), playSpecFor(resume))
 
 			check := func(id string, want canvas.Rect) {
@@ -366,7 +367,7 @@ func TestResumeClockColoursAndTenths(t *testing.T) {
 		v := playFixture()
 		*v.Resume = c
 		pr := layoutPlay(layoutShell(120, 32), playSpecFor(true))
-		cv := canvas.FromANSI(RenderPlay(v, a, 120, 32), 120, 32)
+		cv := canvastest.FromANSI(RenderPlay(v, a, 120, 32), 120, 32)
 		// The digits stand four rows tall from the fourth row of the card's body,
 		// under the title, the opponent line, the meta line and a row of air.
 		for dy := 0; dy < sprite.TextRows; dy++ {
@@ -420,7 +421,7 @@ func TestResumeThumbnailIsSeenFromYourSide(t *testing.T) {
 		v.Resume.Board = [64]Piece{}
 		v.Resume.Board[0] = WhiteRook
 		v.Resume.Flipped = flipped
-		cv := canvas.FromANSI(RenderPlay(v, a, 120, 32), 120, 32)
+		cv := canvastest.FromANSI(RenderPlay(v, a, 120, 32), 120, 32)
 		pr := layoutPlay(layoutShell(120, 32), playSpecFor(true))
 		tx, ty := pr.Resume.X+pr.Resume.W-3-sprite.MiniWidth, pr.Resume.Y+2
 		white := a.Board.LightPiece
@@ -538,7 +539,7 @@ func TestResumeCardsHaveNoDeadRows(t *testing.T) {
 			v := playFixture()
 			vr.shape(&v)
 			out := RenderPlay(v, vr.a, sz.w, sz.h)
-			cv := canvas.FromANSI(out, sz.w, sz.h)
+			cv := canvastest.FromANSI(out, sz.w, sz.h)
 			r := layoutPlay(layoutShell(sz.w, sz.h), specOf(v, vr.a.Plain())).Resume
 			if r.Empty() {
 				t.Fatalf("%s %dx%d: no resume card", vr.name, sz.w, sz.h)

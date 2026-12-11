@@ -309,11 +309,16 @@ func layoutHero(region canvas.Rect) heroRects {
 	return hr
 }
 
-// RenderPlay draws the Play tab: the shell, a column of cards (Resume when
-// there is a game, Play a Bot, Multiplayer) and the hero beside it.
+// RenderPlay is PaintPlay as the string a terminal is sent.
 func RenderPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+	return PaintPlay(v, a, w, h, reg...).String()
+}
+
+// PaintPlay paints the Play tab: the shell, a column of cards (Resume when
+// there is a game, Play a Bot, Multiplayer) and the hero beside it.
+func PaintPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)
-	return renderDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
+	return paintDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
 		pr := layoutPlay(sr, specOf(v, a.Plain()))
 		p := playPainter{cv: cv, a: a, v: v, s: canvas.StylesFor(a.Look), reg: r}
 		if v.Resume != nil {
