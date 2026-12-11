@@ -17,7 +17,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
@@ -875,5 +877,154 @@ func TestPlayIn256ColoursKeepsItsLook(t *testing.T) {
 	}
 	if ansi.Strip(out) != ansi.Strip(mustRun(t, "-scenario", "play-resume-120x32")) {
 		t.Error("down-sampling changed the text")
+	}
+}
+
+// sweepSizes and sweepLooks are what every screen in the manifest must hold at.
+var sweepSizes = []struct{ w, h int }{{80, 24}, {120, 32}}
+
+// sweepable lists the manifest's distinct screens (a screen, a fixture, a dialog
+// and a mode), each once: the sweep supplies the size and the look itself.
+func sweepable() []scenario {
+	seen := map[string]bool{}
+	var out []scenario
+	for _, sc := range scenarios() {
+		key := strings.Join([]string{string(sc.Screen), sc.Fixture, sc.Dialog, sc.Mode}, "|")
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+// hitboxRects reads each id's bounding rectangle and cell count back out of a
+// registry, topmost box first at every cell, the way a click resolves.
+func hitboxRects(reg *hitbox.Registry, w, h int) map[string]struct {
+	r canvas.Rect
+	n int
+} {
+	type box = struct {
+		r canvas.Rect
+		n int
+	}
+	out := map[string]box{}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			b, ok := reg.At(x, y)
+			if !ok {
+				continue
+			}
+			cur, seen := out[b.ID]
+			if !seen {
+				cur.r = canvas.Rect{X: x, Y: y, W: 1, H: 1}
+			} else {
+				x0, y0 := min(cur.r.X, x), min(cur.r.Y, y)
+				x1, y1 := max(cur.r.X+cur.r.W, x+1), max(cur.r.Y+cur.r.H, y+1)
+				cur.r = canvas.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+			}
+			cur.n++
+			out[b.ID] = cur
+		}
+	}
+	return out
+}
+
+const borderGlyphs = "┌┐└┘+"
+
+// TestEveryScreenFitsCompactAndComfortableInBothLooks is the 80x24 and 120x32
+// pass: every screen in the manifest, in Clubhouse and in Plain, draws at exactly
+// the terminal's size, and nothing is clipped in the middle of a control. A
+// hitbox is a rectangle inside the screen; one whose corner is a border has all
+// four corners as borders, so a card cut by the page (or by a dialog's edge) is
+// caught the moment its hitbox and its drawing disagree. In plain mode no two
+// ASCII borders sit side by side, which is a doubled rule.
+func TestEveryScreenFitsCompactAndComfortableInBothLooks(t *testing.T) {
+	for _, base := range sweepable() {
+		for _, sz := range sweepSizes {
+			for _, plain := range []bool{false, true} {
+				sc := base
+				sc.Width, sc.Height, sc.Plain, sc.Size = sz.w, sz.h, plain, "auto"
+				name := fmt.Sprintf("%s/%dx%d/plain=%v", sc.Name, sz.w, sz.h, plain)
+				t.Run(name, func(t *testing.T) {
+					reg := hitbox.New()
+					out, err := renderScenarioWith(sc, reg)
+					if err != nil {
+						t.Fatal(err)
+					}
+					rows := strings.Split(ansi.Strip(out), "\n")
+					if len(rows) != sz.h {
+						t.Fatalf("%d rows, want %d", len(rows), sz.h)
+					}
+					for i, r := range rows {
+						if w := lipgloss.Width(r); w != sz.w {
+							t.Fatalf("row %d is %d columns, want %d", i, w, sz.w)
+						}
+					}
+					cv := canvastest.FromANSI(out, sz.w, sz.h)
+					for id, b := range hitboxRects(reg, sz.w, sz.h) {
+						if b.r.X < 0 || b.r.Y < 0 || b.r.X+b.r.W > sz.w || b.r.Y+b.r.H > sz.h {
+							t.Errorf("hitbox %s %+v is outside the screen", id, b.r)
+						}
+						// Under a dialog the screen's own boxes are partly covered by it; the
+						// dialog's are the ones to read.
+						if sc.Dialog != "" && !strings.HasPrefix(id, "dialog.") {
+							continue
+						}
+						// A square and a bot's token are hit on more than their drawn box
+						// (the label beside it), and every other control is its box.
+						if strings.HasPrefix(id, "square:") || strings.HasPrefix(id, "content.bot.") || b.r.W < 4 || b.r.H < 3 {
+							continue
+						}
+						corners := []canvas.Cell{
+							cv.At(b.r.X, b.r.Y), cv.At(b.r.X+b.r.W-1, b.r.Y),
+							cv.At(b.r.X, b.r.Y+b.r.H-1), cv.At(b.r.X+b.r.W-1, b.r.Y+b.r.H-1),
+						}
+						isBorder := func(c canvas.Cell) bool { return strings.Contains(borderGlyphs, c.Glyph) }
+						n := 0
+						for _, c := range corners {
+							if isBorder(c) {
+								n++
+							}
+						}
+						if n != 0 && n != 4 {
+							t.Errorf("hitbox %s %+v has %d of 4 corners as borders: a control clipped mid-way\n%s", id, b.r, n, ansi.Strip(out))
+						}
+					}
+					if plain && sc.Dialog == "" {
+						assertNoDoubledBorders(t, cv, ansi.Strip(out))
+					}
+				})
+			}
+		}
+	}
+}
+
+// assertNoDoubledBorders fails when two ASCII borders touch: a vertical rule
+// beside another, or a run of three or more horizontal rule cells with another
+// directly under it.
+func assertNoDoubledBorders(t *testing.T, cv *canvas.Canvas, text string) {
+	t.Helper()
+	w, h := cv.W(), cv.H()
+	for y := 0; y < h; y++ {
+		for x := 0; x+1 < w; x++ {
+			if cv.At(x, y).Glyph == "|" && cv.At(x+1, y).Glyph == "|" {
+				t.Fatalf("doubled vertical border at %d,%d\n%s", x, y, text)
+			}
+		}
+	}
+	rule := func(x, y int) bool { return cv.At(x, y).Glyph == "-" }
+	for y := 0; y+1 < h; y++ {
+		run := 0
+		for x := 0; x < w; x++ {
+			if rule(x, y) && rule(x, y+1) {
+				run++
+				if run >= 3 {
+					t.Fatalf("doubled horizontal border at %d,%d\n%s", x, y, text)
+				}
+				continue
+			}
+			run = 0
+		}
 	}
 }
