@@ -3,25 +3,25 @@
    1 PLAY     2 GAMES     3 PROFILE     ? HELP                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
                                                                                                     
-  ┌─────────────────────────────────────────────┐  ┌─────────────────────────────────────────────┐  
-  │   DASHBOARD NAVIGATION                      │  │   GAMEPLAY                                  │  
-  │   tab / shift+tab move between regions      │  │   arrows move the cursor, enter picks a     │  
-  │   arrows move within a region enter or…     │  │   piece up and drops it type a move in…     │  
-  └─────────────────┌ DISCONNECT? ─────────────────────────────────────────────┐─────────────────┘  
-  GAMBIT v1.0.0     │ Disconnect? This game and its clock will continue. You   │                    
-  no support destina│ can resume with the same SSH key.                        │                    
-  ┌─────────────────│                                                          │─────────────────┐  
-  │ ▸ DISCONNECT  En│                                                          │                 │  
-  └─────────────────│                                                          │─────────────────┘  
-                    │                                                          │                    
-                    │                                                          │                    
-                    │┌───────────────────────────┐┌───────────────────────────┐│                    
-                    ││ ▸ CANCEL                  ││   DISCONNECT              ││                    
-                    │└───────────────────────────┘└───────────────────────────┘│                    
+                                                                                                    
+                                                                                                    
+  DASHBOARD                                          GAMEPLAY                                       
+  ─────────────────────────────────────────────      ─────────────────────────────────────────────  
+  1 2 3      Play, Games, Profile                    arrows     move the cursor                     
+  ?          Help; e┌──────────────────────────────────────────────────────────┐t down              
+  tab        next se│ DISCONNECT?                                              │hen where           
+  shift+tab  previou│                                                          │ Nf3, O-O           
+  arrows     move; o│ Disconnect? This game and its clock will continue. You   │                    
+  enter      choose │ can resume with the same SSH key.                        │                    
+  mouse      click a│                                                          │fer                 
+  esc        close a│ ┌─────────────────────────┐ ┌──────────────────────────┐ │                    
+  q          leave G│ │ ▸ CANCEL           esc  │ │   DISCONNECT          y  │ │ock runs)           
+                    │ └─────────────────────────┘ └──────────────────────────┘ │                    
                     └──────────────────────────────────────────────────────────┘                    
                                                                                                     
-                                                                                                    
-                                                                                                    
+  ┌───────────────────────────────────────────┐      GAMBIT v1.0.0  RELEASE                         
+  │ ▸ DISCONNECT  end this session.        q  │      Terminal RTT: 14 ms                            
+  └───────────────────────────────────────────┘      Releases: on GitHub                            
                                                                                                     
                                                                                                     
                                                                                                     

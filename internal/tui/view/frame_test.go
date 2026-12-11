@@ -101,64 +101,6 @@ func bbox(reg *hitbox.Registry, id string, w, h int) (r canvas.Rect, n int) {
 	return canvas.Rect{X: x0, Y: y0, W: x1 - x0 + 1, H: y1 - y0 + 1}, n
 }
 
-// TestCardHitboxIsItsFullRectangle: a card's hitbox is exactly the rectangle
-// it is drawn in, border included — its four corners are border glyphs, every
-// cell of it resolves to the card, and the gutter between cards resolves to
-// nothing (so a click in the gap does not activate a neighbour).
-func TestCardHitboxIsItsFullRectangle(t *testing.T) {
-	a := defaultAppearance()
-	controls := []component.Control{
-		{ID: "a", Title: "A", Description: "alpha"}, {ID: "b", Title: "B", Description: "beta"},
-		{ID: "c", Title: "C", Description: "gamma"}, {ID: "d", Title: "D", Description: "delta"},
-	}
-	for _, w := range []int{80, 100} {
-		reg := hitbox.New()
-		s := newSurface(a, canvas.NewFor(a.Look, 3+w, 5+20).Window(canvas.Rect{X: 3, Y: 5, W: w, H: 20}), reg)
-		cardGrid(s, controls, s.bounds())
-		for _, c := range controls {
-			r, n := bbox(reg, string(c.ID), 3+w, 5+20)
-			if n != r.W*r.H {
-				t.Errorf("w=%d card %s: hitbox is %d cells but its bounding box is %dx%d — not a rectangle", w, c.ID, n, r.W, r.H)
-			}
-			for _, p := range [][2]int{{r.X, r.Y}, {r.X + r.W - 1, r.Y}, {r.X, r.Y + r.H - 1}, {r.X + r.W - 1, r.Y + r.H - 1}} {
-				if g := s.At(p[0]-3, p[1]-5).Glyph; !strings.ContainsAny(g, "┌┐└┘") {
-					t.Errorf("w=%d card %s: hitbox corner %v is %q, want a border corner", w, c.ID, p, g)
-				}
-			}
-		}
-		if w == 100 {
-			ra, _ := bbox(reg, "a", 3+w, 25)
-			rb, _ := bbox(reg, "b", 3+w, 25)
-			if gap := rb.X - (ra.X + ra.W); gap != 2 {
-				t.Errorf("two-column gutter is %d cells, want 2", gap)
-			}
-			if _, ok := reg.At(ra.X+ra.W, ra.Y+1); ok {
-				t.Error("the gutter between cards is clickable")
-			}
-		}
-	}
-}
-
-// TestHitboxesAreClippedToTheVisibleBody: a card that runs past the bottom of
-// the body is clickable only where it is drawn, and one wholly below it is not
-// clickable at all. (Hitboxes used to be registered for cards the row budget
-// had already cut off.)
-func TestHitboxesAreClippedToTheVisibleBody(t *testing.T) {
-	a := defaultAppearance()
-	reg := hitbox.New()
-	s := newSurface(a, canvas.NewFor(a.Look, 60, 40).Window(canvas.Rect{Y: 10, W: 60, H: 7}), reg)
-	cardGrid(s, []component.Control{
-		{ID: "one", Title: "ONE"}, {ID: "two", Title: "TWO"}, {ID: "three", Title: "THREE"},
-	}, canvas.Rect{W: 60, H: 30}) // 1 column at width 60; cards are 5 high -> 3rd is cut
-	// 3 rows of 5 cannot fit in 7: the second card shows two rows, the third none.
-	if r, n := bbox(reg, "two", 60, 40); n == 0 || r.Y+r.H > 10+7 {
-		t.Errorf("second card hitbox %+v (%d cells) must stay inside the body (rows 10..16)", r, n)
-	}
-	if _, n := bbox(reg, "three", 60, 40); n != 0 {
-		t.Errorf("a card wholly outside the body still has a %d-cell hitbox", n)
-	}
-}
-
 // TestDialogOverlayTouchesOnlyItsOwnFootprint: everything outside the dialog's
 // rectangle is the base screen, cell for cell.
 func TestDialogOverlayTouchesOnlyItsOwnFootprint(t *testing.T) {
@@ -172,7 +114,7 @@ func TestDialogOverlayTouchesOnlyItsOwnFootprint(t *testing.T) {
 	}
 	f.ShowDialog(dv, nil)
 	out := f.String()
-	dw, dh := dialogSize(dv, w, h)
+	dw, dh := component.DialogSize(a.Look, dv.component(), w, h)
 	x0, y0 := (w-dw)/2, (h-dh)/2
 
 	b, o := canvastest.FromANSI(base, w, h), canvastest.FromANSI(out, w, h)

@@ -7,7 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
-	"github.com/mynameis-nigel/ssh-chess/internal/store"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
@@ -36,11 +35,14 @@ const (
 	dialogResign
 	dialogPromotion
 	// dialogLocked covers every honest "not available yet" explanation —
-	// Multiplayer, Watch Live and Archive — differentiated by dialogState's
-	// own Title/Body rather than by a separate Kind per subject, per the
-	// doc's "Locked... remains specific: Multiplayer copy does not appear
-	// for Watch or Archive" (the copy varies; the mechanism does not).
+	// Multiplayer and Watch Live — differentiated by dialogState's own
+	// Title/Body rather than by a separate Kind per subject, per the doc's
+	// "Locked... remains specific: Multiplayer copy does not appear for Watch"
+	// (the copy varies; the mechanism does not). It carries an IN BETA badge.
 	dialogLocked
+	// dialogInfo is a plain explanation that is not a lock: the Archive says what
+	// is kept and what cannot be done with it yet.
+	dialogInfo
 	dialogProblem
 	dialogDisconnect
 )
@@ -56,6 +58,9 @@ type dialogState struct {
 	Return focus.State
 	Title  string
 	Body   string
+	// Badge is the quiet label at the right of the title: IN BETA on a locked
+	// feature.
+	Badge string
 }
 
 // openDialog opens kind with title/body and remembers ret as the focus to
@@ -102,7 +107,14 @@ func (g *Game) closeDialog() {
 // Help's Disconnect control/the archive-y footer button), so both routes
 // converge on one builder rather than duplicating copy.
 func (g *Game) openHelpDialog() {
-	g.openDialog(dialogGameplayHelp, "GAMEPLAY HELP", g.helpBody(), g.currentFocusState())
+	g.openDialog(dialogGameplayHelp, "GAMEPLAY HELP", "", g.currentFocusState())
+}
+
+// openLockedDialog explains a feature that is not built yet, with an IN BETA
+// badge so the dialog says what the lock on its card did.
+func (g *Game) openLockedDialog(title, body string) {
+	g.openDialog(dialogLocked, title, body, g.dash.Focus)
+	g.dialog.Badge = "IN BETA"
 }
 
 func (g *Game) openDisconnectDialog() {
@@ -121,29 +133,6 @@ func (g *Game) currentFocusState() focus.State {
 		return g.setup.Focus
 	}
 	return focus.State{}
-}
-
-// helpBody is the Gameplay Help dialog's contents: cursor/mouse move entry,
-// typed notation and the explicit "/" path, flip/draw/resign/lobby/help
-// keys. It does not stop the clock — opening a dialog composites over the
-// board; nothing here pauses it.
-func (g *Game) helpBody() string {
-	return "Arrows or the mouse move the cursor and pick a square. Enter or a click picks a piece up, " +
-		"then puts it down. Type a move in algebraic notation (e4, Nf3, exd5, O-O) and press enter — " +
-		"or press / first if the move starts with a letter arrows also use, like d4 or f3. " +
-		"F flips the board. D offers a draw. R resigns. Esc leaves the board for the dashboard " +
-		"without leaving the match — the clock keeps running."
-}
-
-// archiveHint is the archive control's one honest status line: how many
-// finished games this session's record already carries, or that there are
-// none yet. It never claims browsing is implemented.
-func archiveHint(r store.Record) string {
-	total := r.Wins + r.Losses + r.Draws
-	if total == 0 {
-		return "No finished games yet."
-	}
-	return fmt.Sprintf("%d finished game(s) recorded. Browsing arrives in a future release.", total)
 }
 
 // --- Keyboard ---------------------------------------------------------
@@ -216,7 +205,7 @@ func (g *Game) dialogShortcut(key string) (tea.Model, tea.Cmd) {
 		case "n", "N":
 			return g.activateDialog("dialog.cancel")
 		}
-	case dialogGameplayHelp, dialogLocked, dialogProblem:
+	case dialogGameplayHelp, dialogLocked, dialogInfo, dialogProblem:
 		return g.activateDialog("dialog.close")
 	}
 	return g, nil
@@ -292,17 +281,17 @@ func (g *Game) dialogActionList() []component.Control {
 		return component.Control{ID: id, Title: title, Variant: variant, Focused: id == focused}
 	}
 	switch g.dialog.Kind {
-	case dialogGameplayHelp, dialogLocked, dialogProblem:
-		return []component.Control{action("dialog.close", "CLOSE", component.Ordinary)}
+	case dialogGameplayHelp, dialogLocked, dialogInfo, dialogProblem:
+		return []component.Control{withShortcut(action("dialog.close", "CLOSE", component.Ordinary), "esc")}
 	case dialogResign:
 		return []component.Control{
-			action("dialog.cancel", "CANCEL", component.Ordinary),
-			action("dialog.resign", "RESIGN", component.Danger),
+			withShortcut(action("dialog.cancel", "CANCEL", component.Ordinary), "esc"),
+			withShortcut(action("dialog.resign", "RESIGN", component.Danger), "y"),
 		}
 	case dialogDisconnect:
 		return []component.Control{
-			action("dialog.cancel", "CANCEL", component.Ordinary),
-			action("dialog.disconnect", "DISCONNECT", component.Danger),
+			withShortcut(action("dialog.cancel", "CANCEL", component.Ordinary), "esc"),
+			withShortcut(action("dialog.disconnect", "DISCONNECT", component.Danger), "y"),
 		}
 	case dialogPromotion:
 		return []component.Control{
@@ -331,14 +320,14 @@ func (g *Game) dialogView() (view.DialogView, bool) {
 	if g.dialog.Kind == dialogNone {
 		return view.DialogView{}, false
 	}
-	title := g.dialog.Title
-	body := g.dialog.Body
-	if g.dialog.Kind == dialogGameplayHelp {
-		body = g.rtt.String() + "\n" + body
-	}
 	dv := view.DialogView{
-		Title: title, Body: body, Variant: g.dialogVariant(),
+		Title: g.dialog.Title, Badge: g.dialog.Badge, Body: g.dialog.Body, Variant: g.dialogVariant(),
 		Actions: g.dialogActionList(),
+	}
+	if g.dialog.Kind == dialogGameplayHelp {
+		// The same keys the Help page lists, with the terminal's round trip as the
+		// one line above them.
+		dv.Body, dv.Keys = g.rtt.String(), gameplayKeys
 	}
 	if g.dialog.Kind == dialogPromotion {
 		dv.Pieces = view.PromotionPieces(view.Color(g.seat.Color()))
@@ -347,23 +336,25 @@ func (g *Game) dialogView() (view.DialogView, bool) {
 	return dv, true
 }
 
-// --- Locked / archive dialog builders --------------------------------------
+// --- Locked / archive dialog copy ------------------------------------------
 
 func multiplayerLockedBody() string {
-	return "Multiplayer arrives in a future release. It will offer a quick match against the next available " +
-		"player, a challenge you can send a specific opponent, and a friend code you can share " +
-		"directly. None of that exists yet — this explains what is coming rather than pretending " +
-		"the button does nothing."
+	return "Multiplayer arrives in a future release: a quick match against the next player, " +
+		"challenges, and friend codes. Today there are the bots."
 }
 
 func watchLockedBody() string {
-	return "Watch Live arrives in a future release. Spectating another player's live game is a Phase 3 feature — " +
-		"this explains what is coming rather than pretending the button does nothing."
+	return "Watching another player's live game arrives in a future release. There is nobody to watch yet."
 }
 
-func archiveInfoBody(r store.Record) string {
-	return archiveHint(r) + " Finished games are already being kept — every match is stored as its " +
-		"move list, so nothing needs migrating when the archive table, playback and PGN export land."
+// archiveInfoBody says what is kept and what cannot be done with it yet, from the
+// number of finished games the player has.
+func archiveInfoBody(finished int) string {
+	kept := "Every game you finish is kept move by move"
+	if finished > 0 {
+		kept = fmt.Sprintf("%d finished %s, kept move by move", finished, plural(finished, "game", "games"))
+	}
+	return kept + ". Browsing them and exporting PGN arrive in a future release."
 }
 
 // --- Mouse ---------------------------------------------------------------

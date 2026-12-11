@@ -3,23 +3,23 @@
    1 PLAY     2 GAMES     3 PROFILE     ? HELP                                        
 ──────────────────────────────────────────────────────────────────────────────────────
                                                                                       
-  ┌────────────────────────────────────────────────────────────────────────────────┐  
-  │   DASHBOARD NAVIGATION                                                         │  
-  │   tab / shift+tab move between regions arrows move within a region enter or    │  
-  │   space activates the focused control ? opens this page, esc returns to where… │  
-  └────────────────────────────────────────────────────────────────────────────────┘  
-  ┌────────────────────────────────────────────────────────────────────────────────┐  
-  │   GAMEPLAY                                                                     │  
-  │   arrows move the cursor, enter picks a piece up and drops it type a move in   │  
-  │   algebraic notation and press enter f flips the board, d offers a draw, r…    │  
-  └────────────────────────────────────────────────────────────────────────────────┘  
-  GAMBIT v1.0.0                                                                       
-  no support destination yet — release notes will say where to find one               
-  ┌────────────────────────────────────────────────────────────────────────────────┐  
-  │ ▸ DISCONNECT  End this session and return to the arcade lobby.                 │  
-  └────────────────────────────────────────────────────────────────────────────────┘  
+  DASHBOARD                                  GAMEPLAY                                 
+  ───────────────────────────────────────    ───────────────────────────────────────  
+  1 2 3      Play, Games, Profile            arrows     move the cursor               
+  ?          Help; esc goes back             enter      pick up, then put down        
+  tab        next section                    mouse      click a piece, then where     
+  shift+tab  previous section                /          type a move: e4, Nf3, O-O     
+  arrows     move; on tabs, change tab       f          flip the board                
+  enter      choose the focused card         d          offer a draw                  
+  mouse      click any card or tab           y n        answer a draw offer           
+  esc        close a dialog, go back         r          resign                        
+  q          leave GAMBIT                    esc        back to Play (clock runs)     
+                                             q          leave GAMBIT                  
                                                                                       
                                                                                       
+  ┌─────────────────────────────────────┐    GAMBIT v1.0.0  RELEASE                   
+  │ ▸ DISCONNECT  end this session.  q  │    Terminal RTT: 14 ms                      
+  └─────────────────────────────────────┘    Releases: on GitHub                      
                                                                                       
                                                                                       
 ──────────────────────────────────────────────────────────────────────────────────────

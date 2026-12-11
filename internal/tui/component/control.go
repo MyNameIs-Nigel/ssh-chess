@@ -160,7 +160,7 @@ func DrawControl(cv *canvas.Canvas, t theme.Look, c Control, r canvas.Rect) {
 		}
 		return
 	}
-	for i, line := range wrapLines(t, c.Description, right-titleX, rows) {
+	for i, line := range WrapLines(t, c.Description, right-titleX, rows) {
 		cv.Text(titleX, y+1+i, line, body)
 	}
 }

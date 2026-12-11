@@ -152,7 +152,8 @@ func resultFacts(v ResultView, n int, a theme.Appearance) []StatLine {
 	if n <= 0 {
 		return nil
 	}
-	left := func(ms int64) string { return clockLabel(a, PlayerCard{ClockMs: ms}) + " left" }
+	clock := func(ms int64) string { return clockLabel(a, PlayerCard{ClockMs: ms}) }
+	left := func(ms int64) string { return clock(ms) + " left" }
 	opponent := StatLine{Label: "Opponent", Value: v.Opponent}
 	timeControl := StatLine{Label: "Time control", Value: v.TimeControl}
 	record := StatLine{Label: "Record", Value: formatBandRecord(v.Record)}
@@ -166,7 +167,7 @@ func resultFacts(v ResultView, n int, a theme.Appearance) []StatLine {
 			{Label: "Your clock", Value: left(v.YourMs)},
 			{Label: "Their clock", Value: left(v.TheirMs)}, record}
 	default:
-		clocks := "you " + left(v.YourMs) + sep(a) + "them " + left(v.TheirMs)
+		clocks := "you " + clock(v.YourMs) + sep(a) + "them " + clock(v.TheirMs)
 		all = []StatLine{opponent, timeControl, {Label: "Clocks", Value: clocks}, record}
 	}
 	var out []StatLine
@@ -204,6 +205,9 @@ func layoutResult(v ResultView, a theme.Appearance, w, h int) resultRects {
 		Footer: canvas.Rect{X: x0, Y: h - resultFooterRows, W: cw, H: resultFooterRows},
 	}
 	rows := h - resultTopRows - resultFooterRows
+	if plain {
+		rows-- // a card on the last row would double the rule under it
+	}
 
 	rc.Geometry = CompactBoardGeometry().framed(plain)
 	for _, g := range candidateGeometries(a.Size, plain) {
@@ -344,7 +348,9 @@ func resultInk(t theme.Look, o Outcome) sprite.Ink {
 	case OutcomeLoss:
 		return sprite.Gradient(theme.Mix(t.Danger, "#ffffff", 0.3), theme.Mix(t.Danger, "#000000", 0.25))
 	}
-	return sprite.Gradient(t.Ink, t.Subtle)
+	// Ivory, deepening only halfway to the body ink: the whole way lands a row on a
+	// pink in 256 colours.
+	return sprite.Gradient(t.Ink, theme.Mix(t.Subtle, t.Ink, 0.5))
 }
 
 // resultTextStyle is the headline when it is text: bold, in the outcome's colour.

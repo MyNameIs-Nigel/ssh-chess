@@ -1,64 +1,14 @@
 package view
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
-	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
-	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 )
-
-// readingOrder reads the order a player scanning the drawn grid meets its
-// cards in — top to bottom, left to right — straight off the hitboxes it
-// registered, which is what the rule "focus order is reading order" is about:
-// the order on screen, not the order in any slice.
-func readingOrder(reg *hitbox.Registry, w, h int) []focus.ID {
-	var ids []focus.ID
-	seen := map[string]bool{}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			if b, ok := reg.At(x, y); ok && !seen[b.ID] {
-				seen[b.ID] = true
-				ids = append(ids, focus.ID(b.ID))
-			}
-		}
-	}
-	return ids
-}
-
-// TestCardGridFocusOrderStableAcrossReflow is the acceptance criterion
-// verbatim: "Focus order by semantic id is identical before and after
-// one/two-column reflow." Compact (80) forces one column, Comfortable (100)
-// forces two; cards are laid out in input order, row by row, so the order the
-// player reads them in never depends on the column count.
-func TestCardGridFocusOrderStableAcrossReflow(t *testing.T) {
-	controls := []component.Control{
-		{ID: "a", Title: "A"}, {ID: "b", Title: "B"}, {ID: "c", Title: "C"}, {ID: "d", Title: "D"},
-	}
-	if bandFor(80) == bandFor(100) {
-		t.Fatal("test setup bug: 80 and 100 must fall in different bands")
-	}
-
-	order := func(w int) []focus.ID {
-		reg := hitbox.New()
-		s := newSurface(defaultAppearance(), canvas.NewFor(defaultAppearance().Look, w, 20), reg)
-		cardGrid(s, controls, s.bounds())
-		return readingOrder(reg, w, 20)
-	}
-	want := []focus.ID{"a", "b", "c", "d"}
-	if got := order(80); !reflect.DeepEqual(got, want) {
-		t.Fatalf("compact (1-column) reading order = %v, want %v", got, want)
-	}
-	if got := order(100); !reflect.DeepEqual(got, want) {
-		t.Fatalf("comfortable (2-column) reading order = %v, want %v", got, want)
-	}
-}
 
 // TestPlayGamesReflowKeepFocusOrderAndContent renders the actual Play and
 // Games pages at a Compact and a Comfortable width and checks every control

@@ -172,9 +172,11 @@ func (g *Game) matchStarted(m matchStartedMsg) tea.Cmd {
 	g.thinking = false
 
 	cmds := []tea.Cmd{g.waitEvent()}
-	if m.engineSub != nil {
+	if m.level.ID != 0 {
 		g.opponent = m.level.Display()
 		g.opponentDetail = fmt.Sprintf("bot · level %d · %s", m.level.ID, strings.ToLower(m.level.Name))
+	}
+	if m.engineSub != nil {
 		g.thinking = true
 		cmds = append(cmds, g.startDriver(m))
 	}

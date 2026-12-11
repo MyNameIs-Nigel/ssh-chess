@@ -283,7 +283,7 @@ func TestResultFactsMergeTheClocksBeforeDroppingAnything(t *testing.T) {
 			t.Errorf("%d rows: %s, want %s", n, got, want)
 		}
 	}
-	if got := resultFacts(v, 4, a)[2].Value; got != "you 0:42 left · them 1:58 left" {
+	if got := resultFacts(v, 4, a)[2].Value; got != "you 0:42 · them 1:58" {
 		t.Errorf("merged clocks = %q", got)
 	}
 	if got := resultFacts(v, 5, a)[2].Value; got != "0:42 left" {

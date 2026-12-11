@@ -8,6 +8,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/sprite"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -53,8 +54,9 @@ func (f Frame) String() string {
 // the dialog wins the click.
 func (f *Frame) ShowDialog(d DialogView, reg *hitbox.Registry) {
 	w, h := f.cv.W(), f.cv.H()
-	dw, dh := dialogSize(d, w, h)
-	panel, rects := component.DialogCanvas(f.a.Look, d.component(), dw, dh)
+	dlg := d.component()
+	dw, dh := component.DialogSize(f.a.Look, dlg, w, h)
+	panel, rects := component.DialogCanvas(f.a.Look, dlg, dw, dh)
 	drawDialogPieces(panel, f.a, d.Pieces, rects)
 	x0, y0 := max(0, (w-dw)/2), max(0, (h-dh)/2)
 	if reg != nil {
@@ -63,6 +65,27 @@ func (f *Frame) ShowDialog(d DialogView, reg *hitbox.Registry) {
 		}
 	}
 	f.cv.Overlay(panel, x0, y0)
+}
+
+// drawDialogPieces draws each action's man in the middle of its card, under the
+// title: a king-token square in the board's colours, the same sprite the board
+// draws. It draws only where the card has the room and the board has pixels to
+// offer; otherwise the card is its title alone, which is always enough.
+func drawDialogPieces(panel *canvas.Canvas, a theme.Appearance, pieces []Piece, rects []component.DialogActionRect) {
+	if panel.Plain() {
+		return
+	}
+	for i, r := range rects {
+		if i >= len(pieces) || pieces[i].IsEmpty() || r.H < PromotionActionHeight || r.W < sprite.Width+2 {
+			continue
+		}
+		bg := a.Board.LightSquare
+		if pieces[i].Color() == White {
+			bg = a.Board.DarkSquare
+		}
+		sprite.Draw(panel, r.X+(r.W-sprite.Width)/2, r.Y+2,
+			sprite.Square{Bg: bg, Piece: sprite.Piece(pieces[i]), Letters: a.Labels}, spriteLook(a))
+	}
 }
 
 // resizeFrame is the screen shown below the 80x24 floor: the brand, and what

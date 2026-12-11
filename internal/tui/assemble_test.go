@@ -671,10 +671,15 @@ func TestTheDetailLineSaysTheMostUsefulThing(t *testing.T) {
 func TestAssembleFillsTheStatusChipRolesAndVersion(t *testing.T) {
 	snap := snapOf(t, "e2e4", untimed(), baseMs)
 
-	v := assembleBoard(snap, boardOpts{Seat: match.SeatBlack, YouLabel: "ME", ThemLabel: "NORMAL · LEVEL 3", ThemBot: true,
+	v := assembleBoard(snap, boardOpts{Seat: match.SeatBlack, YouLabel: "ME", ThemLabel: "BISHOP", ThemDetail: "bot · level 3 · normal",
 		Selected: -1, Version: "1.2.3", NowMs: baseMs})
-	if v.Black.Role != "you · black" || v.White.Role != "bot · white" {
-		t.Errorf("roles = %q / %q, want you · black / bot · white", v.Black.Role, v.White.Role)
+	if v.Black.Role != "you · black" || v.White.Role != "bot · level 3 · normal" {
+		t.Errorf("roles = %q / %q, want you · black / bot · level 3 · normal", v.Black.Role, v.White.Role)
+	}
+	// A human opponent has no detail to give, so the line says which side they play.
+	humanOpp := assembleBoard(snap, boardOpts{Seat: match.SeatBlack, YouLabel: "ME", ThemLabel: "THEM", Selected: -1, NowMs: baseMs})
+	if humanOpp.White.Role != "opponent · white" {
+		t.Errorf("a human opponent's role = %q", humanOpp.White.Role)
 	}
 	if v.Status != "YOUR MOVE" || v.StatusTone != view.ToneAccent || v.Version != "1.2.3" {
 		t.Errorf("status %q tone %v version %q", v.Status, v.StatusTone, v.Version)

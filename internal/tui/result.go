@@ -144,7 +144,7 @@ func (g *Game) resultView() view.ResultView {
 	focused := g.result.Focus.Item
 	rv.Actions = []component.Control{
 		{ID: "result.rematch", Title: "REMATCH", Description: "colours swapped, same bot and clock", Shortcut: "r", Variant: component.Primary},
-		{ID: "result.new", Title: "NEW GAME", Description: "pick another bot or time control", Shortcut: "n"},
+		{ID: "result.new", Title: "NEW GAME", Description: "pick another bot, or another clock", Shortcut: "n"},
 		{ID: "result.dashboard", Title: "BACK TO PLAY", Shortcut: "esc"},
 	}
 	for i := range rv.Actions {

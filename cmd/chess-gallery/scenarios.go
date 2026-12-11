@@ -168,6 +168,7 @@ func scenarios() []scenario {
 		{"resign", "board", "default"},
 		{"promotion", "board", "promotion"},
 		{"locked", "play", "fresh"},
+		{"archive", "games", "populated"},
 		{"error", "board", "default"},
 		{"disconnect", "help", "default"},
 	} {

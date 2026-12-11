@@ -464,13 +464,13 @@ func (g *Game) activate(id focus.ID) (tea.Model, tea.Cmd) {
 		g.openSetup(id, 0)
 		return g, nil
 	case "content.multiplayer":
-		g.openDialog(dialogLocked, "MULTIPLAYER — LOCKED", multiplayerLockedBody(), g.dash.Focus)
+		g.openLockedDialog("MULTIPLAYER", multiplayerLockedBody())
 		return g, nil
 	case "content.archive":
-		g.openDialog(dialogLocked, "ARCHIVE", archiveInfoBody(g.record), g.dash.Focus)
+		g.openDialog(dialogInfo, "ARCHIVE", archiveInfoBody(g.finishedGames()), g.dash.Focus)
 		return g, nil
 	case "content.watch":
-		g.openDialog(dialogLocked, "WATCH LIVE — LOCKED", watchLockedBody(), g.dash.Focus)
+		g.openLockedDialog("WATCH LIVE", watchLockedBody())
 		return g, nil
 	case "footer.disconnect":
 		g.openDisconnectDialog()
@@ -597,46 +597,24 @@ func (g *Game) playView() view.PlayView {
 	return v
 }
 
+// finishedGames is how many finished games this player has: the record, which
+// counts every game that ended with a result.
+func (g *Game) finishedGames() int { return g.record.Wins + g.record.Losses + g.record.Draws }
+
 func (g *Game) gamesView() view.GamesView {
 	return view.GamesView{
-		Shell: g.shellView(),
+		Shell:    g.shellView(),
+		Finished: g.finishedGames(),
 		Archive: component.Control{
 			ID: "content.archive", Title: "ARCHIVE",
-			Description: archiveHint(g.record),
+			Description: "Every game is kept move by move. Browsing them arrives in a future release.",
 			Focused:     g.dash.Focus.Item == "content.archive",
 		},
 		Watch: component.Control{
 			ID: "content.watch", Title: "WATCH LIVE",
-			Description: "Spectate a live game.",
-			Locked:      watchLocked, Meta: "arrives in a future release",
-			Focused: g.dash.Focus.Item == "content.watch",
-		},
-	}
-}
-
-func (g *Game) helpView() view.HelpView {
-	return view.HelpView{
-		Shell: g.shellView(),
-		Sections: []view.HelpSection{
-			{Title: "DASHBOARD", Lines: []string{
-				g.rtt.String(),
-				"tab / shift+tab move between regions",
-				"arrows move within a region, or change tab on the tab strip",
-				"enter or space activates the focused control",
-				"? opens this page, esc returns to where you were",
-			}},
-			{Title: "GAMEPLAY", Lines: []string{
-				"arrows move the cursor, enter picks a piece up and drops it",
-				"/ then a move (e4, Nf3, O-O) and enter to type it",
-				"f flips the board, d offers a draw, r resigns, esc returns to Play",
-			}},
-		},
-		Version: version.Version,
-		Disconnect: component.Control{
-			ID: "footer.disconnect", Title: "DISCONNECT",
-			Description: "End this session and return to the arcade lobby.",
-			Variant:     component.Danger,
-			Focused:     g.dash.Focus.Item == "footer.disconnect",
+			Description: "Spectate other players' live games.",
+			Locked:      watchLocked,
+			Focused:     g.dash.Focus.Item == "content.watch",
 		},
 	}
 }

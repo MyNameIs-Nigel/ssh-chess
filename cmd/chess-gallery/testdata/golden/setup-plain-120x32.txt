@@ -3,29 +3,29 @@
   [1 PLAY]    2 GAMES     3 PROFILE     ? HELP                                                                          
 ------------------------------------------------------------------------------------------------------------------------
                                                                                                                         
-  New game . against a bot                                                                                              
+            New game . against a bot                                                                                    
                                                                                                                         
-  OPPONENT                                                     TIME CONTROL                                             
-  +--------------------------------------------------------+   +--------+ +--------+ +--------+ +--------+ +--------+   
-  |  +---+   PAWN                                    #---  |   | 1+0    | | 3+2  * | | 5+3    | | 10+0   | | --     |   
-  |  | P |   Blunders often. A gentle first game.          |   | bullet | | blitz  | | blitz  | | rapid  | | untimed|   
-  |  +---+   level 1 . low                                 |   +--------+ +--------+ +--------+ +--------+ +--------+   
-  +--------------------------------------------------------+                                                            
-  +--------------------------------------------------------+   PLAY AS                                                  
-  |  +---+   KNIGHT                                  ##--  |   +---------------+ +---------------+ +---------------+    
-  |  | N |   Spots free material and takes it.             |   | +---+         | | +---+         | | +---+         |    
-  |  +---+   level 2 . easy                                |   | | K | >WHITE  | | | k |  BLACK  | | | ? |  RANDOM |    
-  +--------------------------------------------------------+   | +---+  *      | | +---+         | | +---+         |    
-  +--------------------------------------------------------+   +---------------+ +---------------+ +---------------+    
-  |  +---+   BISHOP                                  ###-  |                                                            
-  |  | B |   Thinks a few moves ahead. A fair fight.       |   SUMMARY                                                  
-  |  +---+   level 3 . normal                           *  |   Normal bot . 3+2 blitz . you play white                  
-  +--------------------------------------------------------+   About 9 minutes. Unrated; nothing to lose.               
-  +--------------------------------------------------------+                                                            
-  |  +---+   QUEEN                                   ####  |                                                            
-  |  | Q |   Calculates deep and punishes loose pieces.    |       START GAME                                enter      
-  |  +---+   level 4 . hard                                |                                                            
-  +--------------------------------------------------------+                                                            
+            OPPONENT                                                                                                    
+              [P] PAWN    Blunders often. A gentle first game.                                 #---  level 1            
+              [N] KNIGHT  Spots free material and takes it.                                    ##--  level 2            
+              [B] BISHOP  Thinks a few moves ahead. A fair fight.                            ###-  level 3 *            
+              [Q] QUEEN   Calculates deep and punishes loose pieces.                           ####  level 4            
+                                                                                                                        
+            TIME CONTROL                                                                                                
+             1+0 bullet     3+2 blitz *   5+3 blitz     10+0 rapid     -- untimed                                       
+                                                                                                                        
+            PLAY AS                                                                                                     
+            >[K] WHITE *   [k] BLACK     [?] RANDOM                                                                     
+                                                                                                                        
+            Normal bot . 3+2 blitz . you play white                                                                     
+            About 9 minutes. Unrated; nothing to lose.                                                                  
+                                                                                                                        
+                                                                                                                        
+                START GAME                                                                          enter               
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
+                                                                                                                        
                                                                                                                         
                                                                                                                         
 ------------------------------------------------------------------------------------------------------------------------

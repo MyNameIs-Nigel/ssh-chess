@@ -30,7 +30,7 @@ func setupIDs(v SetupView) []string {
 // TestSetupMatchesTheApprovedCompositionAt120x32.
 func TestSetupMatchesTheApprovedCompositionAt120x32(t *testing.T) {
 	v := setupFixture()
-	l := layoutSetup(layoutShell(120, 32), v)
+	l := layoutSetup(layoutShell(120, 32), v, false)
 	if !l.Roomy {
 		t.Fatal("120x32 must be the two-column page")
 	}
@@ -61,7 +61,7 @@ func TestSetupFitsEverySizeWithEveryChoiceWholeAndApart(t *testing.T) {
 			v := setupFixture()
 			v.Opponents = v.Opponents[:n]
 			sr := layoutShell(sz.w, sz.h)
-			l := layoutSetup(sr, v)
+			l := layoutSetup(sr, v, false)
 
 			var all []canvas.Rect
 			all = append(all, l.Opp...)

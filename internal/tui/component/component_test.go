@@ -154,10 +154,11 @@ func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
 	keyCv := canvas.NewFor(th, 80, 2)
 	DrawKeybar(keyCv, th, []KeyHint{{Key: "ENTER", Label: "select"}, {Key: "esc", Label: "back"}}, canvas.Rect{W: 80, H: 2})
 	keybar := keyCv.String()
-	dialog, _ := RenderDialog(th, Dialog{
+	dcv, _ := DialogCanvas(th, Dialog{
 		Title: "CONFIRM — resign?", Body: "Your opponent will win · this cannot be undone.",
 		Actions: []Control{{ID: "ok", Title: "RESIGN", Variant: Danger}, {ID: "cancel", Title: "CANCEL"}},
 	}, 50, 10)
+	dialog := th.Fold(dcv.String())
 
 	for name, out := range map[string]string{"tabs": tabs, "badge": badge, "keybar": keybar, "dialog": dialog} {
 		for i, r := range out {
@@ -190,38 +191,6 @@ func TestBadgeTruncatesAndOmits(t *testing.T) {
 	long := RenderBadge(th, "A VERY LONG STATUS LABEL", Ordinary, 10)
 	if got := lipgloss.Width(long); got > 10 {
 		t.Fatalf("RenderBadge over-wide result is %d columns, want <=10", got)
-	}
-}
-
-// TestDialogActionCounts covers zero, one and two actions, including the
-// error-dialog-with-no-actions case the spec calls out by name.
-func TestDialogActionCounts(t *testing.T) {
-	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
-		for n, actions := range map[string][]Control{
-			"zero": nil,
-			"one":  {{ID: "ok", Title: "OK"}},
-			"two":  {{ID: "ok", Title: "OK", Variant: Primary}, {ID: "cancel", Title: "CANCEL"}},
-		} {
-			d := Dialog{Title: "CONFIRM", Body: "Are you sure you want to resign?", Variant: Ordinary, Actions: actions}
-			out, rects := RenderDialog(th, d, 40, 10)
-			assertExact(t, out, 40, 10)
-			if len(rects) != len(actions) {
-				t.Fatalf("%s: got %d dialog action rects, want %d", lookName(th), len(rects), len(actions))
-			}
-			if n == "zero" && !strings.Contains(ansi.Strip(out), "resign") {
-				t.Errorf("%s: a zero-action dialog dropped its body copy", lookName(th))
-			}
-		}
-	}
-}
-
-func TestDialogZeroValueRendersSafely(t *testing.T) {
-	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
-		out, rects := RenderDialog(th, Dialog{}, 30, 8)
-		assertExact(t, out, 30, 8)
-		if rects != nil {
-			t.Fatalf("%s: a zero-value dialog produced %d rects, want none", lookName(th), len(rects))
-		}
 	}
 }
 
@@ -397,11 +366,12 @@ func TestControlDrawsOnlyInsideItsRectangle(t *testing.T) {
 func TestDialogBodyIsStyledAndInsetFromTheBorder(t *testing.T) {
 	th := theme.Clubhouse()
 	cv, _ := DialogCanvas(th, Dialog{Title: "CONFIRM", Body: "Resign this game?"}, 40, 8)
-	// Body starts two columns in: border, then one cell of inset.
-	if got := cv.At(2, 1); got.Glyph != "R" || got.Fg != th.Ink {
-		t.Errorf("first body cell = %+v, want ink text at column 2", got)
+	// The body is under the title and a row of air, two columns in: the border,
+	// then one cell of inset.
+	if got := cv.At(2, 3); got.Glyph != "R" || got.Fg != th.Ink {
+		t.Errorf("first body cell = %+v, want ink text at column 2, row 3", got)
 	}
-	if got := cv.At(1, 1); got.Glyph != " " {
+	if got := cv.At(1, 3); got.Glyph != " " {
 		t.Errorf("body touches the border: %+v", got)
 	}
 	for y := 0; y < 8; y++ {

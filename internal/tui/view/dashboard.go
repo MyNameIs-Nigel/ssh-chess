@@ -155,42 +155,6 @@ type ShellView struct {
 	Hints []component.KeyHint
 }
 
-// GamesView is the Games tab: Archive and Watch Live, both honest about
-// their current availability rather than fabricating counts.
-type GamesView struct {
-	Shell   ShellView
-	Archive component.Control
-	Watch   component.Control
-}
-
-// HelpSection is one block of Help prose: a heading and its body lines,
-// already wrapped by the caller's fixture data (the renderer only pads and
-// truncates, it does not reflow prose across a heading boundary).
-type HelpSection struct {
-	Title string
-	Lines []string
-}
-
-// HelpView is the Help tab: navigation and gameplay summaries, version/
-// support data and a boxed Disconnect action.
-type HelpView struct {
-	Shell    ShellView
-	Sections []HelpSection
-	Version  string
-
-	// Support is "" when no canonical support destination exists yet — the
-	// renderer says so rather than inventing an address (00-ux-vision "no
-	// support address is invented").
-	Support    string
-	Disconnect component.Control
-	// Offset is how many lines of the combined section body have already
-	// scrolled past the top of the viewport, for content too long to fit.
-	// The renderer shows a position indicator whenever the content does not
-	// fit in one draw regardless of Offset — this only shifts which lines
-	// are visible.
-	Offset int
-}
-
 // DialogView is a modal — help, confirmation, promotion, a locked
 // explanation, an error, or a setup chooser — composited over any suitable
 // base screen. It is a thin, orthogonal wrapper around component.Dialog: the
@@ -198,8 +162,12 @@ type HelpView struct {
 // whatever -screen chose, rather than every base screen owning its own
 // dialog fields.
 type DialogView struct {
-	Title   string
+	Title string
+	// Badge is a quiet label at the right of the title row ("IN BETA"), Body the
+	// message, and Keys rows of a key and what it does, under it.
+	Badge   string
 	Body    string
+	Keys    []component.KeyHint
 	Variant component.Variant
 	Actions []component.Control
 
@@ -213,7 +181,10 @@ type DialogView struct {
 
 // component is the modal as the component package draws it.
 func (d DialogView) component() component.Dialog {
-	return component.Dialog{Title: d.Title, Body: d.Body, Variant: d.Variant, Actions: d.Actions, ActionHeight: d.ActionHeight}
+	return component.Dialog{
+		Title: d.Title, Badge: d.Badge, Body: d.Body, Keys: d.Keys, Variant: d.Variant,
+		Actions: d.Actions, ActionHeight: d.ActionHeight,
+	}
 }
 
 // PromotionActionHeight is the height of a promotion choice: its border, the

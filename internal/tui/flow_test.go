@@ -347,21 +347,21 @@ func TestGamesArchiveAndWatchExplainThemselves(t *testing.T) {
 	if v.Archive.Locked {
 		t.Error("Archive must not be marked Locked — it is an honest placeholder, not a gate")
 	}
-	if !v.Watch.Locked || v.Watch.Meta == "" {
-		t.Fatalf("Watch = %+v, want it locked with a note", v.Watch)
+	if !v.Watch.Locked || v.Watch.Description == "" {
+		t.Fatalf("Watch = %+v, want it locked and described", v.Watch)
 	}
 
 	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.archive"}
 	h.key("enter")
-	if h.game.dialog.Kind != dialogLocked {
-		t.Fatalf("dialog = %v, want dialogLocked (archive info)", h.game.dialog.Kind)
+	if h.game.dialog.Kind != dialogInfo || h.game.dialog.Badge != "" {
+		t.Fatalf("dialog = %v badge %q, want the archive's plain explanation, not a lock", h.game.dialog.Kind, h.game.dialog.Badge)
 	}
 	h.key("z")
 
 	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.watch"}
 	h.key("enter")
-	if h.game.dialog.Kind != dialogLocked {
-		t.Fatalf("dialog = %v, want dialogLocked (watch)", h.game.dialog.Kind)
+	if h.game.dialog.Kind != dialogLocked || h.game.dialog.Badge != "IN BETA" {
+		t.Fatalf("dialog = %v badge %q, want dialogLocked with IN BETA (watch)", h.game.dialog.Kind, h.game.dialog.Badge)
 	}
 }
 

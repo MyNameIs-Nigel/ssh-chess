@@ -165,13 +165,15 @@ func startBoardPieces() (b [64]Piece) {
 
 func gamesFixture() GamesView {
 	return GamesView{
-		Shell: testShell(ScreenGames, focus.State{Region: focus.RegionContent, Item: "content.archive"}),
+		Shell:    testShell(ScreenGames, focus.State{Region: focus.RegionContent, Item: "content.archive"}),
+		Finished: 23,
 		Archive: component.Control{
-			ID: "content.archive", Title: "ARCHIVE", Description: "23 finished games.", Focused: true,
+			ID: "content.archive", Title: "ARCHIVE", Focused: true,
+			Description: "Every game is kept move by move. Browsing them arrives in a future release.",
 		},
 		Watch: component.Control{
-			ID: "content.watch", Title: "WATCH LIVE", Description: "Spectate a live game.",
-			Locked: true, Meta: "arrives in a future release",
+			ID: "content.watch", Title: "WATCH LIVE", Locked: true,
+			Description: "Spectate other players' live games.",
 		},
 	}
 }
@@ -206,13 +208,14 @@ func profileFixture() ProfileView {
 func helpFixture() HelpView {
 	return HelpView{
 		Shell: testShell(ScreenHelp, focus.State{Region: focus.RegionFooter, Item: "footer.disconnect"}),
-		Sections: []HelpSection{
-			{Title: "DASHBOARD NAVIGATION", Lines: []string{"tab moves between regions", "enter activates"}},
-			{Title: "GAMEPLAY", Lines: []string{"arrows move the cursor", "type a move and press enter"}},
+		Groups: []HelpGroup{
+			{Title: "DASHBOARD", Keys: []component.KeyHint{{Key: "tab", Label: "next section"}, {Key: "enter", Label: "choose the focused card"}}},
+			{Title: "GAMEPLAY", Keys: []component.KeyHint{{Key: "arrows", Label: "move the cursor"}, {Key: "/", Label: "type a move: e4, Nf3, O-O"}}},
 		},
-		Version: "1.0.0",
+		Version: "1.0.0", Build: "RELEASE", RTT: "Terminal RTT: 14 ms",
+		ReleaseNotes: "github.com/MyNameIs-Nigel/ssh-chess/releases",
 		Disconnect: component.Control{
-			ID: "footer.disconnect", Title: "DISCONNECT", Variant: component.Danger, Focused: true,
+			ID: "footer.disconnect", Title: "DISCONNECT", Shortcut: "q", Variant: component.Danger, Focused: true,
 		},
 	}
 }
@@ -254,7 +257,7 @@ func resultFixture() ResultView {
 		Record: RecordLine{Wins: 12, Losses: 8, Draws: 3}, Saved: true,
 		Actions: []component.Control{
 			{ID: "result.rematch", Title: "REMATCH", Description: "colours swapped, same bot and clock", Shortcut: "r", Variant: component.Primary, Focused: true},
-			{ID: "result.new", Title: "NEW GAME", Description: "pick another bot or time control", Shortcut: "n"},
+			{ID: "result.new", Title: "NEW GAME", Description: "pick another bot, or another clock", Shortcut: "n"},
 			{ID: "result.dashboard", Title: "BACK TO PLAY", Shortcut: "esc"},
 		},
 		Hints: []component.KeyHint{{Key: "↑↓", Label: "choose"}, {Key: "enter", Label: "select"}, {Key: "r", Label: "rematch"}},

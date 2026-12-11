@@ -614,7 +614,7 @@ func (g *Game) boardView() view.BoardView {
 		Offer:       g.offerState(),
 		NowMs:       g.nowMs(),
 		Thinking:    g.thinking && g.snap.ToMove != g.seat.Color(),
-		ThemBot:     g.engineSub != nil,
+		ThemDetail:  g.opponentDetail,
 		Typing:      g.input.Mode == input.ModeTyping,
 		Buffer:      g.input.Buffer,
 		Err:         g.input.Err,

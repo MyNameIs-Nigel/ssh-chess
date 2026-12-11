@@ -591,12 +591,12 @@ func freshGames() view.GamesView {
 		Shell: shell(view.ScreenGames, "IRON BISHOP #7fq3",
 			focus.State{Region: focus.RegionContent, Item: "content.archive"}, dashboardHints()),
 		Archive: component.Control{
-			ID: "content.archive", Title: "ARCHIVE",
-			Description: "No finished games yet.", Focused: true,
+			ID: "content.archive", Title: "ARCHIVE", Focused: true,
+			Description: "Every game is kept move by move. Browsing them arrives in a future release.",
 		},
 		Watch: component.Control{
-			ID: "content.watch", Title: "WATCH LIVE",
-			Description: "Spectate a live game.", Locked: true, Meta: "arrives in a future release",
+			ID: "content.watch", Title: "WATCH LIVE", Locked: true,
+			Description: "Spectate other players' live games.",
 		},
 	}
 }
@@ -611,10 +611,7 @@ func lockedGames() view.GamesView {
 
 func populatedGames() view.GamesView {
 	v := freshGames()
-	v.Archive.Description = "23 finished games."
-	v.Archive.Meta = "FIXTURE DATA"
-	v.Watch.Description = "3 live games right now."
-	v.Watch.Meta = "FIXTURE DATA · arrives in a future release"
+	v.Finished = 23
 	return v
 }
 
@@ -732,24 +729,37 @@ func baseHelp() view.HelpView {
 	return view.HelpView{
 		Shell: shell(view.ScreenHelp, "IRON BISHOP #7fq3",
 			focus.State{Region: focus.RegionFooter, Item: "footer.disconnect"}, dashboardHints()),
-		Sections: []view.HelpSection{
-			{Title: "DASHBOARD NAVIGATION", Lines: []string{
-				"tab / shift+tab move between regions",
-				"arrows move within a region",
-				"enter or space activates the focused control",
-				"? opens this page, esc returns to where you were",
+		Groups: []view.HelpGroup{
+			{Title: "DASHBOARD", Keys: []component.KeyHint{
+				{Key: "1 2 3", Label: "Play, Games, Profile"},
+				{Key: "?", Label: "Help; esc goes back"},
+				{Key: "tab", Label: "next section"},
+				{Key: "shift+tab", Label: "previous section"},
+				{Key: "arrows", Label: "move; on tabs, change tab"},
+				{Key: "enter", Label: "choose the focused card"},
+				{Key: "mouse", Label: "click any card or tab"},
+				{Key: "esc", Label: "close a dialog, go back"},
+				{Key: "q", Label: "leave GAMBIT"},
 			}},
-			{Title: "GAMEPLAY", Lines: []string{
-				"arrows move the cursor, enter picks a piece up and drops it",
-				"type a move in algebraic notation and press enter",
-				"f flips the board, d offers a draw, r resigns",
+			{Title: "GAMEPLAY", Keys: []component.KeyHint{
+				{Key: "arrows", Label: "move the cursor"},
+				{Key: "enter", Label: "pick up, then put down"},
+				{Key: "mouse", Label: "click a piece, then where"},
+				{Key: "/", Label: "type a move: e4, Nf3, O-O"},
+				{Key: "f", Label: "flip the board"},
+				{Key: "d", Label: "offer a draw"},
+				{Key: "y n", Label: "answer a draw offer"},
+				{Key: "r", Label: "resign"},
+				{Key: "esc", Label: "back to Play (clock runs)"},
+				{Key: "q", Label: "leave GAMBIT"},
 			}},
 		},
-		Version: "1.0.0",
+		Version: "1.0.0", Build: "RELEASE", RTT: "Terminal RTT: 14 ms",
+		ReleaseNotes: "github.com/MyNameIs-Nigel/ssh-chess/releases",
 		Disconnect: component.Control{
 			ID: "footer.disconnect", Title: "DISCONNECT",
-			Description: "End this session and return to the arcade lobby.",
-			Variant:     component.Danger, Focused: true,
+			Description: "end this session, back to the arcade lobby",
+			Shortcut:    "q", Variant: component.Danger, Focused: true,
 		},
 	}
 }
@@ -757,10 +767,9 @@ func baseHelp() view.HelpView {
 func longCopyHelp() view.HelpView {
 	v := baseHelp()
 	v.Shell.Handle = longCopyHandle
-	v.Sections = append(v.Sections, view.HelpSection{
-		Title: "MORE", Lines: []string{strings.Repeat("Extra help copy that keeps going well past one page. ", 12)},
-	})
-	v.Offset = 4
+	v.Version, v.Build = "dev", "DEV BUILD"
+	v.RTT = "Terminal RTT: unavailable"
+	v.Groups[1].Keys[3].Label = strings.Repeat("a label that keeps going well past its column ", 3)
 	return v
 }
 
@@ -843,7 +852,7 @@ func resultHints() []component.KeyHint {
 func resultActions() []component.Control {
 	return []component.Control{
 		{ID: "result.rematch", Title: "REMATCH", Description: "colours swapped, same bot and clock", Shortcut: "r", Variant: component.Primary, Focused: true},
-		{ID: "result.new", Title: "NEW GAME", Description: "pick another bot or time control", Shortcut: "n"},
+		{ID: "result.new", Title: "NEW GAME", Description: "pick another bot, or another clock", Shortcut: "n"},
 		{ID: "result.dashboard", Title: "BACK TO PLAY", Shortcut: "esc"},
 	}
 }
@@ -903,32 +912,45 @@ func resultScenario(kind string) view.ResultView {
 // registerBoardHitboxes' caller adds), so there is no modal DialogView left
 // to preview for it.
 var dialogKinds = []string{
-	"gameplay-help", "resign", "promotion", "locked", "error", "disconnect",
+	"gameplay-help", "resign", "promotion", "locked", "archive", "error", "disconnect",
 }
 
-// dialogViewFor builds the DialogView for one -dialog kind.
+// dialogViewFor builds the DialogView for one -dialog kind, as the live model
+// builds it.
 func dialogViewFor(kind string) (view.DialogView, bool) {
+	closeBtn := []component.Control{{ID: "dialog.close", Title: "CLOSE", Shortcut: "esc", Focused: true}}
 	switch kind {
 	case "gameplay-help":
 		return view.DialogView{
 			Title: "GAMEPLAY HELP", Variant: component.Ordinary,
-			Body: "Arrows move the cursor. Enter picks a piece up and drops it. " +
-				"Type a move in algebraic notation and press enter to submit it.",
-			Actions: []component.Control{{ID: "dialog.close", Title: "CLOSE", Focused: true}},
+			Body: "Terminal RTT: 14 ms",
+			Keys: []component.KeyHint{
+				{Key: "arrows", Label: "move the cursor"},
+				{Key: "enter", Label: "pick up, then put down"},
+				{Key: "mouse", Label: "click a piece, then where"},
+				{Key: "/", Label: "type a move: e4, Nf3, O-O"},
+				{Key: "f", Label: "flip the board"},
+				{Key: "d", Label: "offer a draw"},
+				{Key: "y n", Label: "answer a draw offer"},
+				{Key: "r", Label: "resign"},
+				{Key: "esc", Label: "back to Play (clock runs)"},
+				{Key: "q", Label: "leave GAMBIT"},
+			},
+			Actions: closeBtn,
 		}, true
 	case "resign":
 		return view.DialogView{
 			Title: "RESIGN?", Variant: component.Danger,
 			Body: "Your opponent will win. This cannot be undone.",
 			Actions: []component.Control{
-				{ID: "dialog.cancel", Title: "CANCEL", Focused: true},
-				{ID: "dialog.resign", Title: "RESIGN", Variant: component.Danger},
+				{ID: "dialog.cancel", Title: "CANCEL", Shortcut: "esc", Focused: true},
+				{ID: "dialog.resign", Title: "RESIGN", Shortcut: "y", Variant: component.Danger},
 			},
 		}, true
 	case "promotion":
 		return view.DialogView{
 			Title: "PROMOTE PAWN", Variant: component.Ordinary,
-			Body: "Choose a piece for b7-b8.",
+			Body: "Choose a piece.",
 			Actions: []component.Control{
 				{ID: "dialog.queen", Title: "QUEEN", Shortcut: "q", Variant: component.Primary, Focused: true},
 				{ID: "dialog.rook", Title: "ROOK", Shortcut: "r"},
@@ -939,28 +961,30 @@ func dialogViewFor(kind string) (view.DialogView, bool) {
 		}, true
 	case "locked":
 		return view.DialogView{
-			Title: "MULTIPLAYER — LOCKED", Variant: component.Ordinary,
-			Body: "Multiplayer arrives in a future release. It will offer a quick match against the next " +
-				"available player, a challenge you can send a specific opponent, and a friend " +
-				"code you can share directly. None of that exists yet — this explains what is " +
-				"coming rather than pretending the button does nothing.",
-			Actions: []component.Control{{ID: "dialog.close", Title: "CLOSE", Focused: true}},
+			Title: "MULTIPLAYER", Badge: "IN BETA", Variant: component.Warning,
+			Body: "Multiplayer arrives in a future release: a quick match against the next player, " +
+				"challenges, and friend codes. Today there are the bots.",
+			Actions: closeBtn,
+		}, true
+	case "archive":
+		return view.DialogView{
+			Title: "ARCHIVE", Variant: component.Ordinary,
+			Body:    "23 finished games, kept move by move. Browsing them and exporting PGN arrive in a future release.",
+			Actions: closeBtn,
 		}, true
 	case "error":
 		return view.DialogView{
 			Title: "PROBLEM", Variant: component.Danger,
-			Body: "The connection to the match actor was lost while your move was in flight. " +
-				"Nothing has been changed on the board — reconnect and the current position " +
-				"will still be there.",
-			Actions: []component.Control{{ID: "dialog.close", Title: "CLOSE", Focused: true}},
+			Body:    "Something went wrong. Your game state has not changed.",
+			Actions: closeBtn,
 		}, true
 	case "disconnect":
 		return view.DialogView{
 			Title: "DISCONNECT?", Variant: component.Danger,
 			Body: "Disconnect? This game and its clock will continue. You can resume with the same SSH key.",
 			Actions: []component.Control{
-				{ID: "dialog.cancel", Title: "CANCEL", Focused: true},
-				{ID: "dialog.disconnect", Title: "DISCONNECT", Variant: component.Danger},
+				{ID: "dialog.cancel", Title: "CANCEL", Shortcut: "esc", Focused: true},
+				{ID: "dialog.disconnect", Title: "DISCONNECT", Shortcut: "y", Variant: component.Danger},
 			},
 		}, true
 	}

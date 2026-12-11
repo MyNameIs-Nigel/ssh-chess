@@ -97,20 +97,6 @@ func formatBandRecord(r RecordLine) string {
 	return fmt.Sprintf("%dW %dL %dD", r.Wins, r.Losses, r.Draws)
 }
 
-// paintShell paints the shell around a page that is a plain surface: the page
-// is the column less its margins, starting a row below the rule.
-//
-// Play and setup, which compose their own pages, use paintDashboard instead.
-func paintShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, body func(s surface)) Frame {
-	return paintDashboard(a, sh, w, h, reg, func(cv *canvas.Canvas, r shellRects) {
-		page := canvas.Rect{
-			X: r.X0 + shellMargin, Y: r.Page.Y + 1,
-			W: r.CW - 2*shellMargin, H: max(0, r.Page.H-1),
-		}
-		body(newSurface(a, cv.Window(page), reg))
-	})
-}
-
 // paintDashboard is the whole of a dashboard frame: the ground-filled canvas,
 // the shell, and whatever paint draws onto the page.
 func paintDashboard(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, paint func(cv *canvas.Canvas, r shellRects)) Frame {

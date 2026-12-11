@@ -165,7 +165,7 @@ func TestDisconnectCopyWarnsAccuratelyForALiveMatch(t *testing.T) {
 func TestModalHitboxesWinOverBaseControls(t *testing.T) {
 	h := newHarness(t)
 	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.multiplayer"}
-	h.game.openDialog(dialogLocked, "MULTIPLAYER — LOCKED", "body", h.game.dash.Focus)
+	h.game.openDialog(dialogLocked, "MULTIPLAYER", "body", h.game.dash.Focus)
 	h.game.dialog.Focus = focus.State{Region: focus.RegionDialog, Item: "dialog.close"}
 
 	h.click("dialog.close")

@@ -42,8 +42,9 @@ type boardOpts struct {
 	// Thinking marks the opponent as an engine that is working, which reads
 	// differently from a human who has wandered off.
 	Thinking bool
-	// ThemBot says the opponent is an engine, for the line under its name.
-	ThemBot bool
+	// ThemDetail is the line under the opponent's name when it is an engine, "bot ·
+	// level 3 · normal". Empty is a person, whose line says which side they play.
+	ThemDetail string
 	// Typing and Buffer are a move being typed as notation; Err is the last
 	// thing the player tried that was refused, in their words.
 	Typing bool
@@ -96,8 +97,8 @@ func assembleBoard(snap match.Snapshot, o boardOpts) view.BoardView {
 		Captured:  capturedBy(snap.Position, sim.Black),
 	}
 	you, them := "you · "+seatWord(o.Seat), "opponent · "+seatWord(1-o.Seat)
-	if o.ThemBot {
-		them = "bot · " + seatWord(1-o.Seat)
+	if o.ThemDetail != "" {
+		them = o.ThemDetail
 	}
 	if o.Seat == match.SeatWhite {
 		white.Handle, black.Handle = o.YouLabel, o.ThemLabel
