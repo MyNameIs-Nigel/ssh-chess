@@ -127,10 +127,13 @@ type Game struct {
 	seat      match.Seat
 	flipped   bool
 	input     input.State
-	opponent  string
-	thinking  bool
-	tcLabel   string
-	botCancel context.CancelFunc
+	opponent  string // the opponent's name on screen: "BISHOP"
+	// opponentDetail is the line that says what kind of opponent that is, "bot ·
+	// level 3 · normal", for the Resume card.
+	opponentDetail string
+	thinking       bool
+	tcLabel        string
+	botCancel      context.CancelFunc
 
 	// Result.
 	result resultState
@@ -263,6 +266,11 @@ func (g *Game) updateScreen(msg tea.Msg) (tea.Model, tea.Cmd) {
 // handleKey dispatches a key press: an open dialog first, then the screen.
 func (g *Game) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
+	// Bubble Tea names the space bar "space"; every handler below spells it " ".
+	// Without this, space activated nothing on the dashboard, setup or a dialog.
+	if key == "space" {
+		key = " "
+	}
 
 	if key == "ctrl+c" {
 		g.quitting = true

@@ -263,7 +263,7 @@ var asciiFolds = map[rune]rune{
 	'—': '-', '–': '-', '·': '.', '•': '.', '…': '~',
 	'→': '>', '▸': '>', '←': '<', '↑': '^', '↓': 'v',
 	'●': '*', '○': 'o', '★': '*', '◆': '*', '◇': '*',
-	'✓': 'y', '✕': 'x', '⚿': '#', '❧': '*',
+	'✓': 'y', '✕': 'x', '⚿': '#', '❧': '*', '■': '#', '□': '-',
 	'“': '"', '”': '"', '‘': '\'', '’': '\'',
 	'│': '|', '┃': '|', '║': '|', '─': '-', '━': '-', '═': '-',
 }
@@ -441,6 +441,10 @@ func (t ChromeTheme) Glyph(name string) string {
 			return "*"
 		case "dash":
 			return "-"
+		case "pip":
+			return "#"
+		case "pipoff":
+			return "-"
 		}
 		return "*"
 	}
@@ -467,6 +471,10 @@ func (t ChromeTheme) Glyph(name string) string {
 		return "★"
 	case "dash":
 		return "—"
+	case "pip":
+		return "■"
+	case "pipoff":
+		return "□"
 	}
 	return "•"
 }

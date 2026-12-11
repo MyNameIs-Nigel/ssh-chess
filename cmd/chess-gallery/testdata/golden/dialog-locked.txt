@@ -1,30 +1,30 @@
-┌ GAMBIT ──────────────────────────────────────────────────────────────────────────────────────────┐
-│v1.0.0                                                                           IRON BISHOP #7fq3│
-│┌ PLAY ┐  GAMES    PROFILE    HELP                                                                │
-│        ──────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                                                  │
-│┌──────────────────────────────────────────────┐  ┌──────────────────────────────────────────────┐│
-││ ▸ PLAY A BOT                                 │  │   MULTIPLAYER  arrives in a future release ⚿ ││
-││   Six strengths and five time controls to    │  │   Quick match, a challenge, or a friend      ││
-││   choose from.                               │  │   code.                                      ││
-│└──────────────────┌ MULTIPLAYER — LOCKED ────────────────────────────────────┐──────────────────┘│
-│                   │ Multiplayer arrives in a future release. It will offer a │                   │
-│                   │ quick match against the next available player, a         │                   │
-│                   │ challenge you can send a specific opponent, and a friend │                   │
-│                   │ code you can share directly. None of that exists yet —   │                   │
-│                   │ this explains what is coming rather than pretending the  │                   │
-│                   │ button does nothing.                                     │                   │
-│                   │                                                          │                   │
-│                   │┌────────────────────────────────────────────────────────┐│                   │
-│                   ││ ▸ CLOSE                                                ││                   │
-│                   │└────────────────────────────────────────────────────────┘│                   │
-│                   └──────────────────────────────────────────────────────────┘                   │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│tab next region  enter select  ? help  q disconnect                                               │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+  ♞ GAMBIT v1.0.0                                                   WINTER GAMBIT #ta6WU  0W 2L 0D  
+                                                                                                    
+   1 PLAY     2 GAMES     3 PROFILE     ? HELP                                                      
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+                                                                                                    
+                                                                             ▄▀▄                    
+                                                                            ▄▀  ▀▀▀▄▄               
+                                                                          ▄▀▀       ▀▀▄             
+                    ┌ MULTIPLAYER — LOCKED ────────────────────────────────────┐▀   ▀▀▀▀            
+  ┌─────────────────│ Multiplayer arrives in a future release. It will offer a │     ▀▀             
+  │ ▸ PLAY A BOT    │ quick match against the next available player, a         │ ▀▀▀ ▀▀▀▀           
+  │   Four bots, fiv│ challenge you can send a specific opponent, and a friend │   ▀                
+  │                 │ code you can share directly. None of that exists yet —   │                    
+  │                 │ this explains what is coming rather than pretending the  │     ▀  ▀           
+  │     ▐█▌  LOW   ▗│ button does nothing.                                     │▀▀▀▀▀▀▀▀            
+  │     ▄█▄         │                                                          │▀▀▀▀   ▄▄           
+  └─────────────────│┌────────────────────────────────────────────────────────┐│▀▀▀▀▀               
+                    ││ ▸ CLOSE                                                ││                    
+  ┌─────────────────│└────────────────────────────────────────────────────────┘│                    
+  │   MULTIPLAYER   └──────────────────────────────────────────────────────────┘                    
+  │   Quick match, challenges and friend codes.           │    ▄▀▀▀▄ ▄▀▀▀▄ ▀▄   ▄▀ ▀▀▀▀▄ ▀▀▀ ▀▀▀▀▀  
+  └───────────────────────────────────────────────────────┘    ▀ ▄▄▄ ▀▄▄▄▀ ▀ ▀▄▀ ▀ ▀▄▄▄▀  ▀    ▀    
+                                                               ▀   ▀ ▀   ▀ ▀     ▀ ▀   ▀  ▀    ▀    
+                                                                ▀▀▀  ▀   ▀ ▀     ▀ ▀▀▀▀  ▀▀▀   ▀    
+                                                                chess over ssh, with a real clock   
+                                                                                                    
+                                                                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ↑↓ move   enter new game   1-3 tabs   ? help   q leave                                            

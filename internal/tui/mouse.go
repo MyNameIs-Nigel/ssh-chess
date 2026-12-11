@@ -69,16 +69,18 @@ func (g *Game) handleClick(msg tea.MouseClickMsg) (tea.Model, tea.Cmd) {
 	return g, nil
 }
 
-// handleSetupClick is a left click on any setup hitbox: the field boxes
-// registered by RenderSetup's cardGrid, whose ids are exactly setup.go's
-// own focus.ID constants — mouse and keyboard converge on the same
-// activateSetup dispatcher.
+// handleSetupClick is a left click on any setup hitbox: a choice, START or one
+// of the shell's tabs. A choice's box id is exactly its focus id, so the click
+// does what Enter on it does; a tab leaves setup for that tab.
 func (g *Game) handleSetupClick(boxID string) (tea.Model, tea.Cmd) {
 	if boxID == "" {
 		return g, nil
 	}
 	id := focus.ID(boxID)
-	g.setup.Focus = focus.State{Region: focus.RegionContent, Item: id}
+	if t, ok := tabFromFocusID(id); ok {
+		return g, g.setupToTab(t)
+	}
+	g.setup.Focus = focus.State{Region: regionOfSetupID(id), Item: id}
 	return g.activateSetup(id)
 }
 

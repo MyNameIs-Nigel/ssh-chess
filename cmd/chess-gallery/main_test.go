@@ -13,8 +13,10 @@ import (
 	"unicode"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
@@ -683,5 +685,108 @@ func TestSeparatorsAreSingleSpaced(t *testing.T) {
 				t.Errorf("%s line %d has a doubled separator %q: %q", sc.Name, i+1, m, strings.TrimSpace(line))
 			}
 		}
+	}
+}
+
+// TestGalleryBotsAreTheShippedBots: the fixtures cannot import the content
+// package (the gallery stands on the view seam alone), so this is what keeps
+// their four bots, personas and blurbs the ones data/botlevels.toml ships, and
+// their time controls the ones in data/timecontrols.toml.
+func TestGalleryBotsAreTheShippedBots(t *testing.T) {
+	c, err := content.LoadWithHard("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(botLevels) != len(c.BotLevels) || len(botLevels) != 4 {
+		t.Fatalf("the gallery has %d bots, the data %d; want four each", len(botLevels), len(c.BotLevels))
+	}
+	pieces := map[string]view.PieceType{"pawn": view.Pawn, "knight": view.Knight, "bishop": view.Bishop, "rook": view.Rook, "queen": view.Queen, "king": view.King}
+	for i, lv := range c.BotLevels {
+		g := botLevels[i]
+		if g.id != lv.ID || g.name != lv.Name || g.persona != lv.Persona || g.blurb != lv.Blurb || g.piece != pieces[lv.PersonaPiece()] {
+			t.Errorf("gallery bot %d = %+v, but the data says %+v", i+1, g, lv)
+		}
+	}
+	if len(setupTimeControls) != len(c.TimeControls) {
+		t.Fatalf("the gallery has %d time controls, the data %d", len(setupTimeControls), len(c.TimeControls))
+	}
+	for i, tc := range c.TimeControls {
+		g := setupTimeControls[i]
+		if g.id != tc.ID || g.value != tc.Value() || g.kind != tc.Kind {
+			t.Errorf("gallery time control %d = %+v, but the data says %s %q %q", i, g, tc.ID, tc.Value(), tc.Kind)
+		}
+	}
+}
+
+// TestNoStaleSixInTheGallery: no fixture or scenario still talks of six bots.
+func TestNoStaleSixInTheGallery(t *testing.T) {
+	for _, sc := range scenarios() {
+		out, err := renderScenario(sc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := strings.ToLower(ansi.Strip(out)); strings.Contains(s, "six strengths") || strings.Contains(s, "six-level") || strings.Contains(s, "king ·") {
+			t.Errorf("%s still shows the six-level copy", sc.Name)
+		}
+	}
+}
+
+// playBudget is the byte ceiling on a Play or setup frame up to 120x32 in
+// truecolor, and playBudgetWide on a larger terminal's (whose hero knight has
+// four times the pixels). The hero's half-block cells each carry their own
+// colour, which is most of it; the redesign's hard ceiling for any frame is 40 KB.
+const (
+	playBudget     = 26 << 10
+	playBudgetWide = 40 << 10
+)
+
+// TestPlayFramesStayUnderBudget renders the Play and setup frames at the sizes
+// they are judged at and logs their bytes in both colour depths, so a creeping
+// change shows in the log long before it reaches the budget.
+func TestPlayFramesStayUnderBudget(t *testing.T) {
+	for _, sc := range scenarios() {
+		if (sc.Screen != view.ScreenPlay && sc.Screen != view.ScreenSetup) || sc.Chrome != lookChrome {
+			continue
+		}
+		t.Run(sc.Name, func(t *testing.T) {
+			out, err := renderScenario(sc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c256 := finish(out, false, colorprofile.ANSI256)
+			t.Logf("%d bytes truecolor, %d bytes in 256 colours", len(out), len(c256))
+			budget := playBudget
+			if sc.Width*sc.Height > 120*32 {
+				budget = playBudgetWide
+			}
+			if len(out) > budget {
+				t.Errorf("%s is %d bytes, over the %d-byte budget", sc.Name, len(out), budget)
+			}
+		})
+	}
+}
+
+// TestPlayIn256ColoursKeepsItsLook is what an xterm-256color client sees: brass
+// stays gold, the walnut tokens stay brown and the lifted fill stays a step above
+// the ground, with every cell still carrying a background.
+func TestPlayIn256ColoursKeepsItsLook(t *testing.T) {
+	out := mustRun(t, "-scenario", "play-resume-120x32", "-colors", "256")
+	if strings.Contains(out, "38;2;") || strings.Contains(out, "48;2;") {
+		t.Fatal("-colors 256 still writes truecolor")
+	}
+	// Walnut's dark square under the bot tokens is cell 94, never the rose 95.
+	if !strings.Contains(out, "48;5;94m") || strings.Contains(out, "48;5;95m") {
+		t.Error("the walnut tokens are not the brown cell 94 in 256 colours")
+	}
+	cv := canvas.FromANSI(out, 120, 32)
+	for y := 0; y < 32; y++ {
+		for x := 0; x < 120; x++ {
+			if cv.At(x, y).Bg == "" {
+				t.Fatalf("cell %d,%d has no background in 256 colours", x, y)
+			}
+		}
+	}
+	if ansi.Strip(out) != ansi.Strip(mustRun(t, "-scenario", "play-resume-120x32")) {
+		t.Error("down-sampling changed the text")
 	}
 }

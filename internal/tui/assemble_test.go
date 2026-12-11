@@ -477,7 +477,7 @@ func TestUntimedAndFinishedClocksAreFrozen(t *testing.T) {
 func TestResumeCardShowsThePlayersOwnClock(t *testing.T) {
 	snap := snapOf(t, "e2e4", blitz(), baseMs) // black to move
 
-	asBlack := resumeCard(snap, match.SeatBlack, "GAMBIT BOT", "3+2", baseMs+3_000)
+	asBlack := resumeCard(snap, match.SeatBlack, "GAMBIT BOT", "bot · level 3", "3+2", baseMs+3_000)
 	if !asBlack.YourMove {
 		t.Error("black is to move but the card says otherwise")
 	}
@@ -485,7 +485,7 @@ func TestResumeCardShowsThePlayersOwnClock(t *testing.T) {
 		t.Errorf("black's card shows %d, want %d", asBlack.ClockMs, want)
 	}
 
-	asWhite := resumeCard(snap, match.SeatWhite, "GAMBIT BOT", "3+2", baseMs+3_000)
+	asWhite := resumeCard(snap, match.SeatWhite, "GAMBIT BOT", "bot · level 3", "3+2", baseMs+3_000)
 	if asWhite.YourMove {
 		t.Error("white is not to move but the card says they are")
 	}

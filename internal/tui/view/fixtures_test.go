@@ -133,7 +133,7 @@ func lobbyFixture() LobbyView {
 	return LobbyView{
 		Handle: "IRON BISHOP #7fq3",
 		Modes: []MenuItem{
-			{Label: "PLAY A BOT", Hint: "six levels"},
+			{Label: "PLAY A BOT", Hint: "four bots"},
 			{Label: "MULTIPLAYER", Locked: true, LockNote: "arrives in a future release"},
 			{Label: "ARCHIVE", Hint: "past games"},
 			{Label: "PROFILE", Hint: "your record"},
@@ -196,10 +196,10 @@ func testShell(active Screen, focused focus.State) ShellView {
 	return ShellView{
 		Handle: "IRON BISHOP #7fq3", Version: "1.0.0",
 		Tabs: []component.Tab{
-			{ID: "tabs.play", Label: "PLAY", Active: active == ScreenPlay},
-			{ID: "tabs.games", Label: "GAMES", Active: active == ScreenGames},
-			{ID: "tabs.profile", Label: "PROFILE", Active: active == ScreenProfile},
-			{ID: "tabs.help", Label: "HELP", Active: active == ScreenHelp},
+			{ID: "tabs.play", Label: "PLAY", Key: "1", Active: active == ScreenPlay || active == ScreenSetup},
+			{ID: "tabs.games", Label: "GAMES", Key: "2", Active: active == ScreenGames},
+			{ID: "tabs.profile", Label: "PROFILE", Key: "3", Active: active == ScreenProfile},
+			{ID: "tabs.help", Label: "HELP", Key: "?", Active: active == ScreenHelp},
 		},
 		Focus: focused,
 		Hints: []component.KeyHint{
@@ -212,18 +212,32 @@ func playFixture() PlayView {
 	return PlayView{
 		Shell: testShell(ScreenPlay, focus.State{Region: focus.RegionContent, Item: "content.resume"}),
 		Resume: &ResumeCard{
-			Opponent: "THUNDEROUS KNIGHT #9dm1", TimeControl: "3+2 BLITZ",
-			Move: 27, ClockMs: 9400, YourMove: true,
+			Opponent: "BISHOP", Detail: "bot · level 3 · normal", TimeControl: "3+2 blitz",
+			Move: 27, Colour: "white", ClockMs: 107000, YourMove: true, Board: startBoardPieces(),
 		},
 		PlayBot: component.Control{
 			ID: "content.playbot", Title: "PLAY A BOT",
-			Description: "Six strengths and five time controls.",
+			Description: "Four bots, five time controls, a real clock.",
+		},
+		Bots: []BotToken{
+			{ID: "content.bot.1", Piece: Pawn, Name: "LOW"}, {ID: "content.bot.2", Piece: Knight, Name: "EASY"},
+			{ID: "content.bot.3", Piece: Bishop, Name: "NORMAL"}, {ID: "content.bot.4", Piece: Queen, Name: "HARD"},
 		},
 		Multi: component.Control{
 			ID: "content.multiplayer", Title: "MULTIPLAYER",
-			Description: "Queue or challenge a friend.", Locked: true, Meta: "arrives in a future release",
+			Description: "Queue or challenge a friend.", Locked: true,
 		},
 	}
+}
+
+// startBoardPieces is the starting position, a1 = 0.
+func startBoardPieces() (b [64]Piece) {
+	back := []PieceType{Rook, Knight, Bishop, Queen, King, Bishop, Knight, Rook}
+	for f, t := range back {
+		b[f], b[56+f] = NewPiece(t, White), NewPiece(t, Black)
+		b[8+f], b[48+f] = NewPiece(Pawn, White), NewPiece(Pawn, Black)
+	}
+	return b
 }
 
 func gamesFixture() GamesView {
@@ -282,21 +296,27 @@ func helpFixture() HelpView {
 
 func setupFixture() SetupView {
 	return SetupView{
-		Opponent: component.Control{
-			ID: "setup.opponent", Title: "OPPONENT",
-			Description: "BISHOP · LEVEL 3 — has a plan, occasionally a bad one",
-			Focused:     true,
+		Shell: testShell(ScreenSetup, focus.State{Region: focus.RegionContent, Item: "setup.opponent.3"}),
+		Opponents: []OpponentChoice{
+			{ID: "setup.opponent.1", Piece: Pawn, Name: "PAWN", Level: 1, LevelName: "low", Blurb: "Blunders often. A gentle first game."},
+			{ID: "setup.opponent.2", Piece: Knight, Name: "KNIGHT", Level: 2, LevelName: "easy", Blurb: "Spots free material and takes it."},
+			{ID: "setup.opponent.3", Piece: Bishop, Name: "BISHOP", Level: 3, LevelName: "normal", Blurb: "Thinks a few moves ahead. A fair fight.", Chosen: true},
+			{ID: "setup.opponent.4", Piece: Queen, Name: "QUEEN", Level: 4, LevelName: "hard", Blurb: "Calculates deep and punishes loose pieces."},
 		},
-		TimeControl: component.Control{
-			ID: "setup.time", Title: "TIME", Description: "3+2 BLITZ — 3 minutes + 2 seconds per move",
+		Times: []TimeChoice{
+			{ID: "setup.time.a", Value: "1+0", Kind: "bullet"},
+			{ID: "setup.time.b", Value: "3+2", Kind: "blitz", Chosen: true},
+			{ID: "setup.time.c", Value: "5+3", Kind: "blitz"},
+			{ID: "setup.time.d", Value: "10+0", Kind: "rapid"},
+			{ID: "setup.time.e", Kind: "untimed"},
 		},
-		Colour: component.Control{
-			ID: "setup.colour", Title: "COLOUR", Description: "WHITE — you play the white pieces",
+		Colours: []ColourChoice{
+			{ID: "setup.colour.white", Label: "WHITE", Side: SideWhite, Chosen: true},
+			{ID: "setup.colour.black", Label: "BLACK", Side: SideBlack},
+			{ID: "setup.colour.random", Label: "RANDOM", Side: SideRandom},
 		},
-		Start: component.Control{
-			ID: "setup.start", Title: "START",
-			Description: "BISHOP · 3+2 BLITZ · WHITE — a six-level bot, a real clock.",
-		},
+		Summary: SetupSummary{Line: "Normal bot · 3+2 blitz · you play white", Detail: "About 9 minutes. Unrated; nothing to lose."},
+		Start:   component.Control{ID: "setup.start", Title: "START GAME"},
 	}
 }
 

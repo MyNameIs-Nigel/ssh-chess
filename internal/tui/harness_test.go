@@ -202,7 +202,7 @@ func (h *harness) setUpSetup(level int, tcID string) {
 	h.game.setup.OpponentID = level
 	h.game.setup.TimeControlID = tcID
 	h.game.setup.Colour = colourWhite
-	h.game.setup.Focus = focus.State{Region: focus.RegionContent, Item: "setup.start"}
+	h.game.setup.Focus = focus.State{Region: secStart, Item: startID}
 }
 
 // startScriptedGame walks the same flow but keeps the opponent's seat for the

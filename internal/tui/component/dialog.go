@@ -24,12 +24,6 @@ type DialogActionRect struct {
 // actions rather than a separate button type." Zero actions is valid and
 // renders sensibly, for an error dialog that only dismisses on Escape.
 //
-// d.Columns lays actions out in a grid rather than a single row when it is
-// greater than 1 and less than len(d.Actions) — redesign/05's setup choosers
-// (six opponent levels, five time controls) need more than one row to stay
-// readable; every other dialog leaves Columns at its zero value and keeps
-// the original single-row behaviour.
-//
 // It is the string form of DialogCanvas.
 func RenderDialog(t theme.ChromeTheme, d Dialog, w, h int) (string, []DialogActionRect) {
 	cv, rects := DialogCanvas(t, d, w, h)
@@ -57,7 +51,7 @@ func DialogCanvas(t theme.ChromeTheme, d Dialog, w, h int) (*canvas.Canvas, []Di
 	actionRows := 0
 	var layout []actionCell
 	if len(d.Actions) > 0 && rows >= 4 {
-		layout = layoutDialogActions(d.Actions, iw, d.Columns, d.ActionHeight)
+		layout = layoutDialogActions(d.Actions, iw, d.ActionHeight)
 		for _, a := range layout {
 			actionRows = max(actionRows, a.y+a.h)
 		}
@@ -97,25 +91,18 @@ type actionCell struct {
 	x, y, w, h int
 }
 
-// layoutDialogActions places every action as an equal-width Control, either
-// as one row (columns <= 1 or columns >= len(actions)) or as a grid of the
-// given column count — so a dialog's buttons are always full-control mouse
-// targets exactly like a dashboard card, whichever layout it uses.
-func layoutDialogActions(actions []Control, width, columns, height int) []actionCell {
+// layoutDialogActions places every action as an equal-width Control in one
+// row, so a dialog's buttons are always full-control mouse targets exactly like
+// a dashboard card.
+func layoutDialogActions(actions []Control, width, height int) []actionCell {
 	if len(actions) == 0 || width <= 0 {
 		return nil
 	}
-	rowH := 3
-	if height > rowH {
-		rowH = height
-	}
-	if columns < 1 || columns >= len(actions) {
-		columns = len(actions)
-	}
-	each := max(4, width/columns)
+	rowH := max(3, height)
+	each := max(4, width/len(actions))
 	out := make([]actionCell, 0, len(actions))
 	for i, a := range actions {
-		out = append(out, actionCell{c: a, x: (i % columns) * each, y: (i / columns) * rowH, w: each, h: rowH})
+		out = append(out, actionCell{c: a, x: i * each, y: 0, w: each, h: rowH})
 	}
 	return out
 }

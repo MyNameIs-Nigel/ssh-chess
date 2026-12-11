@@ -84,12 +84,24 @@ func fixtures() []fixture {
 			play: freshPlay, games: freshGames,
 		},
 		{
-			name: "resume-your-move", desc: "Low running clock, long opponent handle",
+			name: "resume-your-move", desc: "Your move against BISHOP, the clock running",
 			play: resumeYourMovePlay,
 		},
 		{
-			name: "resume-their-move", desc: "Healthy clock, waiting on the opponent",
+			name: "resume-low-clock", desc: "Under ten seconds, tenths showing, a long handle",
+			play: resumeLowClockPlay,
+		},
+		{
+			name: "resume-their-move", desc: "Waiting on QUEEN, you are Black, the board seen from your side",
 			play: resumeTheirMovePlay,
+		},
+		{
+			name: "resume-untimed", desc: "An untimed game: no clock to show",
+			play: resumeUntimedPlay,
+		},
+		{
+			name: "bot-focus", desc: "Focus on one of the bots on the Play a Bot card",
+			play: botTokenPlay,
 		},
 		{
 			name: "locked", desc: "Phase 3 cards visible and explanatory",
@@ -108,19 +120,19 @@ func fixtures() []fixture {
 			profile: saveFailedProfile,
 		},
 		{
-			name: "setup-opponent-focus", desc: "Setup, focus on the Opponent field",
-			setup: func() view.SetupView { return setupScenario("setup.opponent") },
+			name: "setup-opponent-focus", desc: "Setup, focus on the opponent ladder",
+			setup: func() view.SetupView { return setupScenario("setup.opponent.3") },
 		},
 		{
-			name: "setup-time-focus", desc: "Setup, focus on the Time field",
-			setup: func() view.SetupView { return setupScenario("setup.time") },
+			name: "setup-time-focus", desc: "Setup, focus on the time controls",
+			setup: func() view.SetupView { return setupScenario("setup.time.blitz-3-2") },
 		},
 		{
-			name: "setup-colour-focus", desc: "Setup, focus on the Colour field",
-			setup: func() view.SetupView { return setupScenario("setup.colour") },
+			name: "setup-colour-focus", desc: "Setup, focus on the side to play",
+			setup: func() view.SetupView { return setupScenario("setup.colour.white") },
 		},
 		{
-			name: "setup-start-focus", desc: "Setup, focus on Start with the full summary",
+			name: "setup-start-focus", desc: "Setup, focus on START GAME",
 			setup: func() view.SetupView { return setupScenario("setup.start") },
 		},
 		{
@@ -398,17 +410,17 @@ func drawOfferBoard() view.BoardView {
 const longCopyHandle = "THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c"
 
 // shell builds the dashboard chrome every Play/Games/Profile/Help fixture
-// shares: the four-tab strip with one active, an identity header, and a
-// context-appropriate key hint bar.
+// shares: the four numbered tabs with one active, the band's handle and record,
+// and the keys at the foot.
 func shell(active view.Screen, handle string, focused focus.State, hints []component.KeyHint) view.ShellView {
 	tabs := []component.Tab{
-		{ID: "tabs.play", Label: "PLAY", Active: active == view.ScreenPlay},
-		{ID: "tabs.games", Label: "GAMES", Active: active == view.ScreenGames},
-		{ID: "tabs.profile", Label: "PROFILE", Active: active == view.ScreenProfile},
-		{ID: "tabs.help", Label: "HELP", Active: active == view.ScreenHelp},
+		{ID: "tabs.play", Label: "PLAY", Key: "1", Active: active == view.ScreenPlay || active == view.ScreenSetup},
+		{ID: "tabs.games", Label: "GAMES", Key: "2", Active: active == view.ScreenGames},
+		{ID: "tabs.profile", Label: "PROFILE", Key: "3", Active: active == view.ScreenProfile},
+		{ID: "tabs.help", Label: "HELP", Key: "?", Active: active == view.ScreenHelp},
 	}
 	return view.ShellView{
-		Handle: handle, Version: "1.0.0",
+		Handle: handle, Version: "1.0.0", Record: view.RecordLine{Losses: 2},
 		Tabs: tabs, Focus: focused, Hints: hints,
 	}
 }
@@ -416,25 +428,63 @@ func shell(active view.Screen, handle string, focused focus.State, hints []compo
 func dashboardHints() []component.KeyHint {
 	return []component.KeyHint{
 		{Key: "tab", Label: "next region"}, {Key: "enter", Label: "select"},
-		{Key: "?", Label: "help"}, {Key: "q", Label: "disconnect"},
+		{Key: "?", Label: "help"}, {Key: "q", Label: "leave"},
+	}
+}
+
+// playHints are the keys of the Play tab as the model builds them, with enter
+// named for what the focused card does.
+func playHints(enter string) []component.KeyHint {
+	return []component.KeyHint{
+		{Key: "↑↓", Label: "move"}, {Key: "enter", Label: enter},
+		{Key: "1-3", Label: "tabs"}, {Key: "?", Label: "help"}, {Key: "q", Label: "leave"},
 	}
 }
 
 // --- Play -------------------------------------------------------------
 
+// gameFEN is the position the Resume thumbnails show: a Ruy Lopez, move 15.
+const gameFEN = "r2qrbk1/1bpn1p1p/p2p1np1/1p2p3/3PP3/2P2NNP/PPB2PP1/R1BQR1K1 w - - 0 15"
+
+// fenBoard reads the piece placement of a FEN into a view board (a1 = 0). The
+// gallery cannot import the engine, so this is the one tiny parser it needs.
+func fenBoard(fen string) (b [64]view.Piece) {
+	pieces := map[byte]view.Piece{
+		'K': view.WhiteKing, 'Q': view.WhiteQueen, 'R': view.WhiteRook, 'B': view.WhiteBishop, 'N': view.WhiteKnight, 'P': view.WhitePawn,
+		'k': view.BlackKing, 'q': view.BlackQueen, 'r': view.BlackRook, 'b': view.BlackBishop, 'n': view.BlackKnight, 'p': view.BlackPawn,
+	}
+	rank, file := 7, 0
+	for i := 0; i < len(fen) && fen[i] != ' '; i++ {
+		switch c := fen[i]; {
+		case c == '/':
+			rank, file = rank-1, 0
+		case c >= '1' && c <= '8':
+			file += int(c - '0')
+		default:
+			b[rank*8+file] = pieces[c]
+			file++
+		}
+	}
+	return b
+}
+
 func freshPlay() view.PlayView {
+	tokens := make([]view.BotToken, len(botLevels))
+	for i, lv := range botLevels {
+		tokens[i] = view.BotToken{ID: focus.ID(fmt.Sprintf("content.bot.%d", lv.id)), Piece: lv.piece, Name: strings.ToUpper(lv.name)}
+	}
 	return view.PlayView{
-		Shell: shell(view.ScreenPlay, "IRON BISHOP #7fq3",
-			focus.State{Region: focus.RegionContent, Item: "content.playbot"}, dashboardHints()),
+		Shell: shell(view.ScreenPlay, "WINTER GAMBIT #ta6WU",
+			focus.State{Region: focus.RegionContent, Item: "content.playbot"}, playHints("new game")),
 		PlayBot: component.Control{
 			ID: "content.playbot", Title: "PLAY A BOT",
-			Description: "Six strengths and five time controls to choose from.",
-			Variant:     component.Primary, Focused: true,
+			Description: "Four bots, five time controls, a real clock.",
 		},
+		Bots: tokens,
 		Multi: component.Control{
 			ID: "content.multiplayer", Title: "MULTIPLAYER",
-			Description: "Quick match, a challenge, or a friend code.",
-			Locked:      true, Meta: "arrives in a future release",
+			Description: "Quick match, challenges and friend codes.",
+			Locked:      true,
 		},
 	}
 }
@@ -442,37 +492,56 @@ func freshPlay() view.PlayView {
 func resumeYourMovePlay() view.PlayView {
 	v := freshPlay()
 	v.Shell.Focus = focus.State{Region: focus.RegionContent, Item: "content.resume"}
-	v.PlayBot.Focused = false // exactly one thing is focused
-	v.Shell.Handle = longCopyHandle
+	v.Shell.Hints = playHints("resume")
 	v.Resume = &view.ResumeCard{
-		Opponent: "THUNDEROUS KNIGHT #9dm1", TimeControl: "3+2 BLITZ",
-		Move: 27, ClockMs: 9400, YourMove: true,
+		Opponent: "BISHOP", Detail: "bot · level 3 · normal", TimeControl: "3+2 blitz",
+		Move: 15, Colour: "white", ClockMs: 107200, YourMove: true, Board: fenBoard(gameFEN),
 	}
 	return v
 }
 
+func resumeLowClockPlay() view.PlayView {
+	v := resumeYourMovePlay()
+	v.Shell.Handle = longCopyHandle
+	v.Resume.ClockMs = 9400
+	v.Resume.Move = 27
+	return v
+}
+
 func resumeTheirMovePlay() view.PlayView {
-	v := freshPlay()
-	v.Resume = &view.ResumeCard{
-		Opponent: "ROOK · LEVEL 4", TimeControl: "10+0 RAPID",
-		Move: 14, ClockMs: 452000, YourMove: false,
-	}
+	v := resumeYourMovePlay()
+	v.Resume.Opponent, v.Resume.Detail = "QUEEN", "bot · level 4 · hard"
+	v.Resume.TimeControl, v.Resume.Move, v.Resume.ClockMs = "10+0 rapid", 14, 452000
+	v.Resume.Colour, v.Resume.Flipped, v.Resume.YourMove = "black", true, false
+	return v
+}
+
+func resumeUntimedPlay() view.PlayView {
+	v := resumeYourMovePlay()
+	v.Resume.TimeControl, v.Resume.Untimed = "untimed", true
 	return v
 }
 
 func lockedPlay() view.PlayView {
 	v := freshPlay()
-	v.PlayBot.Focused = false
-	v.Multi.Focused = true
 	v.Shell.Focus = focus.State{Region: focus.RegionContent, Item: "content.multiplayer"}
 	return v
 }
 
-func longCopyPlay() view.PlayView {
+func botTokenPlay() view.PlayView {
 	v := freshPlay()
+	v.Shell.Focus = focus.State{Region: focus.RegionContent, Item: "content.bot.3"}
+	v.Shell.Hints = playHints("new game vs bishop")
+	return v
+}
+
+func longCopyPlay() view.PlayView {
+	v := resumeYourMovePlay()
 	v.Shell.Handle = longCopyHandle
+	v.Resume.Opponent = "THUNDEROUS KNIGHT #9dm1"
+	v.Resume.Detail = "bot · level 3 · normal · a very long opponent description"
+	v.Resume.TimeControl = "10+0 rapid with a very long label"
 	v.Multi.Description = strings.Repeat("Quick match, create a challenge, or accept a friend code. ", 3)
-	v.PlayBot.Meta = "error: could not reach the bot pool — try again"
 	return v
 }
 
@@ -610,115 +679,68 @@ func longCopyHelp() view.HelpView {
 
 // --- Setup and Result: built directly by the scenario manifest ------------
 
-// botLevels mirrors the six bot strengths phase2/03 defines, for setup
-// scenarios: level id (1-6, the stable content id — never a slice index,
-// per redesign/05's setup state rule), name, one-line blurb.
+// botLevels mirrors data/botlevels.toml, which main_test.go checks it against:
+// level id (the stable content id, never a slice index), the level's name, the
+// persona's name and piece, and the blurb under it.
 var botLevels = []struct {
-	id          int
-	name, blurb string
+	id                   int
+	name, persona, blurb string
+	piece                view.PieceType
 }{
-	{1, "PAWN", "hangs pieces"},
-	{2, "KNIGHT", "punishes free material"},
-	{3, "BISHOP", "has a plan, occasionally a bad one"},
-	{4, "ROOK", "solid club player"},
-	{5, "QUEEN", "you will need to be good"},
-	{6, "KING", "no"},
+	{1, "Low", "Pawn", "Blunders often. A gentle first game.", view.Pawn},
+	{2, "Easy", "Knight", "Spots free material and takes it.", view.Knight},
+	{3, "Normal", "Bishop", "Thinks a few moves ahead. A fair fight.", view.Bishop},
+	{4, "Hard", "Queen", "Calculates deep and punishes loose pieces.", view.Queen},
 }
 
-var setupTimeControls = []struct{ id, label, blurb string }{
-	{"bullet", "1+0 BULLET", "1 minute, no increment"},
-	{"blitz", "3+2 BLITZ", "3 minutes + 2 seconds per move"},
-	{"rapid", "10+0 RAPID", "10 minutes, no increment"},
-	{"classical", "30+0 CLASSICAL", "30 minutes, no increment"},
-	{"untimed", "UNTIMED", "no clock — neither player can flag"},
+// setupTimeControls mirrors data/timecontrols.toml: id, the clock as players
+// write it and the word under it.
+var setupTimeControls = []struct{ id, value, kind string }{
+	{"bullet-1-0", "1+0", "bullet"},
+	{"blitz-3-2", "3+2", "blitz"},
+	{"blitz-5-3", "5+3", "blitz"},
+	{"rapid-10-0", "10+0", "rapid"},
+	{"untimed", "", "untimed"},
 }
 
-var setupColours = []struct{ id, label, blurb string }{
-	{"white", "WHITE", "you play the white pieces"},
-	{"black", "BLACK", "you play the black pieces"},
-	{"random", "RANDOM", "a seeded coin flip chooses your seat when Start is activated"},
+// setupHints are the keys of the setup page.
+func setupHints() []component.KeyHint {
+	return []component.KeyHint{
+		{Key: "tab", Label: "next section"}, {Key: "↑↓←→", Label: "move"}, {Key: "enter", Label: "choose"},
+		{Key: "esc", Label: "back"}, {Key: "?", Label: "help"},
+	}
 }
 
-// setupScenario builds the setup screen's four boxed summary fields —
-// Opponent, Time, Colour, Start — focusing whichever field name matches
-// focusedID ("setup.opponent", "setup.time", "setup.colour" or
-// "setup.start"). It always shows BISHOP/3+2 BLITZ/WHITE as the current
-// choice, matching the chooser scenarios below so a reviewer sees the same
-// selection on both the summary and any chooser opened over it.
+// setupScenario builds the new-game page with BISHOP, 3+2 and WHITE chosen and
+// focus on focusedID: "setup.opponent.3", "setup.time.blitz-3-2",
+// "setup.colour.white" or "setup.start".
 func setupScenario(focusedID string) view.SetupView {
-	field := func(id, title, desc string) component.Control {
-		c := component.Control{ID: focus.ID(id), Title: title, Description: desc, Focused: id == focusedID}
-		if c.Focused {
-			c.Meta = "LEFT/RIGHT CHANGE · ENTER CHOOSE"
+	opponents := make([]view.OpponentChoice, len(botLevels))
+	for i, lv := range botLevels {
+		opponents[i] = view.OpponentChoice{
+			ID: focus.ID(fmt.Sprintf("setup.opponent.%d", lv.id)), Piece: lv.piece,
+			Name: strings.ToUpper(lv.persona), Level: lv.id, LevelName: strings.ToLower(lv.name),
+			Blurb: lv.blurb, Chosen: lv.id == 3,
 		}
-		return c
 	}
-	start := field("setup.start", "START", "BISHOP · 3+2 BLITZ · WHITE — a six-level bot, a real clock.")
-	start.Variant = component.Primary
+	times := make([]view.TimeChoice, len(setupTimeControls))
+	for i, tc := range setupTimeControls {
+		times[i] = view.TimeChoice{ID: focus.ID("setup.time." + tc.id), Value: tc.value, Kind: tc.kind, Chosen: tc.id == "blitz-3-2"}
+	}
+	colours := []view.ColourChoice{
+		{ID: "setup.colour.white", Label: "WHITE", Side: view.SideWhite, Chosen: true},
+		{ID: "setup.colour.black", Label: "BLACK", Side: view.SideBlack},
+		{ID: "setup.colour.random", Label: "RANDOM", Side: view.SideRandom},
+	}
+	f := focus.State{Region: focus.RegionContent, Item: focus.ID(focusedID)}
 	return view.SetupView{
-		Opponent:    field("setup.opponent", "OPPONENT", "BISHOP · LEVEL 3 — has a plan, occasionally a bad one"),
-		TimeControl: field("setup.time", "TIME", "3+2 BLITZ — 3 minutes + 2 seconds per move"),
-		Colour:      field("setup.colour", "COLOUR", "WHITE — you play the white pieces"),
-		Start:       start,
-	}
-}
-
-// chooserColumns is redesign/05's rule for a setup chooser's grid: three or
-// fewer choices read as one row, more than three (all six opponent levels,
-// all five time controls) split across two columns so the modal does not
-// need to grow past what a compact terminal can show.
-func chooserColumns(n int) int {
-	if n <= 3 {
-		return n
-	}
-	return 2
-}
-
-// chooserScenario builds the modal choice grid for one setup field —
-// "opponent", "time" or "colour" — with the same current choice
-// setupScenario shows (BISHOP/3+2 BLITZ/WHITE), focusing whichever id
-// matches focusedID or the current choice when focusedID is "".
-func chooserScenario(subject, focusedID string) view.DialogView {
-	switch subject {
-	case "opponent":
-		actions := make([]component.Control, len(botLevels))
-		for i, lv := range botLevels {
-			id := fmt.Sprintf("dialog.opponent.%d", lv.id)
-			chosen := lv.id == 3
-			actions[i] = component.Control{
-				ID: focus.ID(id), Title: fmt.Sprintf("%s · LEVEL %d", lv.name, lv.id), Description: lv.blurb,
-				Chosen: chosen, Focused: id == focusedID || (focusedID == "" && chosen),
-			}
-		}
-		return view.DialogView{
-			Title: "CHOOSE OPPONENT", Variant: component.Ordinary, Actions: actions, Columns: chooserColumns(len(actions)),
-		}
-	case "time":
-		actions := make([]component.Control, len(setupTimeControls))
-		for i, tc := range setupTimeControls {
-			id := "dialog.time." + tc.id
-			chosen := tc.id == "blitz"
-			actions[i] = component.Control{
-				ID: focus.ID(id), Title: tc.label, Description: tc.blurb,
-				Chosen: chosen, Focused: id == focusedID || (focusedID == "" && chosen),
-			}
-		}
-		return view.DialogView{
-			Title: "CHOOSE TIME CONTROL", Variant: component.Ordinary, Actions: actions, Columns: chooserColumns(len(actions)),
-		}
-	default: // "colour"
-		actions := make([]component.Control, len(setupColours))
-		for i, c := range setupColours {
-			id := "dialog.colour." + c.id
-			chosen := c.id == "white"
-			actions[i] = component.Control{
-				ID: focus.ID(id), Title: c.label, Description: c.blurb,
-				Chosen: chosen, Focused: id == focusedID || (focusedID == "" && chosen),
-			}
-		}
-		return view.DialogView{
-			Title: "CHOOSE COLOUR", Variant: component.Ordinary, Actions: actions, Columns: chooserColumns(len(actions)),
-		}
+		Shell:     shell(view.ScreenSetup, "WINTER GAMBIT #ta6WU", f, setupHints()),
+		Opponents: opponents, Times: times, Colours: colours,
+		Summary: view.SetupSummary{
+			Line:   "Normal bot · 3+2 blitz · you play white",
+			Detail: "About 9 minutes. Unrated; nothing to lose.",
+		},
+		Start: component.Control{ID: "setup.start", Title: "START GAME"},
 	}
 }
 
@@ -766,18 +788,11 @@ func resultScenario(kind string) view.ResultView {
 // to preview for it.
 var dialogKinds = []string{
 	"gameplay-help", "resign", "promotion", "locked", "error", "disconnect",
-	"chooser-opponent", "chooser-time", "chooser-colour",
 }
 
 // dialogViewFor builds the DialogView for one -dialog kind.
 func dialogViewFor(kind string) (view.DialogView, bool) {
 	switch kind {
-	case "chooser-opponent":
-		return chooserScenario("opponent", ""), true
-	case "chooser-time":
-		return chooserScenario("time", ""), true
-	case "chooser-colour":
-		return chooserScenario("colour", ""), true
 	case "gameplay-help":
 		return view.DialogView{
 			Title: "GAMEPLAY HELP", Variant: component.Ordinary,

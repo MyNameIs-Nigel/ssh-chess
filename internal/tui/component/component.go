@@ -50,9 +50,10 @@ type Control struct {
 
 // Tab is one entry in the top-level tab strip.
 type Tab struct {
-	ID      focus.ID
-	Label   string
-	Badge   string
+	ID    focus.ID
+	Label string
+	// Key is the key that switches to the tab, shown before its label: "1".
+	Key     string
 	Active  bool
 	Focused bool
 	Locked  bool
@@ -67,18 +68,11 @@ type KeyHint struct {
 // Dialog is a modal: a title, body copy, a severity, and zero or more
 // actions. An error dialog with no actions is valid and dismisses on
 // Escape — the renderer must not assume at least one action exists.
-//
-// Columns lays Actions out as a grid rather than a single row when it is
-// greater than 1 and less than len(Actions) — a setup chooser with six
-// opponent levels needs more than one row to stay readable at a modal's
-// width. Zero (the default) keeps every dialog's original single-row
-// behaviour.
 type Dialog struct {
 	Title   string
 	Body    string
 	Variant Variant
 	Actions []Control
-	Columns int
 	// ActionHeight is how tall each action is drawn. Zero is the usual
 	// three-row card; a dialog whose actions carry a picture asks for more.
 	ActionHeight int

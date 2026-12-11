@@ -1,12 +1,17 @@
 package tui
 
 import (
+	"strconv"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
 // findBox renders the current dashboard and returns terminal coordinates
@@ -214,5 +219,186 @@ func TestAsyncResumeDoesNotStealFocusAfterThePlayerNavigated(t *testing.T) {
 	}
 	if h.game.dash.Tab != tabGames {
 		t.Errorf("tab = %v, an arriving resume must not change the active tab either", h.game.dash.Tab)
+	}
+}
+
+// TestNumberKeysSwitchTabs: 1, 2 and 3 go straight to Play, Games and Profile
+// from anywhere on the dashboard, and ? opens Help; none of them collides with
+// a binding the pages already had.
+func TestNumberKeysSwitchTabs(t *testing.T) {
+	h := newHarness(t)
+	for _, tc := range []struct {
+		key string
+		tab tabID
+	}{{"2", tabGames}, {"3", tabProfile}, {"1", tabPlay}, {"?", tabHelp}} {
+		h.key(tc.key)
+		if h.game.dash.Tab != tc.tab {
+			t.Fatalf("key %q: tab = %v, want %v", tc.key, h.game.dash.Tab, tc.tab)
+		}
+	}
+	// Keys already bound on a page keep their meaning: space still activates.
+	h.key("1")
+	h.key(" ")
+	if h.game.screen != scrSetup {
+		t.Errorf("space on Play a Bot = %v, want setup", h.game.screen)
+	}
+}
+
+// TestShellCarriesKeysHandleAndRecord: the numbered tabs, the record in the band
+// and the keys that do something now.
+func TestShellCarriesKeysHandleAndRecord(t *testing.T) {
+	h := newHarness(t)
+	h.game.record.Wins, h.game.record.Losses = 3, 2
+	sh := h.game.shellView()
+	var keys []string
+	for _, tb := range sh.Tabs {
+		keys = append(keys, tb.Key+" "+tb.Label)
+	}
+	if got := strings.Join(keys, ", "); got != "1 PLAY, 2 GAMES, 3 PROFILE, ? HELP" {
+		t.Errorf("tabs = %q", got)
+	}
+	if sh.Record.Wins != 3 || sh.Record.Losses != 2 || sh.Handle == "" {
+		t.Errorf("shell = %+v, want the player's handle and record", sh)
+	}
+	frame := ansi.Strip(renderOf(h.game.View()))
+	if !strings.Contains(strings.Split(frame, "\n")[0], "3W 2L 0D") {
+		t.Errorf("the band does not show the record:\n%s", strings.Split(frame, "\n")[0])
+	}
+}
+
+// TestPlayPageIsOneColumnOfRowsWithBotsOnTheCardsRow: down and up walk the
+// cards, right and left walk the bots along the Play a Bot card.
+func TestPlayPageIsOneColumnOfRowsWithBotsOnTheCardsRow(t *testing.T) {
+	h := newHarness(t)
+	focused := func() string { return string(h.game.dash.Focus.Item) }
+	if focused() != "content.playbot" {
+		t.Fatalf("a fresh player starts on %q", focused())
+	}
+	h.key("right")
+	if focused() != "content.bot.1" {
+		t.Fatalf("right from the card = %q, want the first bot", focused())
+	}
+	h.key("right")
+	h.key("right")
+	h.key("right")
+	h.key("right")
+	last := "content.bot." + strconv.Itoa(h.cont.BotLevels[len(h.cont.BotLevels)-1].ID)
+	if focused() != last {
+		t.Fatalf("right past the end = %q, want %q (clamped)", focused(), last)
+	}
+	h.key("down")
+	if focused() != "content.multiplayer" {
+		t.Fatalf("down from a bot = %q, want Multiplayer", focused())
+	}
+	h.key("down")
+	if focused() != "content.multiplayer" {
+		t.Errorf("down from the last row = %q, want it clamped", focused())
+	}
+	h.key("up")
+	if focused() != "content.playbot" {
+		t.Fatalf("up from Multiplayer = %q, want the Play a Bot card", focused())
+	}
+	h.key("left")
+	if focused() != "content.playbot" {
+		t.Errorf("left from the card = %q, want it clamped", focused())
+	}
+}
+
+// TestPlayViewCopyCountsTheConfiguredBots: the card's sentence and its pieces
+// follow the data: three bots in production (Hard is off by default), four with
+// it, and never the six it once claimed.
+func TestPlayViewCopyCountsTheConfiguredBots(t *testing.T) {
+	h := newHarness(t)
+	v := h.game.playView()
+	if len(v.Bots) != 3 || v.PlayBot.Description != "Three bots, five time controls, a real clock." {
+		t.Errorf("default: %d bots, %q", len(v.Bots), v.PlayBot.Description)
+	}
+	c, err := content.LoadWithHard("", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.game.deps.Content = c
+	v = h.game.playView()
+	if len(v.Bots) != 4 || v.PlayBot.Description != "Four bots, five time controls, a real clock." {
+		t.Errorf("with Hard: %d bots, %q", len(v.Bots), v.PlayBot.Description)
+	}
+	if v.Bots[3].Name != "HARD" || v.Bots[3].Piece != view.Queen || v.Bots[0].Piece != view.Pawn {
+		t.Errorf("tokens = %+v, want the pawn for LOW and the queen for HARD", v.Bots)
+	}
+	for _, b := range v.Bots {
+		if strings.Contains(strings.ToLower(v.PlayBot.Description), "six") {
+			t.Errorf("stale copy: %q", v.PlayBot.Description)
+		}
+		if b.ID == "" || b.Name == "" {
+			t.Errorf("token %+v is missing its id or name", b)
+		}
+	}
+}
+
+// TestEnterHintNamesWhatEnterDoes: the footer says what enter does on the
+// focused control.
+func TestEnterHintNamesWhatEnterDoes(t *testing.T) {
+	h := newHarness(t)
+	enter := func() string {
+		for _, k := range h.game.dashboardHints() {
+			if k.Key == "enter" {
+				return k.Label
+			}
+		}
+		return ""
+	}
+	if got := enter(); got != "new game" {
+		t.Errorf("on Play a Bot enter = %q", got)
+	}
+	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.bot.3"}
+	if got := enter(); got != "new game vs bishop" {
+		t.Errorf("on the bishop enter = %q", got)
+	}
+	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.multiplayer"}
+	if got := enter(); got != "details" {
+		t.Errorf("on Multiplayer enter = %q", got)
+	}
+}
+
+// TestResumeCardNamesThePersonaAndShowsYourSide: a game against level 3 reads
+// "vs BISHOP · bot · level 3 · normal", from the player's seat, with the position.
+func TestResumeCardNamesThePersonaAndShowsYourSide(t *testing.T) {
+	h := newHarness(t)
+	h.startBotGame(1, "blitz-3-2")
+	h.waitForTurn()
+	h.key("esc")
+	card := h.game.resumeCardNow()
+	if card == nil {
+		t.Fatal("no resume card")
+	}
+	if card.Opponent != "PAWN" || card.Detail != "bot · level 1 · low" {
+		t.Errorf("opponent = %q / %q, want the persona and its level", card.Opponent, card.Detail)
+	}
+	if card.Colour != "white" || card.Flipped || card.TimeControl != "3+2 blitz" {
+		t.Errorf("card = %+v, want white, unflipped, 3+2 blitz", card)
+	}
+	if card.Board[4] != view.WhiteKing || card.Board[60] != view.BlackKing {
+		t.Errorf("thumbnail position wrong: e1 %v e8 %v", card.Board[4], card.Board[60])
+	}
+	if pv := h.game.playView(); pv.Resume == nil || pv.Resume.Opponent != "PAWN" {
+		t.Errorf("the Play page's resume card = %+v", pv.Resume)
+	}
+}
+
+// TestSpaceActivatesLikeEnter: Bubble Tea reports the space bar as "space", which
+// the handlers did not recognise, so "enter or space activates" was only half
+// true on every dashboard page, setup and dialog.
+func TestSpaceActivatesLikeEnter(t *testing.T) {
+	h := newHarness(t)
+	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.multiplayer"}
+	h.key(" ")
+	if h.game.dialog.Kind != dialogLocked {
+		t.Fatalf("space on Multiplayer opened %v, want the locked explanation", h.game.dialog.Kind)
+	}
+	h.key("esc")
+	h.focusPlayBot()
+	h.key(" ")
+	if h.game.screen != scrSetup {
+		t.Fatalf("space on Play a Bot = %v, want setup", h.game.screen)
 	}
 }

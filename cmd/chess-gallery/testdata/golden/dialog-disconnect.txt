@@ -1,30 +1,30 @@
-┌ GAMBIT ──────────────────────────────────────────────────────────────────────────────────────────┐
-│v1.0.0                                                                           IRON BISHOP #7fq3│
-│  PLAY    GAMES    PROFILE  ┌ HELP ┐                                                              │
-│────────────────────────────        ──────────────────────────────────────────────────────────────│
-│                                                                                                  │
-│┌──────────────────────────────────────────────┐  ┌──────────────────────────────────────────────┐│
-││   DASHBOARD NAVIGATION                       │  │   GAMEPLAY                                   ││
-││   tab / shift+tab move between regions       │  │   arrows move the cursor, enter picks a      ││
-││   arrows move within a region enter or spac… │  │   piece up and drops it type a move in…      ││
-│└──────────────────┌ DISCONNECT? ─────────────────────────────────────────────┐──────────────────┘│
-│GAMBIT v1.0.0      │ Disconnect? This game and its clock will continue. You   │                   │
-│no support destinat│ can resume with the same SSH key.                        │                   │
-│┌──────────────────│                                                          │──────────────────┐│
-││ ▸ DISCONNECT     │                                                          │                  ││
-│└──────────────────│                                                          │──────────────────┘│
-│                   │                                                          │                   │
-│                   │                                                          │                   │
-│                   │┌───────────────────────────┐┌───────────────────────────┐│                   │
-│                   ││ ▸ CANCEL                  ││   DISCONNECT              ││                   │
-│                   │└───────────────────────────┘└───────────────────────────┘│                   │
-│                   └──────────────────────────────────────────────────────────┘                   │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│                                                                                                  │
-│tab next region  enter select  ? help  q disconnect                                               │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+  ♞ GAMBIT v1.0.0                                                      IRON BISHOP #7fq3  0W 2L 0D  
+                                                                                                    
+   1 PLAY     2 GAMES     3 PROFILE     ? HELP                                                      
+────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                    
+  ┌─────────────────────────────────────────────┐  ┌─────────────────────────────────────────────┐  
+  │   DASHBOARD NAVIGATION                      │  │   GAMEPLAY                                  │  
+  │   tab / shift+tab move between regions      │  │   arrows move the cursor, enter picks a     │  
+  │   arrows move within a region enter or…     │  │   piece up and drops it type a move in…     │  
+  └─────────────────┌ DISCONNECT? ─────────────────────────────────────────────┐─────────────────┘  
+  GAMBIT v1.0.0     │ Disconnect? This game and its clock will continue. You   │                    
+  no support destina│ can resume with the same SSH key.                        │                    
+  ┌─────────────────│                                                          │─────────────────┐  
+  │ ▸ DISCONNECT    │                                                          │                 │  
+  └─────────────────│                                                          │─────────────────┘  
+                    │                                                          │                    
+                    │                                                          │                    
+                    │┌───────────────────────────┐┌───────────────────────────┐│                    
+                    ││ ▸ CANCEL                  ││   DISCONNECT              ││                    
+                    │└───────────────────────────┘└───────────────────────────┘│                    
+                    └──────────────────────────────────────────────────────────┘                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  tab next region   enter select   ? help   q leave                                                 

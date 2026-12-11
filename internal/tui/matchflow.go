@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -161,12 +162,13 @@ func (g *Game) matchStarted(m matchStartedMsg) tea.Cmd {
 	g.tcLabel = m.tcLabel
 	g.haveSnap = false
 	g.input = input.New(homeCursor(m.seat))
-	g.opponent = "OPPONENT"
+	g.opponent, g.opponentDetail = "OPPONENT", ""
 	g.thinking = false
 
 	cmds := []tea.Cmd{g.waitEvent()}
 	if m.engineSub != nil {
-		g.opponent = m.level.Label()
+		g.opponent = m.level.Display()
+		g.opponentDetail = fmt.Sprintf("bot · level %d · %s", m.level.ID, strings.ToLower(m.level.Name))
 		g.thinking = true
 		cmds = append(cmds, g.startDriver(m))
 	}
@@ -245,7 +247,7 @@ func (g *Game) resumeCardNow() *view.ResumeCard {
 	if !g.haveSnap || g.snap.Over() {
 		return nil
 	}
-	card := resumeCard(g.snap, g.seat, g.opponent, g.tcLabel, g.nowMs())
+	card := resumeCard(g.snap, g.seat, g.opponent, g.opponentDetail, g.tcLabel, g.nowMs())
 	return &card
 }
 

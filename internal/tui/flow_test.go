@@ -317,8 +317,8 @@ func TestEscapeFromALiveBoardKeepsTheMatchRunning(t *testing.T) {
 func TestMultiplayerIsVisibleAndLocked(t *testing.T) {
 	h := newHarness(t)
 	v := h.game.playView()
-	if !v.Multi.Locked || v.Multi.Meta == "" {
-		t.Fatalf("Multi = %+v, want it locked with a note", v.Multi)
+	if !v.Multi.Locked {
+		t.Fatalf("Multi = %+v, want it locked (the page draws its IN BETA badge)", v.Multi)
 	}
 
 	h.game.dash.Focus = focus.State{Region: focus.RegionContent, Item: "content.multiplayer"}
@@ -676,15 +676,6 @@ func TestViewRendersEveryScreenWithoutPanicking(t *testing.T) {
 		if strings.TrimSpace(renderOf(h.game.View())) == "" {
 			t.Errorf("dialog %v rendered nothing", k)
 		}
-	}
-
-	// The chooser is Setup's own dialog kind, with a Subject — exercise it
-	// separately so the loop above does not need to special-case it.
-	h.game.screen = scrSetup
-	h.game.initSetup()
-	h.game.openOpponentChooser()
-	if strings.TrimSpace(renderOf(h.game.View())) == "" {
-		t.Error("the opponent chooser rendered nothing")
 	}
 }
 

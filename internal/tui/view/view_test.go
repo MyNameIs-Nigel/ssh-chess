@@ -140,8 +140,11 @@ func TestRendersZeroValuedViews(t *testing.T) {
 	}
 }
 
-// TestWideTerminalRespectsContentCap checks the 120-column cap: an ultrawide
-// terminal should get a longer move list, not a stretched board.
+// TestWideTerminalRespectsContentCap checks the content cap: an ultrawide
+// terminal should get a longer move list, not a stretched board. The cap is 120
+// columns on the board and dashboardMaxWidth on the dashboard pages; the
+// dashboard's band strip and its two rules are the one thing that spans the
+// terminal, so rows made of nothing but rule are not counted.
 func TestWideTerminalRespectsContentCap(t *testing.T) {
 	const w, h = 200, 60
 	for _, a := range testAppearances() {
@@ -157,9 +160,17 @@ func TestWideTerminalRespectsContentCap(t *testing.T) {
 					// (centreBlock), so the ANSI has to come off before trimming can
 					// find the plain spaces to strip.
 					content := strings.TrimSpace(ansi.Strip(line))
-					if got := lipgloss.Width(content); got > MaxContentWidth {
+					limit := MaxContentWidth
+					switch s {
+					case ScreenPlay, ScreenGames, ScreenProfile, ScreenHelp, ScreenSetup:
+						limit = dashboardMaxWidth
+						if strings.Trim(content, a.Chrome.Border.H) == "" {
+							continue // a rule
+						}
+					}
+					if got := lipgloss.Width(content); got > limit {
 						t.Fatalf("line %d is %d columns of content, cap is %d:\n%s",
-							i+1, got, MaxContentWidth, ansi.Strip(content))
+							i+1, got, limit, ansi.Strip(content))
 					}
 				}
 				assertRowCount(t, out, h)

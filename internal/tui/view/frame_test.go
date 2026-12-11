@@ -1,6 +1,7 @@
 package view
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -51,21 +52,36 @@ func TestEveryScreenIsPaintedEdgeToEdge(t *testing.T) {
 	}
 }
 
-// TestMarginOutsideTheFrameIsTheScreenGround: beyond the 120-column cap the
-// margins are the chrome's Bg and the frame's interior is its Panel — two
-// different colours in the themes that have both.
-func TestMarginOutsideTheFrameIsTheScreenGround(t *testing.T) {
-	a := appearanceByName(t, "ivory")
-	if a.Chrome.Bg == a.Chrome.Panel {
-		t.Fatal("test setup: ivory is expected to have distinct Bg and Panel")
-	}
-	const w, h = 160, 40
+// TestMarginBesideTheColumnIsTheScreenGround: beyond the content column the
+// page is the chrome's ground, the band's strip and the two rules still run
+// edge to edge, and nothing else is drawn out there.
+func TestMarginBesideTheColumnIsTheScreenGround(t *testing.T) {
+	a := defaultAppearance()
+	const w, h = 200, 40
 	cv := canvas.FromANSI(RenderPlay(playFixture(), a, w, h), w, h)
-	if got := cv.At(0, 10).Bg; got != a.Chrome.Bg {
-		t.Errorf("margin bg = %s, want the screen ground %s", got, a.Chrome.Bg)
+	r := layoutShell(w, h)
+	for _, x := range []int{0, r.X0 - 1, r.X0 + r.CW, w - 1} {
+		if got := cv.At(x, 10).Bg; got != a.Chrome.Bg {
+			t.Errorf("margin cell %d,10 bg = %s, want the screen ground %s", x, got, a.Chrome.Bg)
+		}
+		if got := cv.At(x, 0).Bg; got != a.Chrome.Band {
+			t.Errorf("band cell %d,0 bg = %s, want the band colour %s: the strip is edge to edge", x, got, a.Chrome.Band)
+		}
+		for _, y := range []int{shellTopRows - 1, h - shellFootRows} {
+			if got := cv.At(x, y).Glyph; got != a.Chrome.Border.H {
+				t.Errorf("rule cell %d,%d = %q, want a rule: the rules are edge to edge", x, y, got)
+			}
+		}
 	}
-	if got := cv.At(w/2, h-3).Bg; got != a.Chrome.Panel {
-		t.Errorf("interior bg = %s, want the panel %s", got, a.Chrome.Panel)
+	for y := 1; y < h; y++ {
+		if y == shellTopRows-1 || y == h-shellFootRows {
+			continue
+		}
+		for _, x := range []int{0, w - 1} {
+			if g := cv.At(x, y).Glyph; g != " " {
+				t.Errorf("margin cell %d,%d holds %q: only the band and the rules reach the edge", x, y, g)
+			}
+		}
 	}
 }
 
@@ -210,9 +226,14 @@ func TestDialogRegistersEachActionAtItsDrawnPosition(t *testing.T) {
 			t.Errorf("%s hitbox top-left is %q, want its card's corner %q", id, g, a.Chrome.Border.TL)
 		}
 	}
-	// The dialog wins overlap: a base card under the dialog is not clickable.
-	if b, ok := reg.At(w/2, h/2); ok && !strings.HasPrefix(b.ID, "dialog.") {
-		t.Errorf("a click in the middle of the dialog resolves to %q", b.ID)
+	// The dialog wins overlap: a base card under an action is not clickable
+	// there. (The base page's own boxes are not cleared: the model ignores any
+	// click that is not on a dialog box while one is open.)
+	for _, id := range []string{"dialog.ok", "dialog.cancel"} {
+		r, _ := bbox(reg, id, w, h)
+		if b, ok := reg.At(r.X+r.W/2, r.Y+r.H/2); !ok || b.ID != id {
+			t.Errorf("the middle of %s resolves to %q", id, b.ID)
+		}
 	}
 }
 
@@ -221,8 +242,11 @@ func TestDialogRegistersEachActionAtItsDrawnPosition(t *testing.T) {
 func TestFocusIsNeverReverseVideoOnADashboardPage(t *testing.T) {
 	for _, a := range testAppearances() {
 		for _, s := range []Screen{ScreenPlay, ScreenGames, ScreenProfile, ScreenHelp, ScreenSetup, ScreenResult} {
+			if s == ScreenSetup && a.ASCIIOnly() {
+				continue // see TestPlainStartIsTheOnlyReverseVideoOnSetup
+			}
 			out, _ := Render(s, fixtureFor(s), a, 100, 30)
-			if strings.Contains(out, "\x1b[7m") || strings.Contains(out, ";7m") || strings.Contains(out, "[7;") || strings.Contains(out, ";7;") {
+			if usesReverseVideo(out) {
 				// The board's cursor is the one sanctioned reverse-video overlay,
 				// and it lives on the board screen only.
 				t.Errorf("%s/%s: a dashboard page uses reverse video", s, a.Chrome.Name)
@@ -231,11 +255,75 @@ func TestFocusIsNeverReverseVideoOnADashboardPage(t *testing.T) {
 	}
 }
 
+var sgrSeq = regexp.MustCompile("\x1b\\[([0-9;]*)m")
+
+// usesReverseVideo reports whether out ever switches on SGR 7. It reads the
+// parameters properly: the 7 in "48;2;13;21;7" is a blue channel, not reverse.
+func usesReverseVideo(out string) bool {
+	for _, m := range sgrSeq.FindAllStringSubmatch(out, -1) {
+		params := strings.Split(m[1], ";")
+		for i := 0; i < len(params); i++ {
+			switch params[i] {
+			case "7":
+				return true
+			case "38", "48":
+				if i+1 < len(params) && params[i+1] == "2" {
+					i += 4 // 2;r;g;b
+				} else {
+					i += 2 // 5;n
+				}
+			}
+		}
+	}
+	return false
+}
+
+// TestPlainStartIsTheOnlyReverseVideoOnSetup: in plain mode the one solid button
+// is reverse video, since there is no colour to fill it with, and nothing else on
+// the page is.
+func TestPlainStartIsTheOnlyReverseVideoOnSetup(t *testing.T) {
+	a := appearanceByName(t, "brutalist")
+	for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
+		out := RenderSetup(setupFixture(), a, sz.w, sz.h)
+		cv := canvas.FromANSI(out, sz.w, sz.h)
+		start := 0
+		for y := 0; y < sz.h; y++ {
+			if strings.Contains(rowOf(cv, y), "START GAME") {
+				start = y
+			}
+		}
+		reversed := 0
+		for y := 0; y < sz.h; y++ {
+			for x := 0; x < sz.w; x++ {
+				if cv.At(x, y).Attr&canvas.Reverse != 0 {
+					reversed++
+					if y < start-1 || y > start+1 {
+						t.Fatalf("%dx%d: cell %d,%d is reverse video away from START (row %d)", sz.w, sz.h, x, y, start)
+					}
+				}
+			}
+		}
+		if reversed == 0 {
+			t.Errorf("%dx%d: plain START is not drawn solid", sz.w, sz.h)
+		}
+	}
+}
+
+func rowOf(cv *canvas.Canvas, y int) string {
+	var b strings.Builder
+	for x := 0; x < cv.W(); x++ {
+		b.WriteString(cv.At(x, y).Glyph)
+	}
+	return b.String()
+}
+
 // TestFrameSize records how many bytes a full frame is and holds it to a
 // budget, so a change that bloats the serialisation shows up here and not in
 // a player's latency. Budgets are ~25% above what the canvas emits today
-// (play 8.9 KB, board 19 KB — the pixel board is eight times the styled cells
-// of the figurine one, and 40 KB is the hard ceiling the redesign allows).
+// (play 19.9 KB with a Resume card and the hero knight, whose half-block
+// cells each carry their own colour; board 19 KB — the pixel board is eight
+// times the styled cells of the figurine one, and 40 KB is the hard ceiling the
+// redesign allows).
 func TestFrameSize(t *testing.T) {
 	a := defaultAppearance()
 	for _, tc := range []struct {
@@ -243,7 +331,7 @@ func TestFrameSize(t *testing.T) {
 		screen Screen
 		budget int
 	}{
-		{"play", ScreenPlay, 11000},
+		{"play", ScreenPlay, 26000},
 		{"board", ScreenBoard, 24000},
 	} {
 		out, _ := Render(tc.screen, fixtureFor(tc.screen), a, 120, 32)

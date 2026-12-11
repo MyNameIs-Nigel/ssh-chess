@@ -47,7 +47,7 @@ func Screens() []Screen {
 func (s Screen) Description() string {
 	switch s {
 	case ScreenPlay:
-		return "Resume, Play a Bot and Multiplayer — the landing tab"
+		return "Resume, Play a Bot with its bots, Multiplayer, and the hero — the landing tab"
 	case ScreenGames:
 		return "Archive and Watch Live, with honest availability"
 	case ScreenProfile:
@@ -55,7 +55,7 @@ func (s Screen) Description() string {
 	case ScreenHelp:
 		return "Navigation, gameplay input, version and Disconnect"
 	case ScreenSetup:
-		return "Opponent, time control and colour, boxed and summarised"
+		return "New game on one page: opponent ladder, time control, side, summary, START"
 	case ScreenBoard:
 		return "The flagship: board, clocks, move list, status"
 	case ScreenResult:
@@ -125,13 +125,15 @@ func Render(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.R
 	return "", fmt.Errorf("unknown screen %q", screen)
 }
 
-// ShellView is the dashboard chrome shared by Play, Games, Profile and Help:
+// ShellView is the dashboard chrome shared by Play, Games, Profile, Help and setup:
 // the identity header, the tab strip and the context bar. Board and Result
 // have no ShellView — 00-ux-vision "the board owns game time" — so those two
 // screens' view structs do not embed one.
 type ShellView struct {
 	Handle  string
 	Version string
+	// Record is the player's tally, drawn beside the handle in the band.
+	Record RecordLine
 
 	Tabs []component.Tab
 	// Focus is the single focused item across the whole dashboard: which
@@ -142,18 +144,6 @@ type ShellView struct {
 	// currently has focus.
 	Focus focus.State
 	Hints []component.KeyHint
-}
-
-// PlayView is the landing tab: an optional Resume plus Play a Bot and
-// Multiplayer.
-type PlayView struct {
-	Shell ShellView
-	// Resume is nil when there is no unfinished game — the honest empty
-	// state is simply not showing the card, per 00-ux-vision "Resume —
-	// conditional, full-width and highest priority."
-	Resume  *ResumeCard
-	PlayBot component.Control
-	Multi   component.Control
 }
 
 // GamesView is the Games tab: Archive and Watch Live, both honest about
@@ -223,26 +213,6 @@ type HelpView struct {
 	Offset int
 }
 
-// SetupView is the match setup flow: four boxed summary fields — Opponent,
-// Time, Colour and Start — each showing its current value and a
-// plain-language description, per redesign/05. It has no ShellView — like
-// Board and Result, Setup is a focused flow rather than a dashboard tab, so
-// it carries no tab strip (00-ux-vision, "Gameplay surfaces").
-//
-// Opponent, TimeControl and Colour are the field boxes on the summary
-// itself, not the full choice lists — Enter on one opens a chooser modal
-// (view.DialogView, built from the same content by internal/tui) with every
-// configured value as its own boxed choice. Redesign/03's earlier SetupView
-// showed every choice directly on the summary; that shape is superseded by
-// this one, which the doc's "four boxed fields... Enter always opens the
-// chooser except on Start" requires.
-type SetupView struct {
-	Opponent    component.Control
-	TimeControl component.Control
-	Colour      component.Control
-	Start       component.Control
-}
-
 // ResultView is the redesigned game-over screen: the final board, the
 // outcome, the player's record and semantic boxed actions —
 // result.rematch, result.archive and result.dashboard, per 00-ux-vision.
@@ -262,16 +232,11 @@ type ResultView struct {
 // gallery's -dialog flag picks one of these and renders it on top of
 // whatever -screen chose, rather than every base screen owning its own
 // dialog fields.
-//
-// Columns is component.Dialog.Columns passed straight through: greater than
-// 1 (and less than len(Actions)) lays Actions out as a grid — the setup
-// choosers need this since six opponent levels do not read well as one row.
 type DialogView struct {
 	Title   string
 	Body    string
 	Variant component.Variant
 	Actions []component.Control
-	Columns int
 
 	// Pieces gives an action a picture: Pieces[i] is the man drawn on
 	// Actions[i], and Empty is none. ActionHeight is how tall the actions are
