@@ -11,9 +11,10 @@ GAMBIT is ssharcade's SSH chess game. The fleet configuration retains its menu e
 | `internal/bot/` | Budgeted native bot search and match driver |
 | `internal/store/`, `internal/identity/` | Durable match records and SSH identity |
 | `internal/tui/`, `internal/tui/view/` | Interaction and rendering |
+| `internal/tui/canvas/`, `internal/tui/theme/`, `internal/tui/component/` | The cell canvas every frame is painted on, colour tokens, and the controls, tabs and dialogs drawn onto it |
 | `cmd/chess-gallery/` | Reproducible visual fixtures for boards, layouts, and dialogs |
 
-Start with [the docs index](docs/README.md) and [the match architecture](docs/01-multiplayer-first-architecture.md). The phase documents describe design history and planned work. Check the current code before using them as a status tracker. Keep chess rules and authoritative time outside the TUI.
+Start with [the docs index](docs/README.md) and [the match architecture](docs/01-multiplayer-first-architecture.md). For anything visual read [the Clubhouse overhaul](docs/redesign-v2/README.md): every frame is drawn on a `canvas`, so never assemble a screen by joining styled strings. The phase documents describe design history and planned work. Check the current code before using them as a status tracker. Keep chess rules and authoritative time outside the TUI.
 
 ## Tools and verification
 

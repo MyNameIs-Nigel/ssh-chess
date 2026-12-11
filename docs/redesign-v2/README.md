@@ -1,0 +1,305 @@
+# Redesign v2 — Clubhouse
+
+**Reference doc and build plan.** This is the keystone for GAMBIT's second visual overhaul. It
+amends the *visual vocabulary* of [`../redesign/00`](../redesign/00-ux-vision-and-information-architecture.md)
+and keeps its product principles: keyboard first with the mouse equal, honest locked states,
+focus never carried by colour alone, the ASCII path as a tested product mode, and a usable 80×24
+floor. Five pull requests deliver it; each is visibly better on its own and each is judged
+against this document.
+
+## Goal
+
+GAMBIT should look like one finished thing instead of five finished-ish themes. The look is
+**Clubhouse**: a chess club after dark — billiard-green ground, ivory ink, brass for focus and for
+the player's own clock, a walnut board, and pixel-art pieces that fill their squares. Everything is
+painted on a cell canvas (the way Moon Miner's star chart is), so an unpainted gutter or a
+reverse-video text bar cannot happen by construction.
+
+The game does not change. Only `theme`, `view`, `component` and a new `canvas` package do; `sim`,
+`match`, `bot`, `store`, the server and the clocks are untouched.
+
+## References
+
+| Source | Why |
+| --- | --- |
+| [`../redesign/00`](../redesign/00-ux-vision-and-information-architecture.md) | Product principles and the interaction model this keeps |
+| [`../redesign/01`](../redesign/01-component-system-and-focus.md) | Control states and the semantic ids this keeps |
+| `../../ssh-moonminer/internal/tui/canvas.go` | The canvas this one mirrors in spirit: cell grid, run-grouped serialisation |
+| [`media/`](media) | The approved mockups, real 120×32 terminal frames (below) |
+
+## What was wrong, and the structural cause
+
+| Symptom | Cause | Fixed in |
+| --- | --- | --- |
+| Gaps between cards show the terminal's own colour (cream stripes, black bars) | Nothing paints the gutter columns; frames were joined strings | PR 1 |
+| Focused cards show black bars across their description | `Reverse(true)` on the control's text | PR 1 |
+| Titles cut to `IVORY…` | Focus and tick markers spliced into a fixed-width border title | PR 1 |
+| Pieces are one font glyph in a 6×3 square; a bishop looks like a pawn | `solidPieces` figurines | PR 2 |
+| Half of every dashboard page is empty, with no picture | Boxes of text at the top of the frame | PR 3 |
+| Five chrome themes, none finished | Each theme swaps a palette on one layout | PR 4 |
+| Appearance options preview nothing | Pills carry only a name | PR 4 |
+
+## Tokens
+
+One chrome theme, `clubhouse`, and a plain mode. The hex values are exact; `theme/themes.go`
+carries them as `clubhouse*C` constants and `TestClubhouseIsTheDocumentedPalette` pins them to this
+table.
+
+| Token | Hex | `ChromeTheme` field | Used for |
+| --- | --- | --- | --- |
+| Ground | `#0d1512` | `Bg`, `Panel` | Every cell no one else claims; the page |
+| Band | `#111c18` | `Band` | Header band (PR 3) |
+| Lift | `#1b2b24` | `Lift` | Fill of the focused card |
+| Line | `#2a3c34` | `Line` | Idle borders, rules, the frame |
+| Ink | `#eee6d2` | `Ink` | Titles, handles, the figures that matter |
+| Subtle | `#bdb6a2` | `Subtle` | Body copy, descriptions |
+| Muted | `#87958c` | `Dim` | Labels, meta, keybar text, locked titles |
+| Faint | `#55655c` | `Faint` | Locked and disabled body text (held to 3:1) |
+| Brass | `#e8b860` | `Accent`, `Selected` | Focus border and marker, the active tab, the running clock |
+| BrassDim | `#8f6f37` | `AccentDim` | A primary card at rest; the chosen chip |
+| Good | `#8fdc96` | `Good` | Win, presence, the tick on a chosen option |
+| Warn | `#f4a64a` | `Warn` | "Your move", a low clock |
+| Bad | `#ff6b5e` | `Danger` | Loss, check, a destructive action |
+
+Borders are the light single line (`┌ ┐ └ ┘ ─ │`). Text is never inverted. A theme that predates
+the ladder gets `Band`, `Lift`, `Line`, `Subtle`, `Faint` and `AccentDim` derived at registration
+(`withDerivedTokens`), so every renderer may rely on them.
+
+### Board palettes
+
+| Palette | Light | Dark | Notes |
+| --- | --- | --- | --- |
+| **Walnut** (default) | `#c9a774` | `#86583a` | White piece `#fff9ec`, black piece `#231c17` |
+| Tournament | `#a9b98a` | `#5f7d4c` | PR 4 |
+| Slate | `#8aa6bc` | `#4a6a84` | PR 4 |
+
+Pieces are a separate preference (PR 4): **Pixel** (default), Figurine, Letters. Pixel needs the
+Large geometry; Standard (4×2) and Compact (3×1) keep figurines or letters. At 120×32, Auto picks
+Large.
+
+### Plain mode
+
+ASCII and no-colour output is an accessibility toggle (PR 4), not a theme someone picks by accident.
+Until then `brutalist` *is* plain mode: no colour parameter is ever emitted, only bold, faint and
+reverse, and every glyph folds to ASCII. A plain canvas serialises without colour whatever the
+drawing code asked for, so the same code paints both.
+
+## The canvas
+
+`internal/tui/canvas` is a pure `w×h` grid of cells: one single-width glyph, a foreground, a
+background and bold/faint/reverse each. A wide glyph is replaced by one `?` per column it would
+have taken. Operations: `Fill`, `FillBG`, `Text` (clipped), `TextRight`, `TextCentred`, `Box`,
+`HRule`, `Overlay` (a sub-canvas, opaque — how dialogs and cards are placed), `Blit` of a
+half-block `Pixels` layer, and `PasteANSI`, the adapter that lets a string renderer draw onto a
+canvas. `String()` writes SGR only where the style changes between neighbours, as a delta where it
+can, and closes every row.
+
+Two rules make holes impossible. A frame starts as a canvas filled with the ground, so a cell no
+one draws is still ground. And colours default sensibly: an empty foreground is the canvas ink and
+an empty background is *transparent*, keeping whatever is underneath — which is also how
+`PasteANSI` treats a string run left on the terminal default. The no-holes test reads every
+gallery scenario back out of the final string and requires an explicit background on every cell.
+
+Dashboard pages draw natively (`surface`: a body-sized canvas plus its screen origin, so overruns
+clip and hitboxes translate). The board and legacy menus are still assembled as strings and pass
+through `frame`, which pastes them; PR 2 and PR 3 retire that bridge.
+
+### Focus
+
+Focus is three cues so it survives without colour: a bold brass border, a lifted fill, and a `▸`
+marker in a two-cell slot that is reserved even when empty, so focusing a card never moves its
+text. A chosen option carries `✓` at the right edge; locked, `⚿`; disabled, `✕`. The title sits on
+its own row *inside* the card, with the meta and shortcut right-aligned on that row, and yields to
+the title when the card is narrow.
+
+## Piece sprites
+
+Each square is 6×3 cells. A piece is **12×6 quadrant pixels** (2×2 per cell, using
+`▘▝▖▗▌▐▀▄▚▞▛▜▙▟█`), which doubles the horizontal detail where chess silhouettes differ: crenellations,
+the knight's ears and snout, crown points, the cross. The sprite is shifted half a cell right so the
+bold SAN letter (`K Q R B N`; pawns plain, as in notation) lands centred on the body. A cell holds two
+colours — piece and square — so pieces are flat. Bitmaps live in `internal/tui/sprite` (PR 2);
+the bitmaps below are the contract.
+
+![Piece variants, row D is the default](media/variants.png)
+
+```
+K  .....##.....   Q  ..#..##..#..   R  ............
+   ....####....      ..########..      ..##.##.##..
+   .....##.....      ...######...      ..########..
+   ..########..      ....####....      ...######...
+   ...######...      ...######...      ...######...
+   ..########..      ..########..      ..########..
+
+B  .....##.....   N  ......#.#...   P  ............
+   ....#.###...      .....#####..      ............
+   ...######...      ...#######..      ....####....
+   .....##.....      ..###..####.      ....####....
+   ....####....      ......#####.      .....##.....
+   ..########..      ...########.      ...######...
+```
+
+### Square state overlays
+
+| State | Treatment |
+| --- | --- |
+| Selected | Square mixed 55% toward brass; brass corner notches (`▘▝▖▗`) in the empty corner cells |
+| Legal destination | A two-cell centre dot (`▐▌`) in the square darkened 38%; no dot over a piece |
+| Capture | Dark corner notches (in the empty corner cells) on the square darkened 38%, over the piece |
+| Cursor | White (`#fffdf5`) corner notches; drawn over every other state, never hides the piece |
+| Last move | Square mixed 38% toward brass, both ends |
+| Check | Square mixed 75% toward `#d8432f` |
+
+Precedence is the existing one (check > selected > legal > last move > cursor-only > base); the
+cursor is drawn over whatever wins. Until PR 2 the Walnut board carries flat approximations of
+these colours.
+
+## Screens
+
+All frames below are 120×32; layouts are specified in cells. The 80×24 compact pass lands in PR 5.
+
+### Play
+
+![Play](media/play.png)
+
+- **Header band** (row 0): `♞ GAMBIT vX.Y.Z` left, handle and record right. Numbered tabs on row 2
+  (`1 PLAY`, `2 GAMES`, `3 PROFILE`, `? HELP`), the active one a brass chip; keys 1–3 switch. Rule
+  on row 3. No outer frame and no in-frame version line.
+- **Resume** (conditional, 64×11 at 2,5): `▸ RESUME` with a `YOUR MOVE` chip right; opponent and
+  persona; time control, move and colour; the player's clock in 7-pixel digits in Warn; "your clock
+  is running"; a 16×8 half-block thumbnail of the position at the right.
+- **Play a bot** (64×8 at 2,17): the four personas — Pawn, Knight, Bishop, Queen for the four
+  levels in `data/botlevels.toml` — each a sprite and its name (LOW, EASY, NORMAL, HARD).
+- **Multiplayer** (64×4 at 2,26): locked, Faint text, `IN BETA` chip.
+- **Hero** (right half): a 30×34-pixel ivory knight on a brass plinth, a checker floor strip, the
+  `GAMBIT` wordmark in the 7-pixel font with a brass gradient, and "chess over ssh, with a real clock".
+- **Footer**: rule on row 30, key hints on row 31, key in bold brass and label in Muted.
+
+### Board
+
+![Board](media/board.png)
+
+- No dashboard chrome during play (`redesign/00`); a one-line header band carries the opponent,
+  time control, move and spectators.
+- **Board** 48×24 cells at 2,2 with rank labels left and file labels below; lettered pixel pieces.
+- **Player plates** (64×6) top and bottom, chess-clock style: the side to move has a brass border,
+  Lift fill, a `▶` marker and bright 7-pixel digits; the idle clock is Faint. Each shows a king
+  sprite, handle, role line, and captured pieces.
+- **Move list** (64×13 between the plates): move number in Faint, the last move as a brass chip,
+  an earlier-moves count; the opening name, material and side to move in a quiet right column.
+- **Status**: a `YOUR MOVE` chip and one plain sentence ("Knight f3 selected · 4 moves, 1 capture").
+- Tenths show only under 10 seconds. A move repaints about six board rows, a clock tick four.
+
+### New game (setup)
+
+![Setup](media/setup.png)
+
+One screen replaces four identical boxes. Left (58 wide): the opponent ladder, four 58×5 cards each
+with the persona sprite, name, one-line description and `■□□□` strength pips. Right (from column 63):
+**time control** as five 10×4 chips (`1+0 bullet` … `∞ untimed`, tick on the chosen one); **play as**
+as three 17×5 cards with real king sprites (white, black, and a half-and-half RANDOM); a plain-language
+**summary** ("Normal bot · 3+2 blitz · you play white / About 10 minutes. Unrated; nothing to lose.");
+and **START GAME**, the only filled brass button in the game, with `enter` on its right edge.
+
+### Profile
+
+![Profile](media/profile.png)
+
+Left: handle, "playing since", **record** in 7-pixel digits (Good / Bad / Subtle) with three facts drawn
+from data the store already keeps — no filler metrics. Right: **board** options (Walnut, Tournament,
+Slate) each previewing two real squares with real pieces; **pieces** options (Pixel, Figurine,
+Letters) shown side by side so the figurine preview itself argues for Pixel; a **Labels** toggle for the
+SAN letters; **board size** chips with "showing LARGE at 120×32"; and an **accessibility** group:
+Plain ASCII/no colour, Reduce motion. Changes apply instantly and save in the background.
+
+### Result
+
+![Result](media/result.png)
+
+A 7-pixel headline coloured by outcome — green win, red loss, ivory draw — then one sentence and the
+closing move; the final position with the king's square in check red and the mating move highlighted;
+a two-column facts list (opponent, time control, both clocks, record); three actions with single-key
+shortcuts: **REMATCH** `r` (same bot and clock, colours swapped), **NEW GAME** `n`, **BACK TO PLAY**
+`esc`. The locked Archive card is gone; one line saying the game was saved does its job.
+
+## Rollout
+
+Five pull requests against `main`, in this order. Each leaves the game shippable, keeps `go build`,
+`go vet`, `go test -race ./...` and the gallery goldens green, and ships its own gallery
+scenarios.
+
+### PR 1 — Canvas  (`redesign-v2-01-canvas`)
+
+The foundation, plus the dashboard losing its worst bugs *without* layout change.
+
+- `internal/tui/canvas`: cell grid, `Fill`/`Text`/`Box`/`HRule`/`Overlay`/`Blit`/`PasteANSI`,
+  run-grouped serialisation, plain mode.
+- `clubhouse` chrome and `walnut` board registered and made the defaults for new players; the token
+  ladder added to every coloured theme; stored `ivory`/`phosphor`/… players keep their look.
+- Every frame starts as a ground-filled canvas. Shell, card grids, gutters and dialogs draw natively;
+  the board and legacy menus pass through the `frame` bridge.
+- Focus rebuilt as border + lift + `▸`; no reverse-video text anywhere on a dashboard page.
+
+*Acceptance:* the no-holes test passes for every gallery scenario × every coloured chrome × every
+board; no control ever emits SGR 7; all sixteen Focused/Chosen/Locked/Disabled combinations read
+differently with colour stripped; a title that fits is never truncated by a marker; a card's hitbox
+is exactly its rectangle and the gutter is not clickable; a frame is not larger than the string
+assembly it replaced; 80×24 still renders every screen.
+
+### PR 2 — Board  (`redesign-v2-02-board`)
+
+- `internal/tui/sprite`: the six 12×6 bitmaps, SAN letter stamps, square-state overlays (above),
+  the mini board, the 7-pixel font; pure data plus draw functions, golden-tested.
+- Quadrant blit on `canvas`; per-square tints replace the flat Walnut state colours.
+- Lettered pixel board at Large; clock plates; the new gameplay layout (plates, move list with the
+  last-move chip, status chip); the board screen drawn natively, retiring the string bridge for it.
+- A byte-count benchmark in the gallery tests: a Large frame stays under 40 KB.
+
+*Acceptance:* all six pieces distinguishable at a glance in a gallery sheet; every overlay visible on
+both square colours; a move repaints ≤ 6 board rows and a clock tick ≤ 4 (counted from consecutive
+frames); Standard and Compact keep figurines; the cursor never hides a piece.
+
+### PR 3 — Play  (`redesign-v2-03-play`)
+
+- Header band, numbered tabs (keys 1–3), the footer rule + keybar; the outer frame dropped.
+- The Play page: Resume with the clock in big digits and the thumbnail, persona rows, hero knight and
+  wordmark. Persona names Pawn/Knight/Bishop/Queen; the docs' "six strengths" copy corrected to four.
+- Setup rewritten as the single screen above.
+
+*Acceptance:* Play fills its frame at 120×32 and degrades at 100×30 and 80×24 without clipping a
+control; setup is keyboard-complete and every card, chip and button has an exact hitbox; START is the
+only filled button.
+
+### PR 4 — Profile  (`redesign-v2-04-profile`)
+
+- Appearance previews: Board (Walnut, Tournament, Slate), Pieces (Pixel, Figurine, Letters), a Labels
+  toggle, board size, and the plain-mode toggle.
+- Retire `phosphor`, `ivory`, `neon`, `parchment` as chrome; `brutalist` becomes the Plain flag.
+- One append-only store migration: board `ivory`/`parchment` → `walnut`, `phosphor`/`neon` → `slate`,
+  `brutalist` → plain; chrome values are no longer read; unknown values fall back to the defaults.
+
+*Acceptance:* a player who stored any retired value opens a recognisable look; the migration is
+idempotent; Profile is complete at 80×24; selecting a preview applies it on the same frame.
+
+### PR 5 — Finish  (`redesign-v2-05-finish`)
+
+- Result, Games, Help and dialogs in the new language; the 80×24 compact pass for every screen; the
+  ASCII/plain pass; goldens and README media regenerated through `tui.mjs`.
+
+*Acceptance:* every screen in the gallery manifest at 80×24 and 120×32 in Clubhouse and Plain;
+the media in `docs/media` and the README images regenerated and committed.
+
+## What this supersedes
+
+In `docs/redesign/`, this folder replaces the **visual** decisions only: the five chrome identities
+and the "reverse video" focus cue in `00` ("Focus is redundant by design"), the title-in-border box
+anatomy in `00` and `01`, the pill rows of `02`/`04`, and the string-assembled `Panel`/`PadRow`/
+`joinColumns` layout in `01`/`04`/`05`/`06`. The tabbed information architecture, focus regions,
+semantic action ids, responsive bands, honest locked states and the board-size policy stand.
+Older docs keep their status as records of completed work.
+
+## Out of scope
+
+Anything in `sim`, `match`, `bot`, `store` (beyond the PR 4 migration), the server or the PTY code;
+new features (archive, spectating, multiplayer); sound; animation beyond the clock; a cross-fleet
+widget library.
