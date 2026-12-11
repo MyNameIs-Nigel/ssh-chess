@@ -280,11 +280,6 @@ const (
 	plainHint   = "ASCII letters, no colour. Your board returns when it is off."
 )
 
-// RenderProfile is PaintProfile as the string a terminal is sent.
-func RenderProfile(v ProfileView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return PaintProfile(v, a, w, h, reg...).String()
-}
-
 // PaintProfile paints the Profile tab: the player on the left, and on the right
 // the board, the pieces, the board size and the accessibility switch, each shown
 // as it would look. Every option is a target, and choosing one changes the page

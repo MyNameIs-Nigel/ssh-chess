@@ -150,7 +150,9 @@ func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
 	tabsCv := canvas.NewFor(th, 80, 1)
 	DrawTabs(tabsCv, th, fourTabs(), canvas.Rect{W: 80, H: 1})
 	tabs := tabsCv.String()
-	badge := RenderBadge(th, "3 LIVE", Warning, 20)
+	badgeCv := canvas.NewFor(th, 20, 1)
+	DrawBadge(badgeCv, th, 0, 0, "3 LIVE")
+	badge := th.Fold(badgeCv.String())
 	keyCv := canvas.NewFor(th, 80, 2)
 	DrawKeybar(keyCv, th, []KeyHint{{Key: "ENTER", Label: "select"}, {Key: "esc", Label: "back"}}, canvas.Rect{W: 80, H: 2})
 	keybar := keyCv.String()
@@ -176,21 +178,24 @@ func TestBrutalistEmitsNoColourAcrossRenderers(t *testing.T) {
 	}
 }
 
-func TestBadgeTruncatesAndOmits(t *testing.T) {
+// TestBadgeIsPaddedTextOnTheLineColour: a quiet badge is its text and a cell of
+// padding each side, brackets in plain mode, and BadgeWidth is exactly that.
+func TestBadgeIsPaddedTextOnTheLineColour(t *testing.T) {
 	th := theme.Clubhouse()
-	if got := RenderBadge(th, "", Ordinary, 20); got != "" {
-		t.Fatalf("RenderBadge with no text = %q, want empty", got)
+	cv := canvas.NewFor(th, 12, 1)
+	if x := DrawBadge(cv, th, 1, 0, "IN BETA"); x != 1+BadgeWidth("IN BETA") {
+		t.Errorf("DrawBadge returned column %d, want %d", x, 1+BadgeWidth("IN BETA"))
 	}
-	if got := RenderBadge(th, "LOCKED", Ordinary, 2); got != "" {
-		t.Fatalf("RenderBadge with no room = %q, want empty", got)
+	if got := rowText(cv, 0); got != " "+" IN BETA "+"  " {
+		t.Errorf("badge row = %q", got)
 	}
-	full := RenderBadge(th, "3 LIVE", Ordinary, 20)
-	if !strings.Contains(ansi.Strip(full), "3 LIVE") {
-		t.Fatalf("RenderBadge with room = %q, want the full text", ansi.Strip(full))
+	if c := cv.At(2, 0); c.Fg != th.Dim || c.Bg != th.Line {
+		t.Errorf("badge text = %+v, want muted on the line colour", c)
 	}
-	long := RenderBadge(th, "A VERY LONG STATUS LABEL", Ordinary, 10)
-	if got := lipgloss.Width(long); got > 10 {
-		t.Fatalf("RenderBadge over-wide result is %d columns, want <=10", got)
+	pl := canvas.NewFor(theme.PlainLook(), 12, 1)
+	DrawBadge(pl, theme.PlainLook(), 1, 0, "IN BETA")
+	if got := rowText(pl, 0); got != " [IN BETA]  " {
+		t.Errorf("plain badge row = %q", got)
 	}
 }
 

@@ -251,11 +251,6 @@ func tightTimeText(t TimeChoice) string {
 // the tick.
 func tightColourWidth(c ColourChoice) int { return 1 + 3 + 1 + canvas.Width(c.Label) + 2 }
 
-// RenderSetup is PaintSetup as the string a terminal is sent.
-func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return PaintSetup(v, a, w, h, reg...).String()
-}
-
 // PaintSetup paints the new-game page: the shell and, under it, the opponents,
 // time controls and sides to choose between, what they come to, and START GAME.
 func PaintSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {

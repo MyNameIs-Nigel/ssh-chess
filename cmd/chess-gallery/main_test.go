@@ -561,7 +561,8 @@ func TestZeroValueScreensRenderBounded(t *testing.T) {
 	}
 	for _, s := range view.Screens() {
 		t.Run(string(s), func(t *testing.T) {
-			out, err := view.Render(s, zero[s], a, view.MinWidth, view.MinHeight)
+			f, err := view.Paint(s, zero[s], a, view.MinWidth, view.MinHeight)
+			out := f.String()
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -103,12 +103,6 @@ func glyphOf(r rune) (glyph, bool) {
 	return g, ok
 }
 
-// HasGlyph reports whether the font can draw r.
-func HasGlyph(r rune) bool {
-	_, ok := glyphOf(r)
-	return r == ' ' || ok
-}
-
 // TextWidth is the width in cells of s drawn in the display font.
 func TextWidth(s string) int {
 	w := 0

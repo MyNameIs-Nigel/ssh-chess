@@ -83,11 +83,6 @@ func layoutGames(page canvas.Rect, plain bool) gamesRects {
 	}
 }
 
-// RenderGames is PaintGames as the string a terminal is sent.
-func RenderGames(v GamesView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return PaintGames(v, a, w, h, reg...).String()
-}
-
 // PaintGames paints the Games tab.
 func PaintGames(v GamesView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)

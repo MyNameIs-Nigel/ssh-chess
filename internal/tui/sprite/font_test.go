@@ -27,13 +27,19 @@ func TestEveryGlyphIsSevenRowsOfOneWidth(t *testing.T) {
 	}
 }
 
+// hasGlyph reports whether the font can draw r.
+func hasGlyph(r rune) bool {
+	_, ok := glyphOf(r)
+	return r == ' ' || ok
+}
+
 func TestTheFontCoversTheClocksAndEveryCapitalLetter(t *testing.T) {
 	for _, r := range "0123456789:.-— ABCDEFGHIJKLMNOPQRSTUVWXYZ" {
-		if !HasGlyph(r) {
+		if !hasGlyph(r) {
 			t.Errorf("the font cannot draw %q", r)
 		}
 	}
-	if HasGlyph('z') || HasGlyph('!') {
+	if hasGlyph('z') || hasGlyph('!') {
 		t.Error("the font claims a glyph it does not have")
 	}
 }

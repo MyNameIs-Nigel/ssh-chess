@@ -2,9 +2,8 @@
 // set, bundled into one look (Clubhouse) and three independent choices layered
 // on it.
 //
-// The package imports lipgloss and nothing else from this repo. It knows
-// nothing about chess rules, matches, or Bubble Tea — a look is a bag of
-// tokens plus the style constructors that apply them, which is what lets
+// The package imports nothing from this repo. It knows nothing about chess
+// rules, matches, or Bubble Tea — a look is a bag of tokens, which is what lets
 // cmd/chess-gallery render every screen without a running game.
 //
 // A player's appearance is five independent choices, composed for a render
@@ -20,11 +19,7 @@
 // the others without forgetting them.
 package theme
 
-import (
-	"strings"
-
-	"charm.land/lipgloss/v2"
-)
+import "strings"
 
 // Color is one palette entry: a hex string like "#3fe0ff", an ANSI index, or
 // the empty string for "leave the terminal's own colour alone".
@@ -291,106 +286,6 @@ func (t Look) Fold(s string) string {
 	return b.String()
 }
 
-// Fg returns a style painting the foreground, or a bare style when the look
-// is plain or the token is unset. Every renderer goes through here (or
-// FgBg) rather than touching lipgloss directly, which is what makes
-// Plain a structural guarantee rather than a palette convention.
-func (t Look) Fg(c Color) lipgloss.Style {
-	s := lipgloss.NewStyle()
-	if t.Plain || c == "" {
-		return s
-	}
-	return s.Foreground(lipgloss.Color(string(c)))
-}
-
-// FgBg returns a style painting foreground and background.
-func (t Look) FgBg(fg, bg Color) lipgloss.Style {
-	s := t.Fg(fg)
-	if t.Plain || bg == "" {
-		return s
-	}
-	return s.Background(lipgloss.Color(string(bg)))
-}
-
-// chrome is Fg plus the panel ground as background. Every "page chrome"
-// style below goes through here rather than through Fg alone: each Render
-// call is its own independently-reset ANSI span, so without an explicit
-// background every styled fragment would still sit on whatever colour the
-// player's own terminal happens to default to, rather than the theme's.
-// Fill (below) paints the gaps between fragments the same way.
-//
-// Board squares must NOT go through here: they paint their own background
-// per square.
-func (t Look) chrome(fg Color) lipgloss.Style {
-	s := t.Fg(fg)
-	if !t.Plain && t.Panel != "" {
-		s = s.Background(lipgloss.Color(string(t.Panel)))
-	}
-	return s
-}
-
-// InkStyle is body text.
-func (t Look) InkStyle() lipgloss.Style { return t.chrome(t.Ink) }
-
-// DimStyle is de-emphasised text. A coloured look dims by colour alone: the
-// faint attribute on top of an already-muted hue halves it again on terminals
-// that implement faint as alpha, and drops legibility below usable. With no
-// colour to carry the difference (plain mode, or a look that left Dim
-// unset) it falls back to the faint attribute, so it still reads as secondary.
-func (t Look) DimStyle() lipgloss.Style {
-	s := t.chrome(t.Dim)
-	if t.Plain || t.Dim == "" {
-		s = s.Faint(true)
-	}
-	return s
-}
-
-// AccentStyle is the theme's signature colour, bolded.
-func (t Look) AccentStyle() lipgloss.Style { return t.chrome(t.Accent).Bold(true) }
-
-// WarnStyle marks something the player should notice.
-func (t Look) WarnStyle() lipgloss.Style { return t.chrome(t.Warn) }
-
-// DangerStyle marks a low clock, a check, or a loss.
-func (t Look) DangerStyle() lipgloss.Style { return t.chrome(t.Danger).Bold(true) }
-
-// GoodStyle marks a win or an available move.
-func (t Look) GoodStyle() lipgloss.Style { return t.chrome(t.Good) }
-
-// HeadingStyle is a section or screen heading.
-func (t Look) HeadingStyle() lipgloss.Style { return t.chrome(t.Accent).Bold(true) }
-
-// SelectedStyle is the current menu row.
-func (t Look) SelectedStyle() lipgloss.Style {
-	if t.Plain {
-		return lipgloss.NewStyle().Reverse(true)
-	}
-	return t.chrome(t.Selected).Bold(true)
-}
-
-// Fill returns n columns painted with the theme's panel ground colour — the
-// shared primitive every layout gap in internal/tui/view routes through (via
-// PadRow, or directly for a gap between two already-rendered fragments) so a
-// player's own terminal background never shows through the space between
-// styled text. Plain mode and any look with no Panel token fall back
-// to plain spaces, the same "leave the terminal alone" contract Fg keeps.
-func (t Look) Fill(n int) string { return t.fill(n, t.Panel) }
-
-// CanvasFill is Fill for the screen ground colour rather than the panel
-// colour. It exists for exactly one place: the margin outside the outermost
-// panel on a terminal wider than MaxContentWidth.
-func (t Look) CanvasFill(n int) string { return t.fill(n, t.Bg) }
-
-func (t Look) fill(n int, c Color) string {
-	if n <= 0 {
-		return ""
-	}
-	if t.Plain || c == "" {
-		return strings.Repeat(" ", n)
-	}
-	return lipgloss.NewStyle().Background(lipgloss.Color(string(c))).Render(strings.Repeat(" ", n))
-}
-
 // Glyph returns a named symbol, falling back to ASCII in plain mode.
 //
 // Every glyph here is one display column wide. That is a hard requirement,
@@ -459,4 +354,13 @@ func (t Look) Glyph(name string) string {
 		return "□"
 	}
 	return "•"
+}
+
+// Ellipsis is the truncation marker, kept inside the theme so ASCII-only
+// output never smuggles a U+2026 through.
+func (t Look) Ellipsis() string {
+	if t.Plain {
+		return "~"
+	}
+	return "…"
 }

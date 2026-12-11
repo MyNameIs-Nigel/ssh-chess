@@ -39,14 +39,6 @@ var stateExamples = []stateExample{
 	{"sel + cursor", WhiteRook, func(v *BoardView, sq int) { v.Selected, v.Cursor = sq, sq }},
 }
 
-// RenderSpriteSheet draws every man on both square colours and every square
-// state on both, through exactly the code the board draws with. It is the
-// reference for what a piece set looks like, and what a player of one with
-// colour vision that tells brass from walnut apart will and will not see.
-func RenderSpriteSheet(v SpriteSheetView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return PaintSpriteSheet(v, a, w, h, reg...).String()
-}
-
 // PaintSpriteSheet is RenderSpriteSheet as a Frame.
 func PaintSpriteSheet(_ SpriteSheetView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	optionalRegistry(reg)

@@ -259,13 +259,6 @@ func layoutResult(v ResultView, a theme.Appearance, w, h int) resultRects {
 	return rc
 }
 
-// RenderResult draws the game-over screen: the final position on the left and,
-// beside it, the headline, the sentence about the result, the facts of the game
-// and the three actions.
-func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return PaintResult(v, a, w, h, reg...).String()
-}
-
 // PaintResult is RenderResult as a Frame, which a dialog can be laid over.
 func PaintResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)

@@ -66,12 +66,6 @@ func (s Screen) Description() string {
 	return ""
 }
 
-// Render is Paint as the string a terminal is sent.
-func Render(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.Registry) (string, error) {
-	f, err := Paint(screen, v, a, w, h, reg...)
-	return f.String(), err
-}
-
 // Paint dispatches to the painter for one first-class screen. It is the
 // gallery's entry point; the live TUI calls the typed functions directly.
 //

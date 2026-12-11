@@ -95,11 +95,6 @@ func layoutHelp(v HelpView, page canvas.Rect, plain bool) helpRects {
 	return hr
 }
 
-// RenderHelp is PaintHelp as the string a terminal is sent.
-func RenderHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return PaintHelp(v, a, w, h, reg...).String()
-}
-
 // PaintHelp paints the Help tab.
 func PaintHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)
