@@ -53,15 +53,21 @@ func buildKind(v string) string {
 	return "RELEASE"
 }
 
-func (g *Game) helpView() view.HelpView {
+// helpView is the Help page for the running build.
+func (g *Game) helpView() view.HelpView { return g.helpViewFor(version.Version) }
+
+// helpViewFor is the Help page for a build of the given version. The version is
+// an argument so that what the page says about it can be tested whatever the
+// test binary was linked with.
+func (g *Game) helpViewFor(ver string) view.HelpView {
 	return view.HelpView{
 		Shell: g.shellView(),
 		Groups: []view.HelpGroup{
 			{Title: "DASHBOARD", Keys: dashboardKeys},
 			{Title: "GAMEPLAY", Keys: gameplayKeys},
 		},
-		Version:      version.Version,
-		Build:        buildKind(version.Version),
+		Version:      ver,
+		Build:        buildKind(ver),
 		RTT:          g.rtt.String(),
 		ReleaseNotes: releaseNotesAt,
 		Disconnect: component.Control{

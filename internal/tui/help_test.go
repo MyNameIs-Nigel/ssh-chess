@@ -7,6 +7,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
+	"github.com/mynameis-nigel/ssh-chess/internal/version"
 )
 
 // TestHelpPageAndGameplayDialogSayTheSameThing: the keys are written once, so
@@ -36,20 +37,22 @@ func TestHelpPageAndGameplayDialogSayTheSameThing(t *testing.T) {
 }
 
 // TestHelpSaysWhatBuildThisIsAndWhereReleasesLive: there is no support address and
-// none is invented; the page says where release information lives.
+// none is invented; the page says what kind of build this is and where release
+// information lives. The version is set explicitly, so this holds whatever the
+// test binary was linked with.
 func TestHelpSaysWhatBuildThisIsAndWhereReleasesLive(t *testing.T) {
-	v := newHarness(t).game.helpView()
-	if v.Version == "" || v.Build != "DEV BUILD" {
-		t.Errorf("a local build is %q / %q, want its version and DEV BUILD", v.Version, v.Build)
+	g := newHarness(t).game
+	for ver, build := range map[string]string{"dev": "DEV BUILD", "2.4.3": "RELEASE"} {
+		if v := g.helpViewFor(ver); v.Version != ver || v.Build != build {
+			t.Errorf("version %q is %q / %q, want %q / %q", ver, v.Version, v.Build, ver, build)
+		}
 	}
-	if got := buildKind("2.4.3"); got != "RELEASE" {
-		t.Errorf("buildKind(2.4.3) = %q", got)
-	}
+	v := g.helpViewFor("2.4.3")
 	if v.ReleaseNotes != releaseNotesAt || !strings.Contains(releaseNotesAt, "ssh-chess/releases") {
 		t.Errorf("release notes = %q", v.ReleaseNotes)
 	}
-	for _, g := range v.Groups {
-		for _, k := range g.Keys {
+	for _, grp := range v.Groups {
+		for _, k := range grp.Keys {
 			if strings.Contains(k.Label, "@") || strings.Contains(strings.ToLower(k.Label), "support") {
 				t.Errorf("the help invents a support destination: %q", k.Label)
 			}
@@ -57,6 +60,15 @@ func TestHelpSaysWhatBuildThisIsAndWhereReleasesLive(t *testing.T) {
 	}
 	if v.Disconnect.Shortcut != "q" || v.Disconnect.ID != "footer.disconnect" {
 		t.Errorf("disconnect = %+v", v.Disconnect)
+	}
+}
+
+// TestHelpPageTakesTheRunningBuildsVersion is the production wiring: the page the
+// model draws is for internal/version's Version, whatever that was linked as.
+func TestHelpPageTakesTheRunningBuildsVersion(t *testing.T) {
+	v := newHarness(t).game.helpView()
+	if v.Version != version.Version || v.Build != buildKind(version.Version) {
+		t.Errorf("help says %q / %q for a build of %q", v.Version, v.Build, version.Version)
 	}
 }
 
