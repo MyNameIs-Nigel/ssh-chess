@@ -1029,3 +1029,60 @@ func assertNoDoubledBorders(t *testing.T, cv *canvas.Canvas, text string) {
 		}
 	}
 }
+
+// TestTheFixturePlayerIsTheSameEverywhere: the gallery's player has one handle,
+// one record and one game count, so no screen contradicts another (these frames
+// become the README's images). The record's sum is the number Profile and the
+// Archive state, and in a bot game the band, the plates and the facts all name
+// the same opponent.
+func TestTheFixturePlayerIsTheSameEverywhere(t *testing.T) {
+	total := fixtureRecord.Wins + fixtureRecord.Losses + fixtureRecord.Draws
+	if total != fixtureGames() || total == 0 {
+		t.Fatalf("fixtureGames = %d, record sums to %d", fixtureGames(), total)
+	}
+
+	games := populatedGames()
+	if games.Finished != total || games.Shell.Record != fixtureRecord || games.Shell.Handle != fixtureHandle {
+		t.Errorf("Games: %d finished, band %+v %q; want %d and %+v %q",
+			games.Finished, games.Shell.Record, games.Shell.Handle, total, fixtureRecord, fixtureHandle)
+	}
+	if empty := freshGames(); empty.Finished != 0 || empty.Shell.Record != (view.RecordLine{}) {
+		t.Errorf("a new player's Games says %d finished with a band of %+v", empty.Finished, empty.Shell.Record)
+	}
+
+	profile := baseProfile()
+	if profile.Shell.Record != fixtureRecord || profile.Handle != fixtureHandle || profile.Stats[0].Value != fmt.Sprint(total) {
+		t.Errorf("Profile: record %+v handle %q games %q", profile.Shell.Record, profile.Handle, profile.Stats[0].Value)
+	}
+	for name, sh := range map[string]view.ShellView{
+		"Play": resumeYourMovePlay().Shell, "Setup": setupScenario("setup.start").Shell, "Help": baseHelp().Shell,
+	} {
+		if sh.Record != fixtureRecord || sh.Handle != fixtureHandle {
+			t.Errorf("%s band is %q %+v, want %q %+v", name, sh.Handle, sh.Record, fixtureHandle, fixtureRecord)
+		}
+	}
+
+	for _, kind := range []string{"win", "loss", "draw", "resigned", "time", "agreed"} {
+		r := resultScenario(kind)
+		if r.Record != fixtureRecord {
+			t.Errorf("result %s record %+v, want %+v", kind, r.Record, fixtureRecord)
+		}
+		// The band names the bot (the side that is not the player), and the facts
+		// name the same one.
+		bot := r.Board.Black
+		if !strings.HasPrefix(bot.Role, "bot") {
+			bot = r.Board.White
+		}
+		frame := view.PaintResult(r, theme.Default(), 120, 32)
+		band := ansi.Strip(frame.String())
+		if !strings.Contains(band, "vs "+bot.Handle) {
+			t.Errorf("result %s: the band does not say 'vs %s'", kind, bot.Handle)
+		}
+		if !strings.EqualFold(strings.Fields(r.Opponent)[0], bot.Handle) {
+			t.Errorf("result %s: the band's opponent is %q, the facts' %q", kind, bot.Handle, r.Opponent)
+		}
+		if !strings.Contains(bot.Role, "level 3") || !strings.Contains(r.Opponent, "level 3") {
+			t.Errorf("result %s: the bot's level differs between %q and %q", kind, bot.Role, r.Opponent)
+		}
+	}
+}

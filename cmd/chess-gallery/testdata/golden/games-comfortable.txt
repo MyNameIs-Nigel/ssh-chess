@@ -1,4 +1,4 @@
-  ♞ GAMBIT v1.0.0                                                          IRON BISHOP #7fq3  0W 2L 0D  
+  ♞ GAMBIT v1.0.0                                                          IRON BISHOP #7fq3  7W 2L 1D  
                                                                                                         
    1 PLAY     2 GAMES     3 PROFILE     ? HELP                                                          
 ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -12,10 +12,10 @@
   ┌───────────────────────────────────────────────┐  ┌───────────────────────────────────────────────┐  
   │ ▸ ARCHIVE                                     │  │   WATCH LIVE                         IN BETA  │  
   │                                               │  │                                               │  
-  │   ▄▀▀▄ ▀▀▀▄                                   │  │                                               │  
-  │     ▄▀  ▄▄▀                                   │  │                                               │  
-  │   ▄▀      █  finished games                   │  │                                               │  
-  │   ▀▀▀▀ ▀▀▀                                    │  │                                               │  
+  │   ▄█   ▄▀▀▄                                   │  │                                               │  
+  │    █   █  █                                   │  │                                               │  
+  │    █   █  █  finished games                   │  │                                               │  
+  │   ▀▀▀   ▀▀                                    │  │                                               │  
   │                                               │  │                                               │  
   │   Every game is kept move by move. Browsing   │  │   Spectate other players' live games.         │  
   │   them arrives in a future release.           │  │                                               │  

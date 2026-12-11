@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
 // resignedHarness plays a scripted game at a level and time control and resigns
@@ -264,3 +265,39 @@ func TestAFailedRematchKeepsTheResultOnScreen(t *testing.T) {
 
 // ansiText is a frame with its escape sequences removed.
 func ansiText(v tea.View) string { return ansi.Strip(renderOf(v)) }
+
+// botSide is the plate of the side the player is not on.
+func botSide(v view.ResultView, seat match.Seat) view.PlayerCard {
+	if seat == match.SeatWhite {
+		return v.Board.Black
+	}
+	return v.Board.White
+}
+
+// TestResultBandPlateAndFactsNameTheSameOpponent: the band ("vs BISHOP"), the
+// opponent's plate and the Opponent fact are built from the one match, whichever
+// side the player had, including after a rematch swaps it.
+func TestResultBandPlateAndFactsNameTheSameOpponent(t *testing.T) {
+	h := newHarness(t)
+	h.startBotGame(3, "blitz-3-2")
+	for game := 0; game < 2; game++ {
+		h.game.submit(match.IntentResign{})
+		h.awaitOver()
+		v := h.game.resultView()
+		bot := botSide(v, h.game.seat)
+		if bot.Handle != "BISHOP" || bot.Role != "bot · level 3 · normal" {
+			t.Fatalf("game %d: the bot's plate is %q / %q", game, bot.Handle, bot.Role)
+		}
+		if v.Opponent != "Bishop · level 3" {
+			t.Fatalf("game %d: the Opponent fact is %q", game, v.Opponent)
+		}
+		frame := view.PaintResult(v, h.game.appearance, 120, 40)
+		if text := ansi.Strip(frame.String()); !strings.Contains(text, "vs BISHOP") || !strings.Contains(text, "Bishop · level 3") {
+			t.Fatalf("game %d: the band and the facts disagree:\n%s", game, text)
+		}
+		if game == 0 {
+			h.sendRun(keyMsg("r")) // the rematch swaps the colours
+			h.pump()
+		}
+	}
+}

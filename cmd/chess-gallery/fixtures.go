@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
@@ -276,7 +277,7 @@ func defaultBoard() view.BoardView {
 	v.Spectators = 2
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 298000, Active: true, Connected: true,
+		Handle: fixtureHandle, Role: "you · white", ClockMs: 298000, Active: true, Connected: true,
 		Captured: []view.Piece{view.BlackPawn, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
@@ -297,7 +298,7 @@ func asBlackBoard() view.BoardView {
 	v.Detail = "Knight f6 selected · 5 moves, 1 capture"
 	v.White.Active, v.Black.Active = false, true
 	v.White.Role, v.Black.Role = "bot · level 3 · normal", "you · black"
-	v.White.Handle, v.Black.Handle = "BISHOP", "IRON BISHOP #7fq3"
+	v.White.Handle, v.Black.Handle = "BISHOP", fixtureHandle
 	v.White.ClockMs, v.Black.ClockMs = 192000, 298000
 	return v
 }
@@ -354,7 +355,7 @@ func promotionBoard() view.BoardView {
 	v.Hints = []component.KeyHint{{Key: "q r b n", Label: "choose"}, {Key: "esc", Label: "cancel"}}
 	v.Moves = ruyLopez()[:9]
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 342000, Active: true, Connected: true,
+		Handle: fixtureHandle, Role: "you · white", ClockMs: 342000, Active: true, Connected: true,
 		Captured: []view.Piece{view.BlackQueen, view.BlackKnight, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
@@ -381,7 +382,7 @@ func endgameBoard() view.BoardView {
 	v.Spectators = 1
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", Untimed: true, Connected: true,
+		Handle: fixtureHandle, Role: "you · white", Untimed: true, Connected: true,
 		Captured: []view.Piece{
 			view.BlackQueen, view.BlackRook, view.BlackBishop, view.BlackBishop,
 			view.BlackKnight, view.BlackKnight, view.BlackPawn, view.BlackPawn,
@@ -418,7 +419,7 @@ func mateBoard() view.BoardView {
 	v.Spectators = 4
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 74000, Connected: true,
+		Handle: fixtureHandle, Role: "you · white", ClockMs: 74000, Connected: true,
 		Captured: []view.Piece{view.BlackKnight, view.BlackKnight, view.BlackPawn, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
@@ -446,6 +447,17 @@ func drawOfferBoard() view.BoardView {
 // three long words plus the eight-character fingerprint suffix.
 const longCopyHandle = "THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c"
 
+// The fictional player every fixture is about, so that no screen contradicts
+// another: one handle, one record, and a game count that is that record's sum
+// (which is what Profile's "games" and Games' archive count both state). Their
+// opponent in a bot game is BISHOP, level 3.
+const fixtureHandle = "IRON BISHOP #7fq3"
+
+var fixtureRecord = view.RecordLine{Wins: 7, Losses: 2, Draws: 1}
+
+// fixtureGames is how many finished games the player has.
+func fixtureGames() int { return fixtureRecord.Wins + fixtureRecord.Losses + fixtureRecord.Draws }
+
 // shell builds the dashboard chrome every Play/Games/Profile/Help fixture
 // shares: the four numbered tabs with one active, the band's handle and record,
 // and the keys at the foot.
@@ -457,7 +469,7 @@ func shell(active view.Screen, handle string, focused focus.State, hints []compo
 		{ID: "tabs.help", Label: "HELP", Key: "?", Active: active == view.ScreenHelp},
 	}
 	return view.ShellView{
-		Handle: handle, Version: "1.0.0", Record: view.RecordLine{Losses: 2},
+		Handle: handle, Version: "1.0.0", Record: fixtureRecord,
 		Tabs: tabs, Focus: focused, Hints: hints,
 	}
 }
@@ -514,7 +526,7 @@ func freshPlay() view.PlayView {
 		}
 	}
 	return view.PlayView{
-		Shell: shell(view.ScreenPlay, "WINTER GAMBIT #ta6WU",
+		Shell: shell(view.ScreenPlay, fixtureHandle,
 			focus.State{Region: focus.RegionContent, Item: "content.playbot"}, playHints("new game")),
 		PlayBot: component.Control{
 			ID: "content.playbot", Title: "PLAY A BOT",
@@ -588,9 +600,12 @@ func longCopyPlay() view.PlayView {
 // --- Games --------------------------------------------------------------
 
 func freshGames() view.GamesView {
+	// A player with no finished games has an empty record in the band too.
+	sh := shell(view.ScreenGames, fixtureHandle,
+		focus.State{Region: focus.RegionContent, Item: "content.archive"}, dashboardHints())
+	sh.Record = view.RecordLine{}
 	return view.GamesView{
-		Shell: shell(view.ScreenGames, "IRON BISHOP #7fq3",
-			focus.State{Region: focus.RegionContent, Item: "content.archive"}, dashboardHints()),
+		Shell: sh,
 		Archive: component.Control{
 			ID: "content.archive", Title: "ARCHIVE", Focused: true,
 			Description: "Every game is kept move by move. Browsing them arrives in a future release.",
@@ -612,7 +627,8 @@ func lockedGames() view.GamesView {
 
 func populatedGames() view.GamesView {
 	v := freshGames()
-	v.Finished = 23
+	v.Shell.Record = fixtureRecord
+	v.Finished = fixtureGames()
 	return v
 }
 
@@ -666,12 +682,12 @@ func profileFocus(id string) view.ProfileView {
 
 func baseProfile() view.ProfileView {
 	v := view.ProfileView{
-		Shell: shell(view.ScreenProfile, "IRON BISHOP #7fq3",
+		Shell: shell(view.ScreenProfile, fixtureHandle,
 			focus.State{Region: "profile.board", Item: "profile.board.walnut"}, profileHints()),
-		Handle: "IRON BISHOP #7fq3",
+		Handle: fixtureHandle,
 		Since:  "Nov 2026",
 		Stats: []view.StatLine{
-			{Label: "games", Value: "10"},
+			{Label: "games", Value: strconv.Itoa(fixtureGames())},
 			{Label: "favourite", Value: "3+2 blitz"},
 			{Label: "longest game", Value: "31 moves"},
 		},
@@ -702,7 +718,7 @@ func longCopyProfile() view.ProfileView {
 	v.Shell.Handle = longCopyHandle
 	v.Handle = longCopyHandle
 	v.Stats = []view.StatLine{
-		{Label: "games", Value: "10"},
+		{Label: "games", Value: strconv.Itoa(fixtureGames())},
 		{Label: "favourite", Value: "30s+0 ultra-extremely-long-bullet"},
 		{Label: "longest game", Value: "312 moves"},
 	}
@@ -728,7 +744,7 @@ func bigRecordProfile() view.ProfileView {
 
 func baseHelp() view.HelpView {
 	return view.HelpView{
-		Shell: shell(view.ScreenHelp, "IRON BISHOP #7fq3",
+		Shell: shell(view.ScreenHelp, fixtureHandle,
 			focus.State{Region: focus.RegionFooter, Item: "footer.disconnect"}, dashboardHints()),
 		Groups: []view.HelpGroup{
 			{Title: "DASHBOARD", Keys: []component.KeyHint{
@@ -831,7 +847,7 @@ func setupScenario(focusedID string) view.SetupView {
 	}
 	f := focus.State{Region: focus.RegionContent, Item: focus.ID(focusedID)}
 	return view.SetupView{
-		Shell:     shell(view.ScreenSetup, "WINTER GAMBIT #ta6WU", f, setupHints()),
+		Shell:     shell(view.ScreenSetup, fixtureHandle, f, setupHints()),
 		Opponents: opponents, Times: times, Colours: colours,
 		Summary: view.SetupSummary{
 			Line:   "Normal bot · 3+2 blitz · you play white",
@@ -869,7 +885,7 @@ func resultScenario(kind string) view.ResultView {
 		Board: b, Outcome: view.OutcomeWin, Headline: "CHECKMATE",
 		Verdict: "You win with white in 31 moves.", Detail: "Qxf7# was checkmate.",
 		Opponent: "Bishop · level 3", TimeControl: "3+2 blitz", YourMs: 42600, TheirMs: 118100,
-		Record: view.RecordLine{Wins: 12, Losses: 8, Draws: 3},
+		Record: fixtureRecord,
 		Saved:  true, Actions: resultActions(), Hints: resultHints(),
 	}
 	switch kind {
