@@ -76,7 +76,7 @@ rely on every token being set.
 | --- | --- | --- | --- | --- | --- |
 | **Walnut** (default) | `#c9a774` | `#86582c` | `#fff9ec` | `#231c17` | Brass tints at their own colour |
 | Tournament | `#96b278` | `#5f7d4c` | `#fffbea` | `#17231a` | Green and cream; check red `#e44232` |
-| Slate | `#90b0cf` | `#4a739c` | `#f6fbff` | `#131d29` | Blue; brass tints `#ecb850` and `#e8b82e`, check `#ec4232` |
+| Slate | `#90b0cf` | `#4a739c` | `#f6fbff` | `#131d29` | Blue; brass tints `#ecb924` and `#e8b82e`, check `#ec4232` |
 
 Tournament and Slate began as the mockup's `#a9b98a`/`#5f7d4c` and `#8aa6bc`/`#4a6a84`. In 256
 colours (which is what an SSH client without `COLORTERM` gets) those became a khaki `#afaf87`, a teal
@@ -114,7 +114,7 @@ Plain is an accessibility switch on the Profile page, not a board and not a look
 accident. It overrides the board, the piece style and Labels without forgetting them, so turning it
 off gives back exactly what the player chose (`Appearance.WithPlain`). No colour parameter is ever
 emitted, only bold, faint and reverse, and every glyph folds to ASCII. A plain canvas serialises
-without colour whatever the drawing code asked for, so the same code paints both. The Profile page is
+without colour whatever the drawing code asked for, so the same code paints both. A chosen option's tick folds to `*` (it was a letter `y`, which read as a typo), a lock to `#`, a marker to `>`; `TestTheASCIIFoldTable` pins every stand-in. The Profile page is
 its single-column form in plain mode at every size, since there is no colour to preview a palette in.
 
 ## The canvas
@@ -422,7 +422,7 @@ with live previews drawn by the board's own square painter, so a preview is the 
 palette and that piece style. Below that, and in plain mode, it is one column of one-row choices (a
 palette is a two-square swatch, a style a name), which is what fits 80×24. The facts are games, favourite
 time control and longest game, read off finished games (an abandoned match counts for nothing) when the
-tab is opened, and left out when there is nothing behind them. A failed save shows a note that blocks
+tab is opened, and left out when there is nothing behind them. The record is the shell's: the band and the page both draw the one `Shell.Record`, and a visit to the tab re-reads it with the stats. A failed save shows a note that blocks
 nothing and does not undo the choice. Two deliberate departures from the mockup: the size note says
 `120x32` with an ASCII x, since `×` is East-Asian-ambiguous in width, and the Labels switch sits on the
 PIECES label row rather than beside the cards, so it costs no width at 100 columns.
