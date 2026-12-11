@@ -160,7 +160,7 @@ func TestStartIsTheOnlySolidBrassButton(t *testing.T) {
 	// And the play page has none beyond its tab: a card is a border, never a fill.
 	// (The hero's plinth is brass, and is a picture rather than a button.)
 	cv := canvas.FromANSI(RenderPlay(playFixture(), a, 120, 32), 120, 32)
-	hero := layoutPlay(layoutShell(120, 32), true).Hero.Region
+	hero := layoutPlay(layoutShell(120, 32), playSpecFor(true)).Hero.Region
 	for y := 3; y < 32; y++ {
 		for x := 0; x < 120; x++ {
 			if x >= hero.X && x < hero.X+hero.W && y >= hero.Y && y < hero.Y+hero.H {

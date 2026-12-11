@@ -270,6 +270,10 @@ func TestShellCarriesKeysHandleAndRecord(t *testing.T) {
 // cards, right and left walk the bots along the Play a Bot card.
 func TestPlayPageIsOneColumnOfRowsWithBotsOnTheCardsRow(t *testing.T) {
 	h := newHarness(t)
+	h.game.height = 24 // too short for the ladder: the bots stand in a row
+	if h.game.playHasLadder() {
+		t.Fatal("test setup: 120x24 should not list the bots as a ladder")
+	}
 	focused := func() string { return string(h.game.dash.Focus.Item) }
 	if focused() != "content.playbot" {
 		t.Fatalf("a fresh player starts on %q", focused())
@@ -400,5 +404,49 @@ func TestSpaceActivatesLikeEnter(t *testing.T) {
 	h.key(" ")
 	if h.game.screen != scrSetup {
 		t.Fatalf("space on Play a Bot = %v, want setup", h.game.screen)
+	}
+}
+
+// TestFreshPlayLadderIsWalkedDownAndEachRungOpensSetup: with room, a first-time
+// player's Play a Bot card lists the bots as rungs, one focusable row each. Down
+// and up walk them, enter or a click opens setup with that opponent, and the
+// keyboard geometry follows the drawn one at the size where it falls back.
+func TestFreshPlayLadderIsWalkedDownAndEachRungOpensSetup(t *testing.T) {
+	h := newHarness(t) // 120x40, no game
+	if !h.game.playHasLadder() {
+		t.Fatal("120x40 with no game should list the bots as a ladder")
+	}
+	focused := func() string { return string(h.game.dash.Focus.Item) }
+	want := []string{"content.bot.1", "content.bot.2", "content.bot.3", "content.multiplayer"}
+	for i, w := range want {
+		h.key("down")
+		if focused() != w {
+			t.Fatalf("down %d = %q, want %q", i+1, focused(), w)
+		}
+	}
+	h.key("up")
+	h.key("up")
+	if focused() != "content.bot.2" {
+		t.Fatalf("up twice from Multiplayer = %q, want the second rung", focused())
+	}
+	h.key("enter")
+	if h.game.screen != scrSetup || h.game.setup.OpponentID != 2 {
+		t.Fatalf("enter on a rung: screen %v opponent %d, want setup with Knight", h.game.screen, h.game.setup.OpponentID)
+	}
+	h.key("esc")
+	if focused() != "content.bot.2" {
+		t.Errorf("esc from setup = %q, want the rung that opened it", focused())
+	}
+	h.click("content.bot.3")
+	if h.game.screen != scrSetup || h.game.setup.OpponentID != 3 {
+		t.Errorf("clicking a rung: screen %v opponent %d", h.game.screen, h.game.setup.OpponentID)
+	}
+
+	// A game on the page takes the room: no ladder, the row of pieces.
+	h.startBotGame(1, "blitz-3-2")
+	h.key("esc")
+	h.game.height = 32
+	if h.game.playHasLadder() {
+		t.Error("with a Resume card at 120x32 the bots must be a row, not a ladder")
 	}
 }

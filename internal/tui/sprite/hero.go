@@ -17,27 +17,30 @@ import (
 // done once per size and kept: a frame only looks the cells up and writes them.
 // The page chooses from a handful of sizes, so the cache stays that small.
 
-// HeroLook is the palette the hero takes from the theme: the plinth is brass,
-// and the knight's eye is the dark of the board's own pieces.
+// HeroLook is the palette the hero takes from the theme: the plinth is brass.
+// The knight itself is a picture and keeps its own colours.
 type HeroLook struct {
 	Brass, BrassDim theme.Color
-	Eye             theme.Color
 }
 
 // The knight's own colours. They are the ivory of the white pieces, shaded to
 // give the head some volume, and are fixed: the knight is a picture, not a
 // token that a board theme recolours.
 //
-// They are also chosen for terminals with 256 colours, which is what most SSH
-// clients get: each lands in the same family after quantising (cream, tan, brown,
-// and a neutral for the mane) where the first choices for the deep shade and the
-// mane became olive and rose. TestHeroKeepsItsColoursInANSI256 pins it.
+// Every one is warm: cream, tan, brown, and a deep brown for the notches in the
+// mane and the eye. They are chosen for terminals with 256 colours, which is what
+// most SSH clients get: each lands in a warm cell after quantising, where the
+// first choices became olive, rose and (for the notches, once) a grey that read
+// as blue beside the ivory. The notches' #7a5a2a becomes the brown #875f00 and
+// the eye's #3a2410 the dark red-brown #5f0000. TestHeroKeepsItsColoursInANSI256
+// pins all of it.
 const (
 	knightIvory theme.Color = "#f6ecd3"
 	knightShade theme.Color = "#cdb68b"
 	knightDeep  theme.Color = "#af875f"
 	knightRim   theme.Color = "#fffaf0"
-	knightMane  theme.Color = "#5f5f5f"
+	knightMane  theme.Color = "#7a5a2a"
+	knightEye   theme.Color = "#3a2410"
 )
 
 // The knight's colours, exported for the tests that hold them to the 256-colour
@@ -47,6 +50,8 @@ const (
 	KnightShade = knightShade
 	KnightDeep  = knightDeep
 	KnightMane  = knightMane
+	KnightEye   = knightEye
+	KnightRim   = knightRim
 )
 
 // heroRole is what a hero pixel is made of: an index into the palette a draw
@@ -239,7 +244,7 @@ func DrawKnight(cv *canvas.Canvas, x, y, w, h int, look HeroLook) {
 	cells := knights.get([2]int{w, h}, func() *heroCells { return cut(rasterise(w, h)) })
 	var pal [roleCount]theme.Color
 	pal[roleIvory], pal[roleShade], pal[roleDeep] = knightIvory, knightShade, knightDeep
-	pal[roleRim], pal[roleMane], pal[roleEye] = knightRim, knightMane, look.Eye
+	pal[roleRim], pal[roleMane], pal[roleEye] = knightRim, knightMane, knightEye
 	pal[roleBrass], pal[roleBrassDim] = look.Brass, look.BrassDim
 	pal[roleBrassHi] = theme.Mix(look.Brass, "#ffffff", 0.35)
 

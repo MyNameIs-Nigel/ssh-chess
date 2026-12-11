@@ -172,12 +172,36 @@ func (g *Game) playContentItems() []focus.Item {
 		row++
 	}
 	items = append(items, focus.Item{ID: "content.playbot", Region: focus.RegionContent, Row: row})
+	ladder := g.playHasLadder()
 	for i, lv := range g.deps.Content.BotLevels {
-		items = append(items, focus.Item{ID: botFocusID(lv.ID), Region: focus.RegionContent, Row: row, Col: i + 1})
+		// A ladder lists the bots down the card, a row each; otherwise they stand
+		// along it, to the right of the card's own place.
+		if ladder {
+			items = append(items, focus.Item{ID: botFocusID(lv.ID), Region: focus.RegionContent, Row: row + 1 + i})
+		} else {
+			items = append(items, focus.Item{ID: botFocusID(lv.ID), Region: focus.RegionContent, Row: row, Col: i + 1})
+		}
+	}
+	if ladder {
+		row += len(g.deps.Content.BotLevels)
 	}
 	row++
 	items = append(items, focus.Item{ID: "content.multiplayer", Region: focus.RegionContent, Row: row})
 	return items
+}
+
+// playHasLadder asks the view whether the Play page at this terminal size lists
+// the bots as a ladder, so that the arrow keys walk what is drawn.
+func (g *Game) playHasLadder() bool {
+	var card *view.ResumeCard
+	switch {
+	case g.resumeAvailable():
+		card = g.resumeCardNow()
+	case g.resumeLoading():
+		card = &view.ResumeCard{Loading: true}
+	}
+	w, h := g.termSize()
+	return view.PlayHasLadder(w, h, card, g.appearance.ASCIIOnly(), len(g.deps.Content.BotLevels))
 }
 
 // playMove is up and down on the Play page: to the first control of the row
@@ -556,7 +580,10 @@ func (g *Game) playView() view.PlayView {
 		strings.ToLower(numberWord(nClocks)), plural(nClocks, "control", "controls"))
 	bots := make([]view.BotToken, len(c.BotLevels))
 	for i, lv := range c.BotLevels {
-		bots[i] = view.BotToken{ID: botFocusID(lv.ID), Piece: personaPiece(lv.PersonaPiece()), Name: strings.ToUpper(lv.Name)}
+		bots[i] = view.BotToken{
+			ID: botFocusID(lv.ID), Piece: personaPiece(lv.PersonaPiece()), Name: strings.ToUpper(lv.Name),
+			Persona: lv.Display(), Level: lv.ID, LevelName: strings.ToLower(lv.Name), Blurb: lv.Blurb,
+		}
 	}
 	v := view.PlayView{
 		Shell:   g.shellView(),

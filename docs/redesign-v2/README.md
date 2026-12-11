@@ -320,7 +320,10 @@ the 30 is the mockup's), centred on its own axis, and is absent below 100 column
 cached per size and a frame only reads it back. Cards and hero are centred vertically in the page, which
 is what keeps a fresh player's page (no Resume) from being a short stack at the top. The bots on the
 Play a Bot card are targets of their own (`content.bot.N`): enter or a click opens setup with that
-opponent chosen. Resume's clock is the same derived reading as before (nothing new ticks): warm while it
+opponent chosen. With room (no game, about 20 rows) the card is a mini ladder instead, one three-row
+rung a bot (piece, persona, blurb, level), each rung the same shortcut; `view.PlayHasLadder` tells the
+model which it is so the arrow keys walk what is drawn. A Resume card is as tall as what it draws: big
+digits and a thumbnail need 11 rows (or 8), a text clock in plain mode or an untimed game 8 or 5. Resume's clock is the same derived reading as before (nothing new ticks): warm while it
 is your move, the danger colour under ten seconds, muted while it waits.
 
 *Bots.* A level's persona (Pawn, Knight, Bishop, Queen), its blurb and each time control's kind live in

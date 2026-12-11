@@ -1107,3 +1107,47 @@ func TestTheLiveBoardIsExactlyTheTerminalAtEverySize(t *testing.T) {
 		}
 	}
 }
+
+// TestRematchRepeatsTheGameJustPlayedEvenWhenItWasResumed: a session that
+// reconnected into a game never went through setup, so setup holds its defaults
+// (Normal, the first time control). Rematch must use the opponent level and time
+// control of the game that was played, with the colours swapped.
+func TestRematchRepeatsTheGameJustPlayedEvenWhenItWasResumed(t *testing.T) {
+	h := newHarness(t)
+	h.startScriptedGameAt(2, "blitz-3-2") // level 2, White
+	h.waitForTurn()
+	h.reconnect()
+	if h.game.setup.OpponentID != 0 || h.game.setup.TimeControlID != "" {
+		t.Fatalf("test setup: a resumed session's setup should be untouched, got %d/%q", h.game.setup.OpponentID, h.game.setup.TimeControlID)
+	}
+
+	h.key("enter") // Resume: the board
+	if h.game.screen != scrBoard {
+		t.Fatalf("screen = %v, want the board", h.game.screen)
+	}
+	h.game.submit(match.IntentResign{})
+	h.awaitOver()
+	if h.game.screen != scrResult {
+		t.Fatalf("screen = %v, want the result", h.game.screen)
+	}
+	seat := h.game.seat
+
+	_, cmd := h.game.activateResult("result.rematch")
+	if cmd == nil {
+		t.Fatal("rematch started nothing")
+	}
+	started, ok := cmd().(matchStartedMsg)
+	if !ok || started.err != nil {
+		t.Fatalf("rematch produced %+v", started)
+	}
+	if started.level.ID != 2 {
+		t.Errorf("rematch is against level %d, want the level 2 that was played", started.level.ID)
+	}
+	if started.tcID != "blitz-3-2" || started.tcLabel != "3+2 BLITZ" {
+		t.Errorf("rematch time control = %q (%q), want blitz-3-2", started.tcID, started.tcLabel)
+	}
+	if started.seat == seat {
+		t.Errorf("rematch kept the colour: seat %v both times", seat)
+	}
+	h.game.stopDriver()
+}

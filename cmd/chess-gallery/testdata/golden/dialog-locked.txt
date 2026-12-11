@@ -3,28 +3,28 @@
    1 PLAY     2 GAMES     3 PROFILE     ? HELP                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
                                                                                                     
-                                                                                                    
-                                                                             ▄▀▄                    
-                                                                            ▄▀  ▀▀▀▄▄               
-                                                                          ▄▀▀       ▀▀▄             
-                    ┌ MULTIPLAYER — LOCKED ────────────────────────────────────┐▀   ▀▀▀▀            
-  ┌─────────────────│ Multiplayer arrives in a future release. It will offer a │     ▀▀             
-  │ ▸ PLAY A BOT    │ quick match against the next available player, a         │ ▀▀▀ ▀▀▀▀           
-  │   Four bots, fiv│ challenge you can send a specific opponent, and a friend │   ▀                
-  │                 │ code you can share directly. None of that exists yet —   │                    
-  │                 │ this explains what is coming rather than pretending the  │     ▀  ▀           
-  │     ▐█▌  LOW   ▗│ button does nothing.                                     │▀▀▀▀▀▀▀▀            
-  │     ▄█▄         │                                                          │▀▀▀▀   ▄▄           
-  └─────────────────│┌────────────────────────────────────────────────────────┐│▀▀▀▀▀               
-                    ││ ▸ CLOSE                                                ││                    
-  ┌─────────────────│└────────────────────────────────────────────────────────┘│                    
-  │   MULTIPLAYER   └──────────────────────────────────────────────────────────┘                    
-  │   Quick match, challenges and friend codes.           │    ▄▀▀▀▄ ▄▀▀▀▄ ▀▄   ▄▀ ▀▀▀▀▄ ▀▀▀ ▀▀▀▀▀  
-  └───────────────────────────────────────────────────────┘    ▀ ▄▄▄ ▀▄▄▄▀ ▀ ▀▄▀ ▀ ▀▄▄▄▀  ▀    ▀    
-                                                               ▀   ▀ ▀   ▀ ▀     ▀ ▀   ▀  ▀    ▀    
+  ┌───────────────────────────────────────────────────────┐                                         
+  │ ▸ PLAY A BOT  Four bots, five time controls.          │                  ▄▀▄                    
+  │                                                       │                 ▄▀  ▀▀▀▄▄               
+  │           PAWN                                        │               ▄▀▀       ▀▀▄             
+  │     ▐█▌   Blunde┌ MULTIPLAYER — LOCKED ────────────────────────────────────┐▀   ▀▀▀▀            
+  │     ▄█▄   level │ Multiplayer arrives in a future release. It will offer a │     ▀▀             
+  │                 │ quick match against the next available player, a         │ ▀▀▀ ▀▀▀▀           
+  │      ▟▟▖  KNIGHT│ challenge you can send a specific opponent, and a friend │   ▀                
+  │    ▗█N█▙  Spots │ code you can share directly. None of that exists yet —   │                    
+  │     ▄▟██  level │ this explains what is coming rather than pretending the  │     ▀  ▀           
+  │                 │ button does nothing.                                     │▀▀▀▀▀▀▀▀            
+  │     ▗▜▄   BISHOP│                                                          │▀▀▀▀   ▄▄           
+  │     ▀B▀   Thinks│┌────────────────────────────────────────────────────────┐│▀▀▀▀▀               
+  │    ▗▟█▙▖  level ││ ▸ CLOSE                                                ││                    
+  │                 │└────────────────────────────────────────────────────────┘│                    
+  │    ▐▄█▄▌  QUEEN └──────────────────────────────────────────────────────────┘                    
+  │     ▜Q▛   Calculates deep and punishes loose pieces.  │    ▄▀▀▀▄ ▄▀▀▀▄ ▀▄   ▄▀ ▀▀▀▀▄ ▀▀▀ ▀▀▀▀▀  
+  │    ▗███▖  level 4 · hard                              │    ▀ ▄▄▄ ▀▄▄▄▀ ▀ ▀▄▀ ▀ ▀▄▄▄▀  ▀    ▀    
+  └───────────────────────────────────────────────────────┘    ▀   ▀ ▀   ▀ ▀     ▀ ▀   ▀  ▀    ▀    
                                                                 ▀▀▀  ▀   ▀ ▀     ▀ ▀▀▀▀  ▀▀▀   ▀    
-                                                                chess over ssh, with a real clock   
-                                                                                                    
-                                                                                                    
+  ┌───────────────────────────────────────────────────────┐     chess over ssh, with a real clock   
+  │   MULTIPLAYER                                IN BETA  │                                         
+  └───────────────────────────────────────────────────────┘                                         
 ────────────────────────────────────────────────────────────────────────────────────────────────────
   ↑↓ move   enter new game   1-3 tabs   ? help   q leave                                            

@@ -220,8 +220,10 @@ func playFixture() PlayView {
 			Description: "Four bots, five time controls, a real clock.",
 		},
 		Bots: []BotToken{
-			{ID: "content.bot.1", Piece: Pawn, Name: "LOW"}, {ID: "content.bot.2", Piece: Knight, Name: "EASY"},
-			{ID: "content.bot.3", Piece: Bishop, Name: "NORMAL"}, {ID: "content.bot.4", Piece: Queen, Name: "HARD"},
+			{ID: "content.bot.1", Piece: Pawn, Name: "LOW", Persona: "PAWN", Level: 1, LevelName: "low", Blurb: "Blunders often. A gentle first game."},
+			{ID: "content.bot.2", Piece: Knight, Name: "EASY", Persona: "KNIGHT", Level: 2, LevelName: "easy", Blurb: "Spots free material and takes it."},
+			{ID: "content.bot.3", Piece: Bishop, Name: "NORMAL", Persona: "BISHOP", Level: 3, LevelName: "normal", Blurb: "Thinks a few moves ahead. A fair fight."},
+			{ID: "content.bot.4", Piece: Queen, Name: "HARD", Persona: "QUEEN", Level: 4, LevelName: "hard", Blurb: "Calculates deep and punishes loose pieces."},
 		},
 		Multi: component.Control{
 			ID: "content.multiplayer", Title: "MULTIPLAYER",

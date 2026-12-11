@@ -9,7 +9,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-var heroLook = HeroLook{Brass: "#e8b860", BrassDim: "#8f6f2a", Eye: "#231c17"}
+var heroLook = HeroLook{Brass: "#e8b860", BrassDim: "#8f6f2a"}
 
 func ground(w, h int) *canvas.Canvas {
 	return canvas.New(w, h, canvas.Style{Fg: "#eee6d2", Bg: "#0d1512"})

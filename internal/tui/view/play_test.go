@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/sprite"
@@ -18,6 +19,16 @@ func freshPlayFixture() PlayView {
 	v.Resume = nil
 	v.Shell.Focus = focus.State{Region: focus.RegionContent, Item: "content.playbot"}
 	return v
+}
+
+// playSpecFor is the spec of the fixtures: a timed game or none, in colour, with
+// the four bots.
+func playSpecFor(resume bool) playSpec {
+	sp := playSpec{Bots: 4}
+	if resume {
+		sp.Resume = shapeTimed
+	}
+	return sp
 }
 
 var playSizes = []struct{ w, h int }{{80, 24}, {100, 30}, {120, 30}, {120, 32}, {160, 40}, {200, 60}}
@@ -33,7 +44,7 @@ func overlap(a, b canvas.Rect) bool {
 // TestPlayMatchesTheApprovedCompositionAt120x32: the cards and the hero sit
 // where the mockup puts them (screens.go in the approved reference).
 func TestPlayMatchesTheApprovedCompositionAt120x32(t *testing.T) {
-	pr := layoutPlay(layoutShell(120, 32), true)
+	pr := layoutPlay(layoutShell(120, 32), playSpecFor(true))
 	for name, got := range map[string]struct{ have, want canvas.Rect }{
 		"resume":      {pr.Resume, canvas.Rect{X: 2, Y: 5, W: 64, H: 11}},
 		"play a bot":  {pr.Bot, canvas.Rect{X: 2, Y: 17, W: 64, H: 8}},
@@ -63,7 +74,7 @@ func TestPlayDegradesWithoutClippingAnything(t *testing.T) {
 	for _, sz := range playSizes {
 		for _, resume := range []bool{true, false} {
 			sr := layoutShell(sz.w, sz.h)
-			pr := layoutPlay(sr, resume)
+			pr := layoutPlay(sr, playSpecFor(resume))
 			cards := []canvas.Rect{pr.Bot, pr.Multi}
 			if resume {
 				cards = append([]canvas.Rect{pr.Resume}, cards...)
@@ -104,20 +115,20 @@ func TestPlayDegradesWithoutClippingAnything(t *testing.T) {
 // TestPlayHeroShrinksThenLosesItsFloorThenGoes: the hero steps down with the
 // space, and at 100x30 it is smaller than at 120x32 rather than clipped.
 func TestPlayHeroShrinksThenLosesItsFloorThenGoes(t *testing.T) {
-	big := layoutPlay(layoutShell(200, 60), true).Hero
-	mid := layoutPlay(layoutShell(120, 32), true).Hero
-	small := layoutPlay(layoutShell(100, 30), true).Hero
+	big := layoutPlay(layoutShell(200, 60), playSpecFor(true)).Hero
+	mid := layoutPlay(layoutShell(120, 32), playSpecFor(true)).Hero
+	small := layoutPlay(layoutShell(100, 30), playSpecFor(true)).Hero
 	if big.KnightW <= mid.KnightW || mid.KnightW <= small.KnightW {
 		t.Errorf("knight widths %d, %d, %d: want them to step down", big.KnightW, mid.KnightW, small.KnightW)
 	}
-	short := layoutPlay(layoutShell(120, 26), false).Hero
+	short := layoutPlay(layoutShell(120, 26), playSpecFor(false)).Hero
 	if short.Shown && short.HasFloor {
 		t.Errorf("a short terminal kept the floor: %+v", short)
 	}
-	if h := layoutPlay(layoutShell(120, 24), true).Hero; !h.Shown || h.HasFloor || h.KnightW != 18 {
+	if h := layoutPlay(layoutShell(120, 24), playSpecFor(true)).Hero; !h.Shown || h.HasFloor || h.KnightW != 18 {
 		t.Errorf("an 18-row page wants the smallest knight and no floor: %+v", h)
 	}
-	if h := layoutPlay(layoutShell(120, 24), true).Hero; !inside(h.Region, h.Knight) || !inside(h.Region, h.Tagline) {
+	if h := layoutPlay(layoutShell(120, 24), playSpecFor(true)).Hero; !inside(h.Region, h.Knight) || !inside(h.Region, h.Tagline) {
 		t.Errorf("the smallest hero is clipped: %+v", h)
 	}
 }
@@ -130,7 +141,7 @@ func TestPlayCardColumnIsCentredWhenWide(t *testing.T) {
 	if sr.CW != dashboardMaxWidth || sr.X0 != (200-dashboardMaxWidth)/2 {
 		t.Fatalf("column = %d at %d", sr.CW, sr.X0)
 	}
-	pr := layoutPlay(sr, false)
+	pr := layoutPlay(sr, playSpecFor(false))
 	for _, r := range []canvas.Rect{pr.Bot, pr.Multi, pr.Hero.Region} {
 		if r.X < sr.X0 || r.X+r.W > sr.X0+sr.CW {
 			t.Errorf("%+v is outside the content column", r)
@@ -157,7 +168,7 @@ func TestPlayHitboxesAreExact(t *testing.T) {
 			reg := hitbox.New()
 			out := RenderPlay(v, a, sz.w, sz.h, reg)
 			cv := canvas.FromANSI(out, sz.w, sz.h)
-			pr := layoutPlay(layoutShell(sz.w, sz.h), resume)
+			pr := layoutPlay(layoutShell(sz.w, sz.h), playSpecFor(resume))
 
 			check := func(id string, want canvas.Rect) {
 				t.Helper()
@@ -197,7 +208,11 @@ func TestPlayHitboxesAreExact(t *testing.T) {
 				if n == 0 || n != r.W*r.H || !inside(pr.Bot, r) {
 					t.Errorf("%dx%d: bot %s hitbox %+v (%d cells) is not a rectangle on its card", sz.w, sz.h, bt.ID, r, n)
 				}
-				if r.W != tokenWidth(bt, pr.TokenRows) {
+				if pr.Ladder > 0 {
+					if want := pr.Bot.W - component.CardInsetX - component.CardInsetRight; r.W != want || r.H != sprite.Height {
+						t.Errorf("%dx%d: rung %s is %dx%d, want the card's body wide and three rows tall (%d)", sz.w, sz.h, bt.ID, r.W, r.H, want)
+					}
+				} else if r.W != tokenWidth(bt, pr.TokenRows) {
 					t.Errorf("%dx%d: bot %s is %d wide, want its piece and name", sz.w, sz.h, bt.ID, r.W)
 				}
 			}
@@ -239,7 +254,7 @@ func TestTabChipsAreTargetsExactlyTheirChips(t *testing.T) {
 func TestHeroIsDecorationOnly(t *testing.T) {
 	reg := hitbox.New()
 	RenderPlay(playFixture(), defaultAppearance(), 120, 32, reg)
-	h := layoutPlay(layoutShell(120, 32), true).Hero.Region
+	h := layoutPlay(layoutShell(120, 32), playSpecFor(true)).Hero.Region
 	for y := h.Y; y < h.Y+h.H; y++ {
 		for x := h.X; x < h.X+h.W; x++ {
 			if b, ok := reg.At(x, y); ok {
@@ -350,7 +365,7 @@ func TestResumeClockColoursAndTenths(t *testing.T) {
 	clockColour := func(c ResumeCard) theme.Color {
 		v := playFixture()
 		*v.Resume = c
-		pr := layoutPlay(layoutShell(120, 32), true)
+		pr := layoutPlay(layoutShell(120, 32), playSpecFor(true))
 		cv := canvas.FromANSI(RenderPlay(v, a, 120, 32), 120, 32)
 		// The digits stand four rows tall from the fourth row of the card's body,
 		// under the title, the opponent line, the meta line and a row of air.
@@ -406,7 +421,7 @@ func TestResumeThumbnailIsSeenFromYourSide(t *testing.T) {
 		v.Resume.Board[0] = WhiteRook
 		v.Resume.Flipped = flipped
 		cv := canvas.FromANSI(RenderPlay(v, a, 120, 32), 120, 32)
-		pr := layoutPlay(layoutShell(120, 32), true)
+		pr := layoutPlay(layoutShell(120, 32), playSpecFor(true))
 		tx, ty := pr.Resume.X+pr.Resume.W-3-sprite.MiniWidth, pr.Resume.Y+2
 		white := a.Board.LightPiece
 		corner := func(dx, dy int) theme.Color { return cv.At(tx+dx, ty+dy).Bg }
@@ -497,5 +512,114 @@ func BenchmarkRenderSetup120x32(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		_ = RenderSetup(v, a, 120, 32, reg)
+	}
+}
+
+// TestResumeCardsHaveNoDeadRows: a Resume card is as tall as what it draws. Every
+// variant (timed and untimed, colour and plain, loading) at every size has at most
+// the one row of air the design keeps, so a clock that is one line of text does
+// not sit in the space made for four rows of digits.
+func TestResumeCardsHaveNoDeadRows(t *testing.T) {
+	type variant struct {
+		name  string
+		a     theme.Appearance
+		shape func(*PlayView)
+	}
+	colour, plain := walnutAppearance(theme.SizeAuto), appearanceByName(t, "brutalist")
+	variants := []variant{
+		{"timed", colour, func(*PlayView) {}},
+		{"untimed", colour, func(v *PlayView) { v.Resume.Untimed, v.Resume.TimeControl = true, "untimed" }},
+		{"plain timed", plain, func(*PlayView) {}},
+		{"plain untimed", plain, func(v *PlayView) { v.Resume.Untimed, v.Resume.TimeControl = true, "untimed" }},
+		{"loading", colour, func(v *PlayView) { v.Resume = &ResumeCard{Loading: true} }},
+	}
+	for _, vr := range variants {
+		for _, sz := range playSizes {
+			v := playFixture()
+			vr.shape(&v)
+			out := RenderPlay(v, vr.a, sz.w, sz.h)
+			cv := canvas.FromANSI(out, sz.w, sz.h)
+			r := layoutPlay(layoutShell(sz.w, sz.h), specOf(v, vr.a.ASCIIOnly())).Resume
+			if r.Empty() {
+				t.Fatalf("%s %dx%d: no resume card", vr.name, sz.w, sz.h)
+			}
+			fill := cv.At(r.X+1, r.Y+1).Bg // the card's own fill, read off its first interior cell
+			dead := 0
+			for y := r.Y + 1; y < r.Y+r.H-1; y++ {
+				blank := true
+				for x := r.X + 1; x < r.X+r.W-1; x++ {
+					if c := cv.At(x, y); c.Glyph != " " || c.Bg != fill {
+						blank = false
+						break
+					}
+				}
+				if blank {
+					dead++
+				}
+			}
+			if dead > 1 {
+				t.Errorf("%s %dx%d: a %d-row Resume card has %d empty rows:\n%s", vr.name, sz.w, sz.h, r.H, dead, ansi.Strip(out))
+			}
+		}
+	}
+}
+
+// TestLockedCardShowsOneCueNotTwo: Multiplayer's IN BETA badge is its lock cue,
+// so the lock glyph is not drawn beside it — at any size, in colour or plain.
+func TestLockedCardShowsOneCueNotTwo(t *testing.T) {
+	for _, a := range []theme.Appearance{defaultAppearance(), appearanceByName(t, "brutalist")} {
+		for _, sz := range playSizes {
+			out := ansi.Strip(RenderPlay(playFixture(), a, sz.w, sz.h))
+			if strings.Contains(out, "⚿") || strings.Contains(out, "#]") {
+				t.Errorf("%s %dx%d: Multiplayer shows a lock glyph beside its badge:\n%s", a.Chrome.Name, sz.w, sz.h, out)
+			}
+			want := "IN BETA"
+			if a.ASCIIOnly() {
+				want = "[IN BETA]"
+			}
+			if !strings.Contains(out, want) {
+				t.Errorf("%s %dx%d: no %s badge", a.Chrome.Name, sz.w, sz.h, want)
+			}
+		}
+	}
+}
+
+// TestFreshPlayListsTheBotsAsALadderWhenThereIsRoom: no game, room for a rung a
+// bot with air between them: one rung per bot, each a full-width three-row target
+// with the persona, the blurb and the level; the row of pieces where there is
+// not. Resume takes the room back.
+func TestFreshPlayListsTheBotsAsALadderWhenThereIsRoom(t *testing.T) {
+	a := defaultAppearance()
+	for _, sz := range []struct {
+		w, h   int
+		ladder bool
+	}{{120, 32, true}, {100, 30, true}, {200, 60, true}, {80, 24, false}, {120, 24, false}} {
+		v := freshPlayFixture()
+		got := PlayHasLadder(sz.w, sz.h, nil, false, len(v.Bots))
+		if got != sz.ladder {
+			t.Errorf("%dx%d: ladder = %v, want %v", sz.w, sz.h, got, sz.ladder)
+		}
+		out := ansi.Strip(RenderPlay(v, a, sz.w, sz.h))
+		if sz.ladder {
+			for _, want := range []string{"PAWN", "KNIGHT", "BISHOP", "QUEEN", "Blunders often. A gentle first game.", "level 3 · normal"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("%dx%d: the ladder lacks %q:\n%s", sz.w, sz.h, want, out)
+				}
+			}
+		} else if strings.Contains(out, "Blunders often") {
+			t.Errorf("%dx%d: blurbs on a card with no room for them", sz.w, sz.h)
+		}
+	}
+	if PlayHasLadder(120, 32, playFixture().Resume, false, 4) {
+		t.Error("a Resume card and a ladder do not fit at 120x32")
+	}
+	// A rung takes focus with the same three cues as a token.
+	v := freshPlayFixture()
+	v.Shell.Focus = focus.State{Region: focus.RegionContent, Item: "content.bot.3"}
+	none := freshPlayFixture()
+	none.Shell.Focus = focus.State{}
+	idle := ansi.Strip(RenderPlay(none, a, 120, 32))
+	if got := ansi.Strip(RenderPlay(v, a, 120, 32)); got == idle || strings.Count(got, "▸") != strings.Count(idle, "▸")+1 {
+		t.Error("focusing a rung does not add a marker")
 	}
 }

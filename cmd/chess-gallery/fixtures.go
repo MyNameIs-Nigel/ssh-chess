@@ -471,7 +471,10 @@ func fenBoard(fen string) (b [64]view.Piece) {
 func freshPlay() view.PlayView {
 	tokens := make([]view.BotToken, len(botLevels))
 	for i, lv := range botLevels {
-		tokens[i] = view.BotToken{ID: focus.ID(fmt.Sprintf("content.bot.%d", lv.id)), Piece: lv.piece, Name: strings.ToUpper(lv.name)}
+		tokens[i] = view.BotToken{
+			ID: focus.ID(fmt.Sprintf("content.bot.%d", lv.id)), Piece: lv.piece, Name: strings.ToUpper(lv.name),
+			Persona: strings.ToUpper(lv.persona), Level: lv.id, LevelName: strings.ToLower(lv.name), Blurb: lv.blurb,
+		}
 	}
 	return view.PlayView{
 		Shell: shell(view.ScreenPlay, "WINTER GAMBIT #ta6WU",

@@ -22,6 +22,11 @@ type BotToken struct {
 	Piece PieceType
 	// Name is the strength in words, "NORMAL", drawn beside the piece.
 	Name string
+	// Persona, Level, LevelName and Blurb are what the mini ladder shows for the
+	// bot when the card has the room to list them: its name ("BISHOP"), its
+	// strength ("3", "normal") and the line about how it plays.
+	Persona, LevelName, Blurb string
+	Level                     int
 }
 
 // PlayView is the landing tab: an optional Resume, Play a Bot with its
@@ -54,23 +59,102 @@ const (
 // that fits, so the cards lose detail in a fixed order as the terminal shrinks
 // instead of one of them being clipped.
 //
-// resume 11: title, opponent, meta, air, the clock in big digits, a caption,
-// and a thumbnail beside it all. resume 8: one line of everything and the
-// digits, no thumbnail.
-// bot 8: the copy, a row of air and the pieces. bot 7: no air. bot 4: the pieces
-// as one-row tokens, the copy on the title row.
-// multiplayer 4: the copy under the title. multiplayer 3: the title alone.
+// Resume 11: title, opponent, meta, air, the clock in big digits, a caption, and
+// a thumbnail beside it all. 8 with big digits: one line of everything, the
+// digits under a row of air, no thumbnail. 8 without them (plain mode): the same
+// rows as 11 with the clock as a line of text, no thumbnail. 5: one line of
+// everything and the clock as a line of text. A card is never taller than what
+// it draws, so a clock of text does not sit in the space made for digits.
+//
+// Play a Bot, as a ladder (a persona to a rung of three rows, a row of air
+// between rungs): 4n+4 rows for n bots, with the copy on its own line and a row
+// of air under it; 4n+3 with the copy beside the title. Rungs with no air between
+// them run the pieces into one column, so a page too short for either has the
+// row of pieces instead. As a row of pieces: 8 with the copy on its own line and a row of
+// air, 7 with the copy beside the title, 4 with one-row tokens.
+// Multiplayer 4: the copy under the title. 3: the title alone.
 var (
-	resumeHeights = [...]int{11, 8}
-	botHeights    = [...]int{8, 7, 4}
-	multiHeights  = [...]int{4, 3}
+	multiHeights = [...]int{4, 3}
 )
+
+// resumeShape is what a Resume card has to show, which decides how tall it needs
+// to be.
+type resumeShape uint8
+
+const (
+	shapeNone resumeShape = iota
+	shapeTimed
+	shapeUntimed
+	shapeLoading
+)
+
+// playSpec is what the layout needs to know about the page's content: the shape
+// of the Resume card, whether there is colour to draw big digits and a thumbnail
+// with, and how many bots there are to list.
+type playSpec struct {
+	Resume resumeShape
+	Plain  bool
+	Bots   int
+}
+
+// specOf reads a view's playSpec.
+func specOf(v PlayView, plain bool) playSpec {
+	sp := playSpec{Plain: plain, Bots: len(v.Bots)}
+	switch {
+	case v.Resume == nil:
+	case v.Resume.Loading:
+		sp.Resume = shapeLoading
+	case v.Resume.Untimed:
+		sp.Resume = shapeUntimed
+	default:
+		sp.Resume = shapeTimed
+	}
+	return sp
+}
+
+// resumeHeightsFor are the heights a Resume card of the spec may have, richest
+// first.
+func resumeHeightsFor(sp playSpec) []int {
+	switch {
+	case sp.Resume == shapeLoading:
+		return []int{4}
+	case sp.Plain:
+		return []int{8, 5}
+	case sp.Resume == shapeUntimed:
+		return []int{11, 5} // the thumbnail wants 11 rows; without it, 5 say it all
+	}
+	return []int{11, 8}
+}
+
+// botVariant is one height of the Play a Bot card and, for a ladder, the rows
+// between one bot and the next.
+type botVariant struct{ h, stride int }
+
+func botVariantsFor(n int) []botVariant {
+	var out []botVariant
+	if n > 0 {
+		out = append(out, botVariant{4*n + 4, 4}, botVariant{4*n + 3, 4})
+	}
+	return append(out, botVariant{8, 0}, botVariant{7, 0}, botVariant{4, 0})
+}
+
+// PlayHasLadder reports whether the Play page at w by h lists the bots as a
+// ladder, one focusable row each. The model asks, so that its arrow keys walk
+// what is on screen.
+func PlayHasLadder(w, h int, resume *ResumeCard, plain bool, bots int) bool {
+	if !Fits(w, h) {
+		return false
+	}
+	v := PlayView{Resume: resume, Bots: make([]BotToken, bots)}
+	return layoutPlay(layoutShell(w, h), specOf(v, plain)).Ladder > 0
+}
 
 // playRects is where every part of the Play page sits at one terminal size.
 type playRects struct {
 	Resume, Bot, Multi canvas.Rect // empty when absent
 	Hero               heroRects
 	TokenRows          int // 3 for sprite tokens, 1 for one-row tokens
+	Ladder             int // 0 for a row of pieces; else the rows from one bot to the next
 }
 
 // heroRects is the hero composition's parts, all inside Region.
@@ -120,9 +204,10 @@ const taglineText = "chess over ssh, with a real clock"
 
 // layoutPlay measures the Play page: the card column, the hero beside it where
 // there is room, and the vertical placement of each, centred in the page.
-func layoutPlay(r shellRects, hasResume bool) playRects {
+func layoutPlay(r shellRects, sp playSpec) playRects {
 	page := r.Page
 	var pr playRects
+	hasResume := sp.Resume != shapeNone
 
 	// Columns.
 	inner := r.CW - 2*shellMargin
@@ -137,7 +222,8 @@ func layoutPlay(r shellRects, hasResume bool) playRects {
 
 	// Rows: the richest heights that fit, with a row of air above them when
 	// there is one to spare.
-	rh, bh, mh := pickPlayHeights(page.H, hasResume)
+	rh, bv, mh := pickPlayHeights(page.H, sp)
+	bh := bv.h
 	total := bh + 1 + mh
 	if hasResume {
 		total += rh + 1
@@ -155,6 +241,7 @@ func layoutPlay(r shellRects, hasResume bool) playRects {
 	if bh < 7 {
 		pr.TokenRows = 1
 	}
+	pr.Ladder = bv.stride
 
 	if heroW > 0 {
 		pr.Hero = layoutHero(canvas.Rect{X: leftX + leftW + playHeroGap, Y: page.Y, W: heroW, H: page.H})
@@ -165,31 +252,29 @@ func layoutPlay(r shellRects, hasResume bool) playRects {
 // pickPlayHeights chooses the card heights for a page of rows rows. Richer
 // cards come first and fit with a row of air above them if they can; the last
 // resort is the leanest set, whatever the page.
-func pickPlayHeights(rows int, hasResume bool) (resume, bot, multi int) {
-	for _, rh := range resumeHeights {
-		if !hasResume {
-			rh = 0
-		}
-		for _, bh := range botHeights {
+func pickPlayHeights(rows int, sp playSpec) (resume int, bot botVariant, multi int) {
+	hasResume := sp.Resume != shapeNone
+	resumes := []int{0}
+	if hasResume {
+		resumes = resumeHeightsFor(sp)
+	}
+	bots := botVariantsFor(sp.Bots)
+	// Resume is the card to thin first, then the bots, then Multiplayer: the
+	// page keeps a ladder or a thumbnail only if it fits beside the others.
+	for _, rh := range resumes {
+		for _, bv := range bots {
 			for _, mh := range multiHeights {
-				total := bh + 1 + mh
+				total := bv.h + 1 + mh
 				if hasResume {
 					total += rh + 1
 				}
 				if total+1 <= rows {
-					return rh, bh, mh
+					return rh, bv, mh
 				}
 			}
 		}
-		if !hasResume {
-			break
-		}
 	}
-	resume = resumeHeights[len(resumeHeights)-1]
-	if !hasResume {
-		resume = 0
-	}
-	return resume, botHeights[len(botHeights)-1], multiHeights[len(multiHeights)-1]
+	return resumes[len(resumes)-1], bots[len(bots)-1], multiHeights[len(multiHeights)-1]
 }
 
 // layoutHero places the hero in region, choosing the largest tier whose width
@@ -229,12 +314,12 @@ func layoutHero(region canvas.Rect) heroRects {
 func RenderPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
 	return renderDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
-		pr := layoutPlay(sr, v.Resume != nil)
+		pr := layoutPlay(sr, specOf(v, a.ASCIIOnly()))
 		p := playPainter{cv: cv, a: a, v: v, s: canvas.StylesFor(a.Chrome), reg: r}
 		if v.Resume != nil {
 			p.resume(*v.Resume, pr.Resume)
 		}
-		p.bot(pr.Bot, pr.TokenRows)
+		p.bot(pr.Bot, pr.TokenRows, pr.Ladder)
 		p.multi(pr.Multi)
 		if pr.Hero.Shown {
 			p.hero(pr.Hero)
@@ -314,19 +399,25 @@ func (p playPainter) resume(c ResumeCard, r canvas.Rect) {
 	}
 	ell := p.a.Chrome.Ellipsis()
 
-	if r.H >= 11 {
+	// The rich card is title, opponent, meta, air, the clock and a caption; the
+	// compact one has a single line for the title and everything else, the clock
+	// under a row of air, and the caption beside it. Which one is drawn follows
+	// from the height the layout gave: a card is as tall as what it draws.
+	if r.H >= 11 || (r.H == 8 && !digits) {
 		p.opponentLine(body.X, body.Y, textW, opp, c.Detail)
 		// The meta line gives up its words before it gives up a fact: "you play
 		// white", then "white", then the side altogether.
 		meta := firstFit(textW, joinParts(" · ", c.TimeControl, move, colour),
 			joinParts(" · ", c.TimeControl, move, c.Colour), joinParts(" · ", c.TimeControl, move))
 		p.cv.Text(body.X, body.Y+1, ansi.Truncate(meta, textW, ell), s.Subtle)
-		p.clock(body.X, body.Y+3, clock, digits, c)
-		p.cv.Text(body.X, body.Y+7, ansi.Truncate(caption, textW, ell), s.Dim)
+		textRow, captionRow := body.Y+3, body.Y+4
+		if r.H >= 11 { // the text stands where the digits would, under the thumbnail's eye
+			textRow, captionRow = body.Y+4, body.Y+7
+		}
+		p.clock(body.X, body.Y+3, textRow, clock, digits, c)
+		p.cv.Text(body.X, captionRow, ansi.Truncate(caption, textW, ell), s.Dim)
 		return
 	}
-	// The compact card has one line for the title and everything else, the
-	// digits under a row of air, and the caption beside them.
 	x := r.X + component.CardInsetX + canvas.Width("RESUME") + 2
 	end := r.X + r.W - component.CardInsetRight - 1
 	if card.Chip != "" {
@@ -341,12 +432,13 @@ func (p playPainter) resume(c ResumeCard, r canvas.Rect) {
 		joinParts(" · ", opp, c.TimeControl, move, c.Colour),
 		joinParts(" · ", opp, c.TimeControl, move), opp)
 	p.cv.Text(x, r.Y+1, ansi.Truncate(line, max(0, end-x), ell), s.Ink)
-	p.clock(body.X, body.Y+1, clock, digits, c)
-	capX := body.X + canvas.Width(clock) + 3
+	clockW, capRow := canvas.Width(clock), body.Y+1
 	if digits {
-		capX = body.X + sprite.TextWidth(clock) + 3
+		clockW, capRow = sprite.TextWidth(clock), body.Y+2 // beside the digits' middle
 	}
-	p.cv.Text(capX, body.Y+2, ansi.Truncate(caption, max(0, body.X+body.W-capX), ell), s.Dim)
+	p.clock(body.X, body.Y+1, body.Y+1, clock, digits, c)
+	capX := body.X + clockW + 3
+	p.cv.Text(capX, capRow, ansi.Truncate(caption, max(0, body.X+body.W-capX), ell), s.Dim)
 }
 
 // firstFit is the first of the candidates that is at most w wide, or the last.
@@ -374,8 +466,9 @@ func (p playPainter) opponentLine(x, y, w int, opp, detail string) {
 // clock draws the player's time: in 7-pixel digits when there is colour for
 // them, otherwise as bold text. The colour follows the board's plates: the
 // danger colour under ten seconds, the warm one while it is your move, muted
-// while it waits.
-func (p playPainter) clock(x, y int, label string, digits bool, c ResumeCard) {
+// while it waits. The digits stand four rows tall from y; as text it is the one
+// line textRow.
+func (p playPainter) clock(x, y, textRow int, label string, digits bool, c ResumeCard) {
 	t := p.a.Chrome
 	col := t.Dim
 	switch {
@@ -384,23 +477,21 @@ func (p playPainter) clock(x, y int, label string, digits bool, c ResumeCard) {
 	case c.YourMove:
 		col = t.Warn
 	}
-	if c.Untimed {
-		st := p.s.Ink
-		st.Attr |= canvas.Bold
-		p.cv.Text(x, y+1, label, st)
-		return
-	}
 	if digits {
 		sprite.Text(p.cv, x, y, label, sprite.Solid(col))
 		return
 	}
 	st := canvas.Style{Fg: col, Attr: canvas.Bold}
-	p.cv.Text(x, y+1, label, st)
+	if c.Untimed {
+		st = p.s.Ink
+		st.Attr |= canvas.Bold
+	}
+	p.cv.Text(x, textRow, label, st)
 }
 
 // bot draws the Play a Bot card: the copy and the opponents as pieces, each a
 // target of its own on top of the card's.
-func (p playPainter) bot(r canvas.Rect, tokenRows int) {
+func (p playPainter) bot(r canvas.Rect, tokenRows, ladder int) {
 	c := p.v.PlayBot
 	id := c.ID
 	card := component.Card{Title: c.Title, Focused: p.focused(id)}
@@ -412,10 +503,14 @@ func (p playPainter) bot(r canvas.Rect, tokenRows int) {
 	t := p.a.Chrome
 	// With room the copy is a line of its own and a row of air separates it from
 	// the pieces; in a shorter card it moves up beside the title.
+	inline := r.H < 8
+	if ladder > 0 {
+		inline = r.H < 4*len(p.v.Bots)+4
+	}
 	tokenY := body.Y + 2
-	if r.H < 8 {
+	if inline {
 		tokenY = body.Y + 1
-		if r.H < 7 {
+		if r.H < 7 && ladder == 0 {
 			tokenY = body.Y
 		}
 		x := r.X + component.CardInsetX + canvas.Width(c.Title) + 2
@@ -430,11 +525,51 @@ func (p playPainter) bot(r canvas.Rect, tokenRows int) {
 	if n == 0 {
 		return
 	}
+	if ladder > 0 {
+		for i, b := range p.v.Bots {
+			p.rung(b, body.X, tokenY+i*ladder, body.W)
+		}
+		return
+	}
 	x := body.X
 	for i, adv := range tokenAdvances(p.v.Bots, body.W, tokenRows) {
 		p.token(p.v.Bots[i], x, tokenY, tokenRows)
 		x += adv
 	}
+}
+
+// rung is one bot on the card's ladder: its piece, its name, how it plays and its
+// level, three rows tall and as wide as the card's body. The whole rung is the
+// target, and focus is the same three cues as a token's: a ▸ before the name, the
+// name in bold brass and brass notches on the piece.
+func (p playPainter) rung(b BotToken, x, y, w int) {
+	t := p.a.Chrome
+	focused := p.focused(b.ID)
+	var marks sprite.Marks
+	name := p.s.Ink
+	if focused {
+		marks, name = sprite.Selected, p.s.Accent
+		p.cv.Text(x+sprite.Width, y+1, t.Glyph("arrow"), p.s.Accent)
+	}
+	name.Attr |= canvas.Bold
+	drawToken(p.cv, p.a, x, y, sprite.Of(sprite.Kind(b.Piece), true), marks)
+
+	tx := x + sprite.Width + 2
+	room := max(0, x+w-tx)
+	persona := b.Persona
+	if persona == "" {
+		persona = b.Name
+	}
+	p.cv.Text(tx, y, ansi.Truncate(persona, room, t.Ellipsis()), name)
+	p.cv.Text(tx, y+1, ansi.Truncate(b.Blurb, room, t.Ellipsis()), p.s.Subtle)
+	level := "level " + strconv.Itoa(b.Level)
+	if b.LevelName != "" {
+		level += " " + t.Glyph("dot") + " " + b.LevelName
+	}
+	if b.Level > 0 {
+		p.cv.Text(tx, y+2, ansi.Truncate(level, room, t.Ellipsis()), p.s.Faint)
+	}
+	p.hit(b.ID, canvas.Rect{X: x, Y: y, W: w, H: sprite.Height})
 }
 
 // tokenWidth is the room one token needs: its piece, a cell for the focus
@@ -528,7 +663,7 @@ func (p playPainter) hero(h heroRects) {
 	t := p.a.Chrome
 	if !p.cv.Plain() {
 		sprite.DrawKnight(p.cv, h.Knight.X, h.Knight.Y, h.KnightW, h.KnightH,
-			sprite.HeroLook{Brass: t.Accent, BrassDim: t.AccentDim, Eye: p.a.Board.DarkPiece})
+			sprite.HeroLook{Brass: t.Accent, BrassDim: t.AccentDim})
 		if h.HasFloor {
 			sprite.DrawFloor(p.cv, h.Floor.X, h.Floor.Y, h.Floor.W, h.Floor.H, p.floorLook())
 		}

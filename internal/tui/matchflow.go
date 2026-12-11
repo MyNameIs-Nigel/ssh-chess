@@ -84,7 +84,7 @@ func (g *Game) startMatchCmd() tea.Cmd {
 		return matchStartedMsg{
 			id: id, sub: sub, seat: humanSeat,
 			engineSub: engineSub, engineSeat: engineSeat,
-			level: level, tcLabel: tc.Label, showBoard: true,
+			level: level, tcID: tc.ID, tcLabel: tc.Label, showBoard: true,
 		}
 	}
 }
@@ -122,7 +122,7 @@ func (g *Game) resumeCmd(id string) tea.Cmd {
 			engineLevel = row.WhiteBot
 		}
 
-		msg := matchStartedMsg{id: id, sub: sub, seat: humanSeat, resumed: true}
+		msg := matchStartedMsg{id: id, sub: sub, seat: humanSeat, resumed: true, tcID: row.TimeControl}
 		if tc, ok := c.TimeControl(row.TimeControl); ok {
 			msg.tcLabel = tc.Label
 		} else {
@@ -160,6 +160,7 @@ func (g *Game) matchStarted(m matchStartedMsg) tea.Cmd {
 	g.seat = m.seat
 	g.flipped = m.seat == match.SeatBlack
 	g.tcLabel = m.tcLabel
+	g.matchLevelID, g.matchTCID = m.level.ID, m.tcID
 	g.haveSnap = false
 	g.input = input.New(homeCursor(m.seat))
 	g.opponent, g.opponentDetail = "OPPONENT", ""

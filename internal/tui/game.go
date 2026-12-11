@@ -133,7 +133,12 @@ type Game struct {
 	opponentDetail string
 	thinking       bool
 	tcLabel        string
-	botCancel      context.CancelFunc
+	// matchLevelID and matchTCID are the opponent level and time control of the
+	// match being played, whether this session started it or resumed it: what
+	// Rematch repeats. Setup's own choices are not that.
+	matchLevelID int
+	matchTCID    string
+	botCancel    context.CancelFunc
 
 	// Result.
 	result resultState

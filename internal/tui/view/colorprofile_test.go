@@ -233,8 +233,21 @@ func TestHeroKeepsItsColoursInANSI256(t *testing.T) {
 			t.Errorf("%s %s becomes %s in ANSI256 (hue %.0f sat %.2f val %.2f), not %s", tc.name, tc.c, q, h, s, v, tc.fam.name)
 		}
 	}
-	if _, s, _ := hsv(quantise(sprite.KnightMane)); s > 0.1 {
-		t.Errorf("the mane %s becomes %s in ANSI256: a coloured notch, not a neutral one", sprite.KnightMane, quantise(sprite.KnightMane))
+	// Every colour of the knight stays warm: a hue from red to yellow, saturated
+	// enough to read as a colour, with white the one neutral (the lit rim). A grey
+	// notch or eye reads as blue beside cream and brass.
+	for name, c := range map[string]theme.Color{
+		"ivory": sprite.KnightIvory, "shade": sprite.KnightShade, "deep shade": sprite.KnightDeep,
+		"rim": sprite.KnightRim, "mane notches": sprite.KnightMane, "eye": sprite.KnightEye,
+		"plinth": a.Chrome.Accent, "plinth, dim side": a.Chrome.AccentDim,
+	} {
+		for depth, col := range map[string]theme.Color{"truecolor": c, "ANSI256": quantise(c)} {
+			h, s, v := hsv(col)
+			warm := h <= 62 || h >= 345
+			if !warm || (s < 0.15 && v < 0.95) {
+				t.Errorf("the knight's %s is %s in %s (hue %.0f sat %.2f val %.2f): not a warm colour", name, col, depth, h, s, v)
+			}
+		}
 	}
 	// The floor, sampled where DrawFloor draws it.
 	cv := canvas.New(60, 3, canvas.Style{Fg: a.Chrome.Ink, Bg: a.Chrome.Bg})

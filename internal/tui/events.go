@@ -41,6 +41,8 @@ type (
 		engineSeat match.Seat
 		level      content.BotLevel
 
+		// tcID is the time control's stable id, which a rematch repeats.
+		tcID    string
 		tcLabel string
 		// showBoard sends the player straight to the board; a resume lands
 		// them on the lobby with a card instead, because they may have come
