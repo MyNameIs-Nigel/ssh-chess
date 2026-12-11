@@ -10,11 +10,11 @@ file, then the referenced source in the sibling projects.
 
 **Where the build is:** Phases 1 and 2 are complete — the game is playable against bots, with
 clocks, persistence and a container image. The Phase 2.5 tabbed shell in
-[`redesign/`](redesign/README.md) is built, and its visual vocabulary is being replaced by the
-**Clubhouse overhaul** in [`redesign-v2/`](redesign-v2/README.md), delivered as five pull requests
-(Canvas, Board, Play, Profile, Finish); the Canvas PR is the first. That sequence finishes before
-multiplayer work resumes. Phase 3 is downstream of it and still starts with `phase3/02` (two human
-seats), *not* `phase3/01`. Two corrections to the completed specs, both found by building them:
+[`redesign/`](redesign/README.md) is built, and the **Clubhouse overhaul** in
+[`redesign-v2/`](redesign-v2/README.md) that replaced its visual vocabulary is **done**: five pull
+requests (Canvas, Board, Play, Profile, Finish) took every screen, dialog and size, in colour and in
+plain, onto one design. **Phase 3 is next**, and still starts with `phase3/02` (two human seats),
+*not* `phase3/01`. Two corrections to the completed specs, both found by building them:
 `phase2/06`'s ~120 MB image budget is unreachable (Stockfish embeds a ~64 MB evaluation network,
 and it must — an external net file cannot be read from the read-only rootfs the same doc
 requires), and `phase2/05`'s acceptance list says a reconnect "lands on the board" while its own
@@ -130,7 +130,7 @@ Phase 2.5 — Tabbed TUI Redesign
 
 Phase 2.6 — Clubhouse overhaul (redesign-v2, five PRs against main)
   V1: canvas + tokens + focus    V2: sprites + board    V3: header, Play, setup
-  V4: profile + appearance       V5: result, games, help, dialogs, 80x24, plain
+  V4: profile + appearance       V5: result, games, help, dialogs, 80x24, plain   (all done)
 
 Phase 3 — Multiplayer (Beta)
   3a:              phase3/02 two human seats + reconnect

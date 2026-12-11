@@ -42,8 +42,9 @@ type boardOpts struct {
 	// Thinking marks the opponent as an engine that is working, which reads
 	// differently from a human who has wandered off.
 	Thinking bool
-	// ThemBot says the opponent is an engine, for the line under its name.
-	ThemBot bool
+	// ThemDetail is the line under the opponent's name when it is an engine, "bot ·
+	// level 3 · normal". Empty is a person, whose line says which side they play.
+	ThemDetail string
 	// Typing and Buffer are a move being typed as notation; Err is the last
 	// thing the player tried that was refused, in their words.
 	Typing bool
@@ -96,8 +97,8 @@ func assembleBoard(snap match.Snapshot, o boardOpts) view.BoardView {
 		Captured:  capturedBy(snap.Position, sim.Black),
 	}
 	you, them := "you · "+seatWord(o.Seat), "opponent · "+seatWord(1-o.Seat)
-	if o.ThemBot {
-		them = "bot · " + seatWord(1-o.Seat)
+	if o.ThemDetail != "" {
+		them = o.ThemDetail
 	}
 	if o.Seat == match.SeatWhite {
 		white.Handle, black.Handle = o.YouLabel, o.ThemLabel
@@ -399,4 +400,145 @@ func resultDetail(snap match.Snapshot) string {
 		return fmt.Sprintf("%s · %s", snap.Result, terminationText(snap.Termination))
 	}
 	return fmt.Sprintf("%s · %s on move %d", snap.Result, terminationText(snap.Termination), moves)
+}
+
+// resultOpts is what the result assembler needs besides the snapshot.
+type resultOpts struct {
+	Seat match.Seat
+	// Board is the final position as assembleBoard built it.
+	Board view.BoardView
+	// Opponent is the fact as listed ("Bishop · level 3") and OpponentName the
+	// word the sentences use ("Bishop resigned.").
+	Opponent, OpponentName string
+	TimeControl            string
+	NowMs                  int64
+	Record                 view.RecordLine
+}
+
+// assembleResult builds the game-over screen's view model, less the actions and
+// keys, which are the model's. Every word on it is read off the finished game:
+// how it ended, who won, the last move, the move count and the clocks.
+func assembleResult(snap match.Snapshot, o resultOpts) view.ResultView {
+	you, them := o.Seat.Color(), o.Seat.Color().Opposite()
+	return view.ResultView{
+		Board:       o.Board,
+		Outcome:     resultOutcome(snap, o.Seat),
+		Headline:    resultWord(snap.Termination),
+		Verdict:     resultVerdict(snap, o.Seat),
+		Detail:      resultNote(snap, o.Seat, o.OpponentName),
+		Opponent:    o.Opponent,
+		TimeControl: o.TimeControl,
+		YourMs:      clockFor(snap, you, o.NowMs),
+		TheirMs:     clockFor(snap, them, o.NowMs),
+		Untimed:     snap.Clock.Untimed,
+		Record:      o.Record,
+		// An abandoned game counts for nothing and is not among the player's games.
+		Saved: snap.Termination != sim.Abandoned,
+	}
+}
+
+// resultOutcome is how the game ended for the player, which colours the headline.
+func resultOutcome(snap match.Snapshot, seat match.Seat) view.Outcome {
+	switch snap.Result {
+	case sim.WhiteWins, sim.BlackWins:
+		if (snap.Result == sim.WhiteWins) == (seat == match.SeatWhite) {
+			return view.OutcomeWin
+		}
+		return view.OutcomeLoss
+	}
+	return view.OutcomeDraw
+}
+
+// resultWord is the word a game's ending is headlined with. A draw that has no
+// word of its own is a DRAW, and the quiet line under the verdict says which.
+func resultWord(t sim.Termination) string {
+	switch t {
+	case sim.Checkmate:
+		return "CHECKMATE"
+	case sim.Stalemate:
+		return "STALEMATE"
+	case sim.Resignation:
+		return "RESIGNED"
+	case sim.Timeout:
+		return "TIME"
+	case sim.ThreefoldRepetition:
+		return "REPETITION"
+	case sim.Abandoned:
+		return "ABANDONED"
+	case sim.Agreement, sim.FiftyMove, sim.InsufficientMaterial, sim.TimeoutVsInsufficientMaterial:
+		return "DRAW"
+	}
+	return "GAME OVER"
+}
+
+// resultVerdict is the bold sentence: "You win with white in 31 moves." A game
+// with no moves has no length to give.
+func resultVerdict(snap match.Snapshot, seat match.Seat) string {
+	side := seatWord(seat)
+	var s string
+	switch resultOutcome(snap, seat) {
+	case view.OutcomeWin:
+		s = "You win with " + side
+	case view.OutcomeLoss:
+		s = "You lose with " + side
+	default:
+		s = "Drawn with " + side
+		if snap.Result == sim.ResultOngoing {
+			s = "No result with " + side
+		}
+	}
+	if n := (len(snap.Moves) + 1) / 2; n > 0 {
+		s += fmt.Sprintf(" in %d %s", n, plural(n, "move", "moves"))
+	}
+	return s + "."
+}
+
+// resultNote is the quiet line on how the game ended. It says only what the game
+// holds: the mating move, whose clock fell, who resigned.
+func resultNote(snap match.Snapshot, seat match.Seat, opponent string) string {
+	lost := snap.Result != sim.Draw && resultOutcome(snap, seat) == view.OutcomeLoss
+	who := func(you, them string) string {
+		if lost {
+			return you
+		}
+		return them
+	}
+	if opponent == "" {
+		opponent = "Opponent"
+	}
+	switch snap.Termination {
+	case sim.Checkmate:
+		if n := len(snap.SAN); n > 0 && strings.HasSuffix(snap.SAN[n-1], "#") {
+			return snap.SAN[n-1] + " was checkmate."
+		}
+		return "The king had no escape."
+	case sim.Stalemate:
+		return "No legal move, and no check."
+	case sim.Resignation:
+		return who("You resigned.", opponent+" resigned.")
+	case sim.Timeout:
+		return who("Your clock ran out.", opponent+"'s clock ran out.")
+	case sim.Agreement:
+		return "Both sides agreed to a draw."
+	case sim.ThreefoldRepetition:
+		return "The same position came up three times."
+	case sim.FiftyMove:
+		return "No capture or pawn move in 50 moves."
+	case sim.InsufficientMaterial:
+		return "Neither side has the pieces to mate."
+	case sim.TimeoutVsInsufficientMaterial:
+		return "Time ran out; mate was impossible."
+	case sim.Abandoned:
+		return "The game was abandoned."
+	}
+	return ""
+}
+
+// capitalWord is a word with only its first letter in capitals: "BISHOP" is
+// "Bishop".
+func capitalWord(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + strings.ToLower(s[1:])
 }

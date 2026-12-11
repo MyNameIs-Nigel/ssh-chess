@@ -16,11 +16,17 @@ import (
 // and below it when the terminal is too narrow for a side column), the status
 // under the board and the keys along the foot.
 //
-// It is a thin ModeLive entry point over RenderGameplay, which is what lets
+// PaintBoard paints the flagship live screen: the board at the largest fit
+// permits, the two player plates and the move list beside it (or a strip above
+// and below it when the terminal is too narrow for a side column), the status
+// under the board and the keys along the foot. The Frame is one a dialog can be
+// laid over.
+//
+// It is a thin ModeLive entry point over PaintGameplay, which is what lets
 // production and the gallery's spectator/playback/result fixtures share one
 // composition rather than internal/tui growing a second copy of it.
-func RenderBoard(v BoardView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
-	return RenderGameplay(GameplayView{Board: v, Mode: ModeLive}, a, w, h, reg...)
+func PaintBoard(v BoardView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
+	return PaintGameplay(GameplayView{Board: v, Mode: ModeLive}, a, w, h, reg...)
 }
 
 // RenderGameplay draws the flagship board screen at any GameplayView.Mode.
@@ -30,20 +36,24 @@ func RenderBoard(v BoardView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 // the "compute layout, then render exactly that layout" rule 00-ux-vision
 // states for every responsive surface in this codebase.
 //
+// PaintGameplay paints the flagship board screen at any GameplayView.Mode.
+//
+// It derives a fresh BoardFit from a.Size and the terminal on every call —
+// never cached, never ticked — and paints exactly the layout that fit chose:
+// the "compute layout, then render exactly that layout" rule 00-ux-vision
+// states for every responsive surface in this codebase.
+//
 // The screen has no frame. The board is the page: one header band above it,
 // one footer below, and the ground everywhere else.
-func RenderGameplay(v GameplayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+func PaintGameplay(v GameplayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)
 	if !Fits(w, h) {
-		return ResizePrompt(a, w, h)
+		return resizeFrame(a, w, h)
 	}
-	cv := newScreen(a, w, h)
+	f := newFrame(a, w, h)
 	fit := fitFor(a, w, h)
-	rc := layoutGameplay(fit.Layout, v.Board, a, w, h)
-	drawGameplay(cv, v, a, rc, r)
-	// Fold last, on the composed frame, so nothing that entered from outside
-	// this package can smuggle a non-ASCII rune into plain mode.
-	return a.Fold(cv.String())
+	drawGameplay(f.cv, v, a, layoutGameplay(fit.Layout, v.Board, a, w, h), r)
+	return f
 }
 
 // gameplayRects is where every part of the gameplay screen sits at one

@@ -1,24 +1,24 @@
-  ♞ GAMBIT v1.0.0          THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c  0W 2L 0D  
+  ♞ GAMBIT v1.0.0          THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c  7W 2L 1D  
                                                                                 
    1 PLAY     2 GAMES     3 PROFILE     ? HELP                                  
 ────────────────────────────────────────────────────────────────────────────────
                                                                                 
-  ┌──────────────────────────────────────────────────────────────────────────┐  
-  │   DASHBOARD NAVIGATION                                                   │  
-  └──────────────────────────────────────────────────────────────────────────┘  
-  ┌──────────────────────────────────────────────────────────────────────────┐  
-  │   GAMEPLAY                                                               │  
-  └──────────────────────────────────────────────────────────────────────────┘  
-  ┌──────────────────────────────────────────────────────────────────────────┐  
-  │   MORE                                                                   │  
-  └──────────────────────────────────────────────────────────────────────────┘  
-  position 4                                                                    
-  GAMBIT v1.0.0                                                                 
-  no support destination yet — release notes will say where to find one         
-  ┌──────────────────────────────────────────────────────────────────────────┐  
-  │ ▸ DISCONNECT                                                             │  
-  └──────────────────────────────────────────────────────────────────────────┘  
+  DASHBOARD                               GAMEPLAY                              
+  ────────────────────────────────────    ────────────────────────────────────  
+  1 2 3      Play, Games, Profile         arrows     move the cursor            
+  ?          Help; esc goes back          enter      pick up, then put down     
+  tab        next section                 mouse      click a piece, then where  
+  shift+tab  previous section             /          a label that keeps going…  
+  arrows     move; on tabs, change tab    f          flip the board             
+  enter      choose the focused card      d          offer a draw               
+  mouse      click any card or tab        y n        answer a draw offer        
+  esc        close a dialog, go back      r          resign                     
+  q          leave GAMBIT                 esc        back to Play (clock runs)  
+                                          q          leave GAMBIT               
                                                                                 
                                                                                 
+  ┌──────────────────────────────────┐    GAMBIT dev  DEV BUILD                 
+  │ ▸ DISCONNECT                  q  │    Terminal RTT: unavailable             
+  └──────────────────────────────────┘    Releases: on GitHub                   
 ────────────────────────────────────────────────────────────────────────────────
   tab next region   enter select   ? help   q leave                             

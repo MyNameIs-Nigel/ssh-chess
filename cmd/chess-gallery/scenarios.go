@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
@@ -167,6 +168,7 @@ func scenarios() []scenario {
 		{"resign", "board", "default"},
 		{"promotion", "board", "promotion"},
 		{"locked", "play", "fresh"},
+		{"archive", "games", "populated"},
 		{"error", "board", "default"},
 		{"disconnect", "help", "default"},
 	} {
@@ -431,6 +433,12 @@ func scenarioNames() []string {
 // renderScenario renders one manifest entry end to end: resolve its
 // fixture and appearance, render its screen, composite its dialog if any.
 func renderScenario(sc scenario) (string, error) {
+	return renderScenarioWith(sc, nil)
+}
+
+// renderScenarioWith is renderScenario that also registers the screen's
+// hitboxes, for the tests that read them.
+func renderScenarioWith(sc scenario, reg *hitbox.Registry) (string, error) {
 	f, ok := fixtureByName(sc.Fixture)
 	if !ok {
 		return "", fmt.Errorf("scenario %q references unknown fixture %q", sc.Name, sc.Fixture)
@@ -454,7 +462,7 @@ func renderScenario(sc scenario) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("scenario %q: %w", sc.Name, err)
 	}
-	out, err := renderScreen(sc.Screen, f, a, w, h, dialog, mode)
+	out, err := renderScreen(sc.Screen, f, a, w, h, dialog, mode, reg)
 	if err != nil {
 		return "", fmt.Errorf("scenario %q: %w", sc.Name, err)
 	}

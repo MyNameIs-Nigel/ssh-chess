@@ -552,43 +552,44 @@ func max(a, b int) int {
 func (g *Game) View() tea.View {
 	w, h := g.termSize()
 	g.reg.Clear()
-
-	var body string
-	switch g.screen {
-	case scrDashboard:
-		g.reconcileDashboardFocus()
-		switch g.dash.Tab {
-		case tabPlay:
-			body = view.RenderPlay(g.playView(), g.appearance, w, h, g.reg)
-		case tabGames:
-			body = view.RenderGames(g.gamesView(), g.appearance, w, h, g.reg)
-		case tabProfile:
-			body = view.RenderProfile(g.profileView(), g.appearance, w, h, g.reg)
-		case tabHelp:
-			body = view.RenderHelp(g.helpView(), g.appearance, w, h, g.reg)
-		}
-	case scrSetup:
-		g.initSetup()
-		body = view.RenderSetup(g.setupView(), g.appearance, w, h, g.reg)
-	case scrBoard:
-		body = view.RenderBoard(g.boardView(), g.appearance, w, h, g.reg)
-	case scrResult:
-		body = view.RenderResult(g.resultView(), g.appearance, w, h, g.reg)
-	}
+	f := g.paintScreen(w, h)
 
 	// Register dialog controls after base screen controls so the dialog
 	// wins on overlap (00-ux-vision, "Overlays render last and therefore win
-	// overlap") — view.RenderDialog itself does not clear g.reg first, which
-	// is what keeps the base screen's own hitboxes intact underneath it.
+	// overlap") — ShowDialog does not clear g.reg, which is what keeps the base
+	// screen's own hitboxes intact underneath it.
 	if dv, ok := g.dialogView(); ok {
-		body = view.RenderDialog(dv, body, g.appearance, w, h, g.reg)
+		f.ShowDialog(dv, g.reg)
 	}
 
-	v := tea.NewView(body)
+	v := tea.NewView(f.String())
 	v.AltScreen = true
 	v.WindowTitle = "GAMBIT"
 	v.BackgroundColor = backgroundOf(g.appearance)
 	return v
+}
+
+// paintScreen paints the current screen, registering its hitboxes in g.reg.
+func (g *Game) paintScreen(w, h int) view.Frame {
+	switch g.screen {
+	case scrSetup:
+		g.initSetup()
+		return view.PaintSetup(g.setupView(), g.appearance, w, h, g.reg)
+	case scrBoard:
+		return view.PaintBoard(g.boardView(), g.appearance, w, h, g.reg)
+	case scrResult:
+		return view.PaintResult(g.resultView(), g.appearance, w, h, g.reg)
+	}
+	g.reconcileDashboardFocus()
+	switch g.dash.Tab {
+	case tabGames:
+		return view.PaintGames(g.gamesView(), g.appearance, w, h, g.reg)
+	case tabProfile:
+		return view.PaintProfile(g.profileView(), g.appearance, w, h, g.reg)
+	case tabHelp:
+		return view.PaintHelp(g.helpView(), g.appearance, w, h, g.reg)
+	}
+	return view.PaintPlay(g.playView(), g.appearance, w, h, g.reg)
 }
 
 func (g *Game) boardView() view.BoardView {
@@ -613,7 +614,7 @@ func (g *Game) boardView() view.BoardView {
 		Offer:       g.offerState(),
 		NowMs:       g.nowMs(),
 		Thinking:    g.thinking && g.snap.ToMove != g.seat.Color(),
-		ThemBot:     g.engineSub != nil,
+		ThemDetail:  g.opponentDetail,
 		Typing:      g.input.Mode == input.ModeTyping,
 		Buffer:      g.input.Buffer,
 		Err:         g.input.Err,

@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
@@ -114,7 +115,7 @@ func TestProfileHitboxesAreExactlyTheDrawnRectangles(t *testing.T) {
 	v := profileFixture()
 	for _, sz := range profileSizes {
 		out, reg := renderProfile(v, defaultAppearance(), sz.w, sz.h)
-		cv := canvas.FromANSI(out, sz.w, sz.h)
+		cv := canvastest.FromANSI(out, sz.w, sz.h)
 		roomy := sz.w >= profileTwoColCW && sz.h >= shellTopRows+shellFootRows+profileRoomyRows
 
 		for _, c := range append(append([]AppearanceChoice{}, v.Boards...), v.Pieces...) {
@@ -285,7 +286,7 @@ func TestProfileFocusMovesWithTheFocusedId(t *testing.T) {
 		v.Shell.Focus = focus.State{Item: id}
 		for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
 			out, reg := renderProfile(v, a, sz.w, sz.h)
-			cv := canvas.FromANSI(out, sz.w, sz.h)
+			cv := canvastest.FromANSI(out, sz.w, sz.h)
 			r, _ := boxExtent(reg, id, sz.w, sz.h)
 			lift := 0
 			inside := 0
@@ -318,7 +319,7 @@ func TestProfilePreviewsAreThePalettesOwnSquares(t *testing.T) {
 		a := testAppearance("walnut", style, true)
 		for _, sz := range []struct{ w, h int }{{100, 30}, {120, 32}, {80, 24}} {
 			out, reg := renderProfile(v, a, sz.w, sz.h)
-			cv := canvas.FromANSI(out, sz.w, sz.h)
+			cv := canvastest.FromANSI(out, sz.w, sz.h)
 			for _, c := range v.Boards {
 				pal, _ := theme.PaletteByName(c.Name)
 				r, _ := boxExtent(reg, c.ID, sz.w, sz.h)
@@ -369,7 +370,7 @@ func TestProfilePieceCardsShowTheirOwnStyle(t *testing.T) {
 	v := profileFixture()
 	a := testAppearance("tournament", "pixel", true)
 	out, reg := renderProfile(v, a, 120, 32)
-	cv := canvas.FromANSI(out, 120, 32)
+	cv := canvastest.FromANSI(out, 120, 32)
 
 	count := func(id focus.ID, match func(canvas.Cell) bool) int {
 		r, _ := boxExtent(reg, id, 120, 32)
@@ -423,7 +424,7 @@ func TestProfileFollowsTheLabelsChoiceInThePixelPreview(t *testing.T) {
 		a := testAppearance("walnut", "pixel", labels)
 		v.Labels.On = labels
 		out, reg := renderProfile(v, a, 120, 32)
-		cv := canvas.FromANSI(out, 120, 32)
+		cv := canvastest.FromANSI(out, 120, 32)
 		r, _ := boxExtent(reg, "profile.pieces.pixel", 120, 32)
 		letters := 0
 		for y := r.Y + 1; y < r.Y+r.H-1; y++ {
@@ -462,7 +463,7 @@ func TestProfileRecordIsDrawnInTheGoodBadAndQuietColours(t *testing.T) {
 		v := profileFixture()
 		v.Shell.Record = tc.record
 		out, _ := renderProfile(v, a, tc.w, tc.h)
-		cv := canvas.FromANSI(out, tc.w, tc.h)
+		cv := canvastest.FromANSI(out, tc.w, tc.h)
 		seen := map[theme.Color]int{}
 		for y := shellTopRows; y < tc.h-shellFootRows; y++ {
 			for x := 0; x < tc.w; x++ {
@@ -619,7 +620,7 @@ func BenchmarkRenderProfile80x24(b *testing.B) {
 // clock, the bots on Play and the pieces of a promotion — not only on the board.
 func TestLabelsOffHidesTheLettersOnEveryPixelPieceOnScreen(t *testing.T) {
 	letterCells := func(out string, w, h int) int {
-		cv := canvas.FromANSI(out, w, h)
+		cv := canvastest.FromANSI(out, w, h)
 		n := 0
 		for y := shellTopRows; y < h-shellFootRows; y++ {
 			for x := 0; x < w; x++ {

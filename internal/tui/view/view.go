@@ -1,11 +1,12 @@
 // Package view is the seam between game state and pixels.
 //
 // Every screen is described by a plain struct of already-decided values, and
-// every renderer is a pure function from one of those structs to a string.
-// The package imports theme, hitbox and lipgloss — never bubbletea, never
-// match, store, sim or server. That boundary is what lets cmd/chess-gallery
-// render all thirty screen/theme combinations with no game running, and it is
-// enforced by a test rather than by good intentions (see view_test.go).
+// every renderer is a pure function from one of those structs to a frame: a
+// canvas painted cell by cell, which serialises to the string a terminal is sent.
+// The package imports theme, canvas, component, hitbox and sprite — never
+// bubbletea, never match, store, sim or server. That boundary is what lets
+// cmd/chess-gallery render every screen in every look with no game running, and
+// it is enforced by a test rather than by good intentions (see view_test.go).
 //
 // The structs are not scaffolding for the gallery: the live game fills the
 // same ones from a real match (phase2/05). There is one renderer, used twice.
@@ -147,18 +148,6 @@ const (
 	ToneDanger
 )
 
-// MenuItem is one selectable row.
-//
-// Locked exists from Phase 1 because phase2/05 renders MULTIPLAYER as locked
-// until the multiplayer rollout, and the gallery should show that state from day
-// one rather than having it appear as a surprise later.
-type MenuItem struct {
-	Label    string
-	Hint     string
-	Locked   bool
-	LockNote string
-}
-
 // BoardView is the flagship screen: the board itself plus everything around
 // it. Square indices are a1 = 0 … h8 = 63 throughout; Flipped is presentation
 // only and never changes what an index means.
@@ -267,8 +256,7 @@ type RecordLine struct {
 	Wins, Losses, Draws int
 }
 
-// ResumeCard advertises an unfinished game: on the Play page, and on the legacy
-// lobby.
+// ResumeCard advertises an unfinished game on the Play page.
 type ResumeCard struct {
 	// Opponent is who the game is against, as a name ("BISHOP"), and Detail
 	// the line that says what kind of opponent that is ("bot · level 3 ·
@@ -292,56 +280,7 @@ type ResumeCard struct {
 	Loading bool
 }
 
-// WatchRow is one live game a player could spectate.
-type WatchRow struct {
-	White, Black string
-	TimeControl  string
-	Move         int
-	Spectators   int
-}
-
-// ArchiveRow is one finished game.
-type ArchiveRow struct {
-	ID          string
-	Opponent    string
-	TimeControl string
-	Result      string // "1-0", "0-1", "1/2-1/2", "*"
-	Termination string // "checkmate", "resignation", "time", "abandoned"
-	Moves       int
-	Age         string // "2d ago"
-}
-
-// StatLine is one label/value pair on the profile screen.
+// StatLine is one label/value pair: a fact on the profile or the result screen.
 type StatLine struct {
 	Label, Value string
-}
-
-// TitleView is the splash a player lands on straight off the arcade bridge.
-type TitleView struct {
-	Version string
-
-	Tagline string
-	// Handle is who the arcade says you are. It is rendered from Phase 1
-	// because seeing your own identity on the first screen is how a player
-	// (and phase1/05's acceptance test) knows the bridge resolved it.
-	Handle   string
-	Menu     []MenuItem
-	Selected int
-}
-
-// LobbyView is mode select, plus the resume card and what is watchable.
-type LobbyView struct {
-	Handle    string
-	Modes     []MenuItem
-	Selected  int
-	Resume    *ResumeCard
-	Watchable []WatchRow
-}
-
-// ArchiveView is the list of finished games with the selected row's PGN.
-type ArchiveView struct {
-	Rows        []ArchiveRow
-	Selected    int
-	Page, Pages int
-	PGN         string
 }

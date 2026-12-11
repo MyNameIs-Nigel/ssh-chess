@@ -3,8 +3,6 @@ package view
 import (
 	"fmt"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/sprite"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
@@ -150,16 +148,4 @@ func optionalRegistry(reg []*hitbox.Registry) *hitbox.Registry {
 	}
 	reg[0].Clear()
 	return reg[0]
-}
-
-// spread puts left at the start of a w-wide row and right at its end.
-func spread(a theme.Appearance, left, right string, w int) string {
-	lw, rw := lipgloss.Width(left), lipgloss.Width(right)
-	if rw == 0 {
-		return a.Look.PadRow(left, w)
-	}
-	if lw+1+rw > w {
-		return a.Look.PadRow(left+a.Look.Fill(1)+right, w)
-	}
-	return left + a.Look.Fill(w-lw-rw) + right
 }

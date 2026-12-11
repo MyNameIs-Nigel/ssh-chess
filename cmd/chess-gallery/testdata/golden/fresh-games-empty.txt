@@ -1,23 +1,23 @@
-  ♞ GAMBIT v1.0.0                                  IRON BISHOP #7fq3  0W 2L 0D  
+  ♞ GAMBIT v1.0.0                                  IRON BISHOP #7fq3  0W 0L 0D  
                                                                                 
    1 PLAY     2 GAMES     3 PROFILE     ? HELP                                  
 ────────────────────────────────────────────────────────────────────────────────
                                                                                 
+                                                                                
+                                                                                
   ┌──────────────────────────────────────────────────────────────────────────┐  
   │ ▸ ARCHIVE                                                                │  
   │   No finished games yet.                                                 │  
-  │                                                                          │  
+  │   Every game is kept move by move. Browsing them arrives in a future     │  
+  │   release.                                                               │  
   └──────────────────────────────────────────────────────────────────────────┘  
+                                                                                
   ┌──────────────────────────────────────────────────────────────────────────┐  
-  │   WATCH LIVE                               arrives in a future release ⚿ │  
-  │   Spectate a live game.                                                  │  
+  │   WATCH LIVE                                                    IN BETA  │  
+  │   Spectate other players' live games.                                    │  
+  │                                                                          │  
   │                                                                          │  
   └──────────────────────────────────────────────────────────────────────────┘  
-                                                                                
-                                                                                
-                                                                                
-                                                                                
-                                                                                
                                                                                 
                                                                                 
 ────────────────────────────────────────────────────────────────────────────────

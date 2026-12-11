@@ -1,8 +1,8 @@
-  ♞ GAMBIT v1.0.0                                        vs THUNDEROUS KNIGHT #9dm1 · 3+2 BLITZ · move 19 · 2 watching  
+  ♞ GAMBIT v1.0.0                                                         vs BISHOP · 3+2 BLITZ · move 19 · 2 watching  
                                                                                                                         
                                                       ┌──────────────────────────────────────────────────────────────┐  
-  8    R                       R     B     K          │   ▗█▖   THUNDEROUS KNIGHT #9dm1             ▀▀▀▄   ▄█   ▄▀▀▄ │  
-                                                      │  ▗▄K▄▖  opponent · black                     ▄▄▀ ▀  █     ▄▀ │  
+  8    R                       R     B     K          │   ▗█▖   BISHOP                              ▀▀▀▄   ▄█   ▄▀▀▄ │  
+                                                      │  ▗▄K▄▖  bot · level 3 · normal               ▄▄▀ ▀  █     ▄▀ │  
                                                       │  ▗███▖                                         █ ▄  █   ▄▀   │  
   7          B     Q     N           P                │         NPP +3                              ▀▀▀    ▀▀▀  ▀▀▀▀ │  
                                                       └──────────────────────────────────────────────────────────────┘  

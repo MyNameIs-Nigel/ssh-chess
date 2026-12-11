@@ -48,13 +48,13 @@ func TestFormatClockTruncates(t *testing.T) {
 	}
 }
 
-func TestFormatRecord(t *testing.T) {
-	got := FormatRecord(RecordLine{Wins: 12, Losses: 8, Draws: 3})
+func TestRecordText(t *testing.T) {
+	got := recordText(RecordLine{Wins: 12, Losses: 8, Draws: 3})
 	if got != "12W · 8L · 3D" {
-		t.Fatalf("FormatRecord = %q", got)
+		t.Fatalf("recordText = %q", got)
 	}
-	if got := FormatRecord(RecordLine{}); got != "0W · 0L · 0D" {
-		t.Fatalf("FormatRecord(zero) = %q", got)
+	if got := recordText(RecordLine{}); got != "0W · 0L · 0D" {
+		t.Fatalf("recordText(zero) = %q", got)
 	}
 }
 

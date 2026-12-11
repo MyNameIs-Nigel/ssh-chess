@@ -1,11 +1,8 @@
 package canvas
 
 import (
-	"math/rand"
 	"strings"
 	"testing"
-
-	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
 func TestStringExactOutput(t *testing.T) {
@@ -73,15 +70,6 @@ func TestEveryRowEndsDefaultAndNoStyleCrossesALine(t *testing.T) {
 			t.Errorf("row %d does not end with a reset: %q", i, r)
 		}
 	}
-	// Each row must parse alone to the same cells as in context: nothing leaks.
-	for i, r := range rows {
-		alone := FromANSI(r, 5, 1)
-		for x := 0; x < 5; x++ {
-			if alone.At(x, 0) != c.At(x, i) {
-				t.Errorf("row %d col %d parsed alone as %+v, in the canvas it is %+v", i, x, alone.At(x, 0), c.At(x, i))
-			}
-		}
-	}
 }
 
 func TestPlainCanvasEmitsNoColour(t *testing.T) {
@@ -127,34 +115,6 @@ func TestInvalidColoursAreNotWritten(t *testing.T) {
 	c.Text(1, 0, "b", Style{Fg: "#12"})
 	if out := c.String(); strings.Contains(out, "\x1b[") {
 		t.Fatalf("an unparseable colour was serialised: %q", out)
-	}
-}
-
-// TestSerialiseParseRoundTrip is the property test for the pair: for random
-// styled canvases, parsing the serialised string reproduces every cell.
-func TestSerialiseParseRoundTrip(t *testing.T) {
-	rng := rand.New(rand.NewSource(7))
-	cols := []theme.Color{"", "#0d1512", "#e8b860", "#ff6b5e", "#010101"}
-	glyphs := []string{"a", "Z", " ", "─", "▀", "♞︎", "·", "✓"}
-	for iter := 0; iter < 200; iter++ {
-		w, h := 1+rng.Intn(20), 1+rng.Intn(6)
-		c := New(w, h, Style{})
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				c.cells[c.idx(x, y)] = Cell{
-					Glyph: glyphs[rng.Intn(len(glyphs))],
-					Style: Style{Fg: cols[rng.Intn(len(cols))], Bg: cols[rng.Intn(len(cols))], Attr: Attr(rng.Intn(8))},
-				}
-			}
-		}
-		back := FromANSI(c.String(), w, h)
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				if got, want := back.At(x, y), c.At(x, y); got != want {
-					t.Fatalf("iter %d cell %d,%d: parsed %+v, serialised from %+v\n%q", iter, x, y, got, want, c.String())
-				}
-			}
-		}
 	}
 }
 

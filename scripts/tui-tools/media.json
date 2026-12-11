@@ -2,9 +2,23 @@
   "stills": [
     {
       "out": "docs/media/board.png",
-      "run": ["go", "run", "./cmd/chess-gallery", "-screen", "board", "-fixture", "check",
-        "-board-size", "large", "-width", "110", "-height", "36"],
-      "size": "110x36",
+      "run": ["go", "run", "./cmd/chess-gallery", "-screen", "board", "-fixture", "default",
+        "-width", "120", "-height", "32"],
+      "size": "120x32",
+      "scale": 2
+    },
+    {
+      "out": "docs/media/play.png",
+      "run": ["go", "run", "./cmd/chess-gallery", "-screen", "play", "-fixture", "resume-your-move",
+        "-width", "120", "-height", "32"],
+      "size": "120x32",
+      "scale": 2
+    },
+    {
+      "out": "docs/media/result.png",
+      "run": ["go", "run", "./cmd/chess-gallery", "-screen", "result", "-fixture", "result-win",
+        "-width", "120", "-height", "32"],
+      "size": "120x32",
       "scale": 2
     }
   ],
@@ -15,7 +29,7 @@
       "title": "GAMBIT",
       "tagline": "Chess over SSH with real clocks. Play a bot at one of four strengths.",
       "points": ["Bullet, blitz, rapid or untimed", "Arrows, mouse or typed notation", "Unrated: play the sharp line"],
-      "accent": "#d9a066",
+      "accent": "#e8b860",
       "window": "ssh ssharcade.dev · GAMBIT"
     }
   ]

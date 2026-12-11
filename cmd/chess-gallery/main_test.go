@@ -18,6 +18,8 @@ import (
 
 	"github.com/mynameis-nigel/ssh-chess/internal/content"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
@@ -559,7 +561,8 @@ func TestZeroValueScreensRenderBounded(t *testing.T) {
 	}
 	for _, s := range view.Screens() {
 		t.Run(string(s), func(t *testing.T) {
-			out, err := view.Render(s, zero[s], a, view.MinWidth, view.MinHeight)
+			f, err := view.Paint(s, zero[s], a, view.MinWidth, view.MinHeight)
+			out := f.String()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -656,7 +659,7 @@ func TestEveryCellHasAnExplicitBackground(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					cv := canvas.FromANSI(out, w, h)
+					cv := canvastest.FromANSI(out, w, h)
 					var holes []string
 					for y := 0; y < h; y++ {
 						for x := 0; x < w; x++ {
@@ -865,7 +868,7 @@ func TestPlayIn256ColoursKeepsItsLook(t *testing.T) {
 	if !strings.Contains(out, "48;5;94m") || strings.Contains(out, "48;5;95m") {
 		t.Error("the walnut tokens are not the brown cell 94 in 256 colours")
 	}
-	cv := canvas.FromANSI(out, 120, 32)
+	cv := canvastest.FromANSI(out, 120, 32)
 	for y := 0; y < 32; y++ {
 		for x := 0; x < 120; x++ {
 			if cv.At(x, y).Bg == "" {
@@ -875,5 +878,211 @@ func TestPlayIn256ColoursKeepsItsLook(t *testing.T) {
 	}
 	if ansi.Strip(out) != ansi.Strip(mustRun(t, "-scenario", "play-resume-120x32")) {
 		t.Error("down-sampling changed the text")
+	}
+}
+
+// sweepSizes and sweepLooks are what every screen in the manifest must hold at.
+var sweepSizes = []struct{ w, h int }{{80, 24}, {120, 32}}
+
+// sweepable lists the manifest's distinct screens (a screen, a fixture, a dialog
+// and a mode), each once: the sweep supplies the size and the look itself.
+func sweepable() []scenario {
+	seen := map[string]bool{}
+	var out []scenario
+	for _, sc := range scenarios() {
+		key := strings.Join([]string{string(sc.Screen), sc.Fixture, sc.Dialog, sc.Mode}, "|")
+		if !seen[key] {
+			seen[key] = true
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+// hitboxRects reads each id's bounding rectangle and cell count back out of a
+// registry, topmost box first at every cell, the way a click resolves.
+func hitboxRects(reg *hitbox.Registry, w, h int) map[string]struct {
+	r canvas.Rect
+	n int
+} {
+	type box = struct {
+		r canvas.Rect
+		n int
+	}
+	out := map[string]box{}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			b, ok := reg.At(x, y)
+			if !ok {
+				continue
+			}
+			cur, seen := out[b.ID]
+			if !seen {
+				cur.r = canvas.Rect{X: x, Y: y, W: 1, H: 1}
+			} else {
+				x0, y0 := min(cur.r.X, x), min(cur.r.Y, y)
+				x1, y1 := max(cur.r.X+cur.r.W, x+1), max(cur.r.Y+cur.r.H, y+1)
+				cur.r = canvas.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
+			}
+			cur.n++
+			out[b.ID] = cur
+		}
+	}
+	return out
+}
+
+const borderGlyphs = "┌┐└┘+"
+
+// TestEveryScreenFitsCompactAndComfortableInBothLooks is the 80x24 and 120x32
+// pass: every screen in the manifest, in Clubhouse and in Plain, draws at exactly
+// the terminal's size, and nothing is clipped in the middle of a control. A
+// hitbox is a rectangle inside the screen; one whose corner is a border has all
+// four corners as borders, so a card cut by the page (or by a dialog's edge) is
+// caught the moment its hitbox and its drawing disagree. In plain mode no two
+// ASCII borders sit side by side, which is a doubled rule.
+func TestEveryScreenFitsCompactAndComfortableInBothLooks(t *testing.T) {
+	for _, base := range sweepable() {
+		for _, sz := range sweepSizes {
+			for _, plain := range []bool{false, true} {
+				sc := base
+				sc.Width, sc.Height, sc.Plain, sc.Size = sz.w, sz.h, plain, "auto"
+				name := fmt.Sprintf("%s/%dx%d/plain=%v", sc.Name, sz.w, sz.h, plain)
+				t.Run(name, func(t *testing.T) {
+					reg := hitbox.New()
+					out, err := renderScenarioWith(sc, reg)
+					if err != nil {
+						t.Fatal(err)
+					}
+					rows := strings.Split(ansi.Strip(out), "\n")
+					if len(rows) != sz.h {
+						t.Fatalf("%d rows, want %d", len(rows), sz.h)
+					}
+					for i, r := range rows {
+						if w := lipgloss.Width(r); w != sz.w {
+							t.Fatalf("row %d is %d columns, want %d", i, w, sz.w)
+						}
+					}
+					cv := canvastest.FromANSI(out, sz.w, sz.h)
+					for id, b := range hitboxRects(reg, sz.w, sz.h) {
+						if b.r.X < 0 || b.r.Y < 0 || b.r.X+b.r.W > sz.w || b.r.Y+b.r.H > sz.h {
+							t.Errorf("hitbox %s %+v is outside the screen", id, b.r)
+						}
+						// Under a dialog the screen's own boxes are partly covered by it; the
+						// dialog's are the ones to read.
+						if sc.Dialog != "" && !strings.HasPrefix(id, "dialog.") {
+							continue
+						}
+						// A square and a bot's token are hit on more than their drawn box
+						// (the label beside it), and every other control is its box.
+						if strings.HasPrefix(id, "square:") || strings.HasPrefix(id, "content.bot.") || b.r.W < 4 || b.r.H < 3 {
+							continue
+						}
+						corners := []canvas.Cell{
+							cv.At(b.r.X, b.r.Y), cv.At(b.r.X+b.r.W-1, b.r.Y),
+							cv.At(b.r.X, b.r.Y+b.r.H-1), cv.At(b.r.X+b.r.W-1, b.r.Y+b.r.H-1),
+						}
+						isBorder := func(c canvas.Cell) bool { return strings.Contains(borderGlyphs, c.Glyph) }
+						n := 0
+						for _, c := range corners {
+							if isBorder(c) {
+								n++
+							}
+						}
+						if n != 0 && n != 4 {
+							t.Errorf("hitbox %s %+v has %d of 4 corners as borders: a control clipped mid-way\n%s", id, b.r, n, ansi.Strip(out))
+						}
+					}
+					if plain && sc.Dialog == "" {
+						assertNoDoubledBorders(t, cv, ansi.Strip(out))
+					}
+				})
+			}
+		}
+	}
+}
+
+// assertNoDoubledBorders fails when two ASCII borders touch: a vertical rule
+// beside another, or a run of three or more horizontal rule cells with another
+// directly under it.
+func assertNoDoubledBorders(t *testing.T, cv *canvas.Canvas, text string) {
+	t.Helper()
+	w, h := cv.W(), cv.H()
+	for y := 0; y < h; y++ {
+		for x := 0; x+1 < w; x++ {
+			if cv.At(x, y).Glyph == "|" && cv.At(x+1, y).Glyph == "|" {
+				t.Fatalf("doubled vertical border at %d,%d\n%s", x, y, text)
+			}
+		}
+	}
+	rule := func(x, y int) bool { return cv.At(x, y).Glyph == "-" }
+	for y := 0; y+1 < h; y++ {
+		run := 0
+		for x := 0; x < w; x++ {
+			if rule(x, y) && rule(x, y+1) {
+				run++
+				if run >= 3 {
+					t.Fatalf("doubled horizontal border at %d,%d\n%s", x, y, text)
+				}
+				continue
+			}
+			run = 0
+		}
+	}
+}
+
+// TestTheFixturePlayerIsTheSameEverywhere: the gallery's player has one handle,
+// one record and one game count, so no screen contradicts another (these frames
+// become the README's images). The record's sum is the number Profile and the
+// Archive state, and in a bot game the band, the plates and the facts all name
+// the same opponent.
+func TestTheFixturePlayerIsTheSameEverywhere(t *testing.T) {
+	total := fixtureRecord.Wins + fixtureRecord.Losses + fixtureRecord.Draws
+	if total != fixtureGames() || total == 0 {
+		t.Fatalf("fixtureGames = %d, record sums to %d", fixtureGames(), total)
+	}
+
+	games := populatedGames()
+	if games.Finished != total || games.Shell.Record != fixtureRecord || games.Shell.Handle != fixtureHandle {
+		t.Errorf("Games: %d finished, band %+v %q; want %d and %+v %q",
+			games.Finished, games.Shell.Record, games.Shell.Handle, total, fixtureRecord, fixtureHandle)
+	}
+	if empty := freshGames(); empty.Finished != 0 || empty.Shell.Record != (view.RecordLine{}) {
+		t.Errorf("a new player's Games says %d finished with a band of %+v", empty.Finished, empty.Shell.Record)
+	}
+
+	profile := baseProfile()
+	if profile.Shell.Record != fixtureRecord || profile.Handle != fixtureHandle || profile.Stats[0].Value != fmt.Sprint(total) {
+		t.Errorf("Profile: record %+v handle %q games %q", profile.Shell.Record, profile.Handle, profile.Stats[0].Value)
+	}
+	for name, sh := range map[string]view.ShellView{
+		"Play": resumeYourMovePlay().Shell, "Setup": setupScenario("setup.start").Shell, "Help": baseHelp().Shell,
+	} {
+		if sh.Record != fixtureRecord || sh.Handle != fixtureHandle {
+			t.Errorf("%s band is %q %+v, want %q %+v", name, sh.Handle, sh.Record, fixtureHandle, fixtureRecord)
+		}
+	}
+
+	for _, kind := range []string{"win", "loss", "draw", "resigned", "time", "agreed"} {
+		r := resultScenario(kind)
+		if r.Record != fixtureRecord {
+			t.Errorf("result %s record %+v, want %+v", kind, r.Record, fixtureRecord)
+		}
+		// The band names the bot (the side that is not the player), and the facts
+		// name the same one.
+		bot := r.Board.Black
+		if !strings.HasPrefix(bot.Role, "bot") {
+			bot = r.Board.White
+		}
+		frame := view.PaintResult(r, theme.Default(), 120, 32)
+		band := ansi.Strip(frame.String())
+		if !strings.Contains(band, "vs "+bot.Handle) {
+			t.Errorf("result %s: the band does not say 'vs %s'", kind, bot.Handle)
+		}
+		if !strings.EqualFold(strings.Fields(r.Opponent)[0], bot.Handle) {
+			t.Errorf("result %s: the band's opponent is %q, the facts' %q", kind, bot.Handle, r.Opponent)
+		}
+		if !strings.Contains(bot.Role, "level 3") || !strings.Contains(r.Opponent, "level 3") {
+			t.Errorf("result %s: the bot's level differs between %q and %q", kind, bot.Role, r.Opponent)
+		}
 	}
 }

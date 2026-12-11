@@ -46,7 +46,7 @@ func DrawBand(cv *canvas.Canvas, t theme.Look, b Band, r canvas.Rect) {
 	}
 	x = cv.Text(x, r.Y, mark, onBand(s.Accent, t))
 	if b.Version != "" {
-		x = cv.Text(x+1, r.Y, versionLabel(b.Version), onBand(s.Faint, t))
+		x = cv.Text(x+1, r.Y, VersionLabel(b.Version), onBand(s.Faint, t))
 	}
 
 	room := end - x - 2 // what the right side may use: a gap after the version
@@ -81,7 +81,9 @@ func drawIdentity(cv *canvas.Canvas, t theme.Look, s canvas.Styles, b Band, end,
 	}
 }
 
-func versionLabel(v string) string {
+// VersionLabel is a version as it is written beside the mark: "v1.4.0", and
+// "dev" as it is.
+func VersionLabel(v string) string {
 	if v != "" && v[0] >= '0' && v[0] <= '9' {
 		return "v" + v
 	}

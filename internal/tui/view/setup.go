@@ -111,12 +111,13 @@ func setupNeedRows(n int) int {
 }
 
 // layoutSetup measures the page. It is the roomy two-column page when the column
-// is wide enough and the page tall enough for it; otherwise the stacked page of
-// one-line choices, which fits the 80x24 floor.
-func layoutSetup(r shellRects, v SetupView) setupRects {
+// is wide enough and the page tall enough for it and there is colour to draw its
+// cards with; otherwise the stacked page of one-line choices, which fits the 80x24
+// floor and is all plain mode has to say (stacked boxes would be doubled rules).
+func layoutSetup(r shellRects, v SetupView, plain bool) setupRects {
 	n, nt, nc := len(v.Opponents), len(v.Times), len(v.Colours)
 	page := r.Page
-	if r.CW >= setupTwoColCW && page.H >= setupNeedRows(n) {
+	if !plain && r.CW >= setupTwoColCW && page.H >= setupNeedRows(n) {
 		return layoutSetupRoomy(r, n, nt, nc)
 	}
 	return layoutSetupTight(r, n, nt, nc, v)
@@ -250,13 +251,13 @@ func tightTimeText(t TimeChoice) string {
 // the tick.
 func tightColourWidth(c ColourChoice) int { return 1 + 3 + 1 + canvas.Width(c.Label) + 2 }
 
-// RenderSetup draws the new-game page: the shell and, under it, the opponents,
+// PaintSetup paints the new-game page: the shell and, under it, the opponents,
 // time controls and sides to choose between, what they come to, and START GAME.
-func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+func PaintSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)
-	return renderDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
+	return paintDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
 		sp := setupPainter{cv: cv, a: a, v: v, s: canvas.StylesFor(a.Look), reg: r}
-		l := layoutSetup(sr, v)
+		l := layoutSetup(sr, v, a.Plain())
 		sp.title(l.Title)
 		sp.label(l.OppLabel, "OPPONENT")
 		for i, o := range v.Opponents {

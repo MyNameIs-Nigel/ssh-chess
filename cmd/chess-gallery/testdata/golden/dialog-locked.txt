@@ -1,4 +1,4 @@
-  ♞ GAMBIT v1.0.0                                                   WINTER GAMBIT #ta6WU  0W 2L 0D  
+  ♞ GAMBIT v1.0.0                                                      IRON BISHOP #7fq3  7W 2L 1D  
                                                                                                     
    1 PLAY     2 GAMES     3 PROFILE     ? HELP                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -7,18 +7,18 @@
   │ ▸ PLAY A BOT  Four bots, five time controls.          │                  ▄▀▄                    
   │                                                       │                 ▄▀  ▀▀▀▄▄               
   │           PAWN                                        │               ▄▀▀       ▀▀▄             
-  │     ▐█▌   Blunde┌ MULTIPLAYER — LOCKED ────────────────────────────────────┐▀   ▀▀▀▀            
-  │     ▄█▄   level │ Multiplayer arrives in a future release. It will offer a │     ▀▀             
-  │                 │ quick match against the next available player, a         │ ▀▀▀ ▀▀▀▀           
-  │      ▟▟▖  KNIGHT│ challenge you can send a specific opponent, and a friend │   ▀                
-  │    ▗█N█▙  Spots │ code you can share directly. None of that exists yet —   │                    
-  │     ▄▟██  level │ this explains what is coming rather than pretending the  │     ▀  ▀           
-  │                 │ button does nothing.                                     │▀▀▀▀▀▀▀▀            
-  │     ▗▜▄   BISHOP│                                                          │▀▀▀▀   ▄▄           
-  │     ▀B▀   Thinks│┌────────────────────────────────────────────────────────┐│▀▀▀▀▀               
-  │    ▗▟█▙▖  level ││ ▸ CLOSE                                                ││                    
-  │                 │└────────────────────────────────────────────────────────┘│                    
-  │    ▐▄█▄▌  QUEEN └──────────────────────────────────────────────────────────┘                    
+  │     ▐█▌   Blunde┌──────────────────────────────────────────────────────────┐▀   ▀▀▀▀            
+  │     ▄█▄   level │ MULTIPLAYER                                     IN BETA  │     ▀▀             
+  │                 │                                                          │ ▀▀▀ ▀▀▀▀           
+  │      ▟▟▖  KNIGHT│ Multiplayer arrives in a future release: a quick match   │   ▀                
+  │    ▗█N█▙  Spots │ against the next player, challenges, and friend codes.   │                    
+  │     ▄▟██  level │ Today there are the bots.                                │     ▀  ▀           
+  │                 │                                                          │▀▀▀▀▀▀▀▀            
+  │     ▗▜▄   BISHOP│ ┌──────────────────────────────────────────────────────┐ │▀▀▀▀   ▄▄           
+  │     ▀B▀   Thinks│ │ ▸ CLOSE                                         esc  │ │▀▀▀▀▀               
+  │    ▗▟█▙▖  level │ └──────────────────────────────────────────────────────┘ │                    
+  │                 └──────────────────────────────────────────────────────────┘                    
+  │    ▐▄█▄▌  QUEEN                                       │                                         
   │     ▜Q▛   Calculates deep and punishes loose pieces.  │    ▄▀▀▀▄ ▄▀▀▀▄ ▀▄   ▄▀ ▀▀▀▀▄ ▀▀▀ ▀▀▀▀▀  
   │    ▗███▖  level 4 · hard                              │    ▀ ▄▄▄ ▀▄▄▄▀ ▀ ▀▄▀ ▀ ▀▄▄▄▀  ▀    ▀    
   └───────────────────────────────────────────────────────┘    ▀   ▀ ▀   ▀ ▀     ▀ ▀   ▀  ▀    ▀    

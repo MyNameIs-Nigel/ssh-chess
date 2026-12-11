@@ -6,10 +6,10 @@ import (
 )
 
 // The display font: glyphs 7 pixels tall, drawn two pixels to a cell with the
-// half blocks, so a line of it is 4 cell rows. It carries what the clocks, the
-// wordmark and the result headlines need and nothing more: the digits, the
-// clock punctuation, and the letters of GAMBIT, CHECKMATE and the words that
-// will sit beside them.
+// half blocks, so a line of it is 4 cell rows. It carries the digits and the
+// clock punctuation of the plates, and the capital letters A to Z for the
+// wordmark and the result headlines, which are words (CHECKMATE, RESIGNED,
+// REPETITION) the screen picks from how a game ended.
 //
 // Glyphs are 3 to 7 pixels wide with one blank pixel column between them, so
 // a text's width in cells is the sum of its glyph widths plus one per gap.
@@ -44,15 +44,27 @@ var glyphSource = map[rune][pixelRows]string{
 	'C': {".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."},
 	'D': {"####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."},
 	'E': {"#####", "#....", "#....", "####.", "#....", "#....", "#####"},
+	'F': {"#####", "#....", "#....", "####.", "#....", "#....", "#...."},
 	'G': {".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."},
 	'H': {"#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"},
 	'I': {"###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"},
+	'J': {"...##", "....#", "....#", "....#", "....#", "#...#", ".###."},
 	'K': {"#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"},
 	'L': {"#....", "#....", "#....", "#....", "#....", "#....", "#####"},
 	'M': {"#.....#", "##...##", "#.#.#.#", "#..#..#", "#.....#", "#.....#", "#.....#"},
+	'N': {"#...#", "##..#", "#.#.#", "#.#.#", "#..##", "#...#", "#...#"},
+	'O': {".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."},
+	'P': {"####.", "#...#", "#...#", "####.", "#....", "#....", "#...."},
+	'Q': {".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"},
 	'R': {"####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"},
+	'S': {".####", "#....", "#....", ".###.", "....#", "....#", "####."},
 	'T': {"#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."},
+	'U': {"#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."},
+	'V': {"#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."},
 	'W': {"#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"},
+	'X': {"#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"},
+	'Y': {"#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."},
+	'Z': {"#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"},
 }
 
 // glyph is one font glyph cut into bit rows: bit x of rows[y] is the pixel at
@@ -89,12 +101,6 @@ func glyphOf(r rune) (glyph, bool) {
 	}
 	g, ok := font[r]
 	return g, ok
-}
-
-// HasGlyph reports whether the font can draw r.
-func HasGlyph(r rune) bool {
-	_, ok := glyphOf(r)
-	return r == ' ' || ok
 }
 
 // TextWidth is the width in cells of s drawn in the display font.

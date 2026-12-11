@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
@@ -168,8 +169,20 @@ func fixtures() []fixture {
 			result: func() view.ResultView { return resultScenario("loss") },
 		},
 		{
-			name: "result-draw", desc: "Result screen after a draw",
+			name: "result-draw", desc: "Result screen after a stalemate",
 			result: func() view.ResultView { return resultScenario("draw") },
+		},
+		{
+			name: "result-resigned", desc: "Result screen after resigning: a loss, in the bad colour",
+			result: func() view.ResultView { return resultScenario("resigned") },
+		},
+		{
+			name: "result-time", desc: "Result screen after the opponent's clock ran out",
+			result: func() view.ResultView { return resultScenario("time") },
+		},
+		{
+			name: "result-agreed", desc: "Result screen after an agreed draw in an untimed game",
+			result: func() view.ResultView { return resultScenario("agreed") },
 		},
 	}
 }
@@ -264,11 +277,11 @@ func defaultBoard() view.BoardView {
 	v.Spectators = 2
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 298000, Active: true, Connected: true,
+		Handle: fixtureHandle, Role: "you · white", ClockMs: 298000, Active: true, Connected: true,
 		Captured: []view.Piece{view.BlackPawn, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "THUNDEROUS KNIGHT #9dm1", Role: "opponent · black", ClockMs: 192000, Connected: true,
+		Handle: "BISHOP", Role: "bot · level 3 · normal", ClockMs: 192000, Connected: true,
 		Captured: []view.Piece{view.WhitePawn, view.WhitePawn, view.WhiteKnight},
 	}
 	return v
@@ -284,8 +297,8 @@ func asBlackBoard() view.BoardView {
 	v.Cursor = at("e4")
 	v.Detail = "Knight f6 selected · 5 moves, 1 capture"
 	v.White.Active, v.Black.Active = false, true
-	v.White.Role, v.Black.Role = "opponent · white", "you · black"
-	v.White.Handle, v.Black.Handle = "THUNDEROUS KNIGHT #9dm1", "IRON BISHOP #7fq3"
+	v.White.Role, v.Black.Role = "bot · level 3 · normal", "you · black"
+	v.White.Handle, v.Black.Handle = "BISHOP", fixtureHandle
 	v.White.ClockMs, v.Black.ClockMs = 192000, 298000
 	return v
 }
@@ -300,6 +313,7 @@ func spectatingBoard() view.BoardView {
 	v.Detail = "You are watching · moves appear as they are played"
 	v.Hints = []component.KeyHint{{Key: "f", Label: "flip"}, {Key: "esc", Label: "dashboard"}, {Key: "?", Label: "help"}}
 	v.White.Role, v.Black.Role = "white", "black"
+	v.White.Handle, v.Black.Handle = "STONE ROOK #2kp8", "THUNDEROUS KNIGHT #9dm1"
 	return v
 }
 
@@ -341,11 +355,11 @@ func promotionBoard() view.BoardView {
 	v.Hints = []component.KeyHint{{Key: "q r b n", Label: "choose"}, {Key: "esc", Label: "cancel"}}
 	v.Moves = ruyLopez()[:9]
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 342000, Active: true, Connected: true,
+		Handle: fixtureHandle, Role: "you · white", ClockMs: 342000, Active: true, Connected: true,
 		Captured: []view.Piece{view.BlackQueen, view.BlackKnight, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "ROOK · LEVEL 4", Role: "bot · black", ClockMs: 378000, Connected: true,
+		Handle: "QUEEN", Role: "bot · level 4 · hard", ClockMs: 378000, Connected: true,
 		Captured: []view.Piece{view.WhiteRook, view.WhitePawn},
 	}
 	return v
@@ -368,7 +382,7 @@ func endgameBoard() view.BoardView {
 	v.Spectators = 1
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", Untimed: true, Connected: true,
+		Handle: fixtureHandle, Role: "you · white", Untimed: true, Connected: true,
 		Captured: []view.Piece{
 			view.BlackQueen, view.BlackRook, view.BlackBishop, view.BlackBishop,
 			view.BlackKnight, view.BlackKnight, view.BlackPawn, view.BlackPawn,
@@ -405,11 +419,11 @@ func mateBoard() view.BoardView {
 	v.Spectators = 4
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 74000, Connected: true,
+		Handle: fixtureHandle, Role: "you · white", ClockMs: 74000, Connected: true,
 		Captured: []view.Piece{view.BlackKnight, view.BlackKnight, view.BlackPawn, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "THUNDEROUS KNIGHT #9dm1", Role: "opponent · black", ClockMs: 0, Connected: false,
+		Handle: "BISHOP", Role: "bot · level 3 · normal", ClockMs: 0, Connected: false,
 		Captured: []view.Piece{view.WhitePawn, view.WhiteKnight},
 	}
 	return v
@@ -433,6 +447,17 @@ func drawOfferBoard() view.BoardView {
 // three long words plus the eight-character fingerprint suffix.
 const longCopyHandle = "THUNDEROUS OBSIDIAN GRANDMASTER #9fd41a2c"
 
+// The fictional player every fixture is about, so that no screen contradicts
+// another: one handle, one record, and a game count that is that record's sum
+// (which is what Profile's "games" and Games' archive count both state). Their
+// opponent in a bot game is BISHOP, level 3.
+const fixtureHandle = "IRON BISHOP #7fq3"
+
+var fixtureRecord = view.RecordLine{Wins: 7, Losses: 2, Draws: 1}
+
+// fixtureGames is how many finished games the player has.
+func fixtureGames() int { return fixtureRecord.Wins + fixtureRecord.Losses + fixtureRecord.Draws }
+
 // shell builds the dashboard chrome every Play/Games/Profile/Help fixture
 // shares: the four numbered tabs with one active, the band's handle and record,
 // and the keys at the foot.
@@ -444,7 +469,7 @@ func shell(active view.Screen, handle string, focused focus.State, hints []compo
 		{ID: "tabs.help", Label: "HELP", Key: "?", Active: active == view.ScreenHelp},
 	}
 	return view.ShellView{
-		Handle: handle, Version: "1.0.0", Record: view.RecordLine{Losses: 2},
+		Handle: handle, Version: "1.0.0", Record: fixtureRecord,
 		Tabs: tabs, Focus: focused, Hints: hints,
 	}
 }
@@ -501,7 +526,7 @@ func freshPlay() view.PlayView {
 		}
 	}
 	return view.PlayView{
-		Shell: shell(view.ScreenPlay, "WINTER GAMBIT #ta6WU",
+		Shell: shell(view.ScreenPlay, fixtureHandle,
 			focus.State{Region: focus.RegionContent, Item: "content.playbot"}, playHints("new game")),
 		PlayBot: component.Control{
 			ID: "content.playbot", Title: "PLAY A BOT",
@@ -575,16 +600,19 @@ func longCopyPlay() view.PlayView {
 // --- Games --------------------------------------------------------------
 
 func freshGames() view.GamesView {
+	// A player with no finished games has an empty record in the band too.
+	sh := shell(view.ScreenGames, fixtureHandle,
+		focus.State{Region: focus.RegionContent, Item: "content.archive"}, dashboardHints())
+	sh.Record = view.RecordLine{}
 	return view.GamesView{
-		Shell: shell(view.ScreenGames, "IRON BISHOP #7fq3",
-			focus.State{Region: focus.RegionContent, Item: "content.archive"}, dashboardHints()),
+		Shell: sh,
 		Archive: component.Control{
-			ID: "content.archive", Title: "ARCHIVE",
-			Description: "No finished games yet.", Focused: true,
+			ID: "content.archive", Title: "ARCHIVE", Focused: true,
+			Description: "Every game is kept move by move. Browsing them arrives in a future release.",
 		},
 		Watch: component.Control{
-			ID: "content.watch", Title: "WATCH LIVE",
-			Description: "Spectate a live game.", Locked: true, Meta: "arrives in a future release",
+			ID: "content.watch", Title: "WATCH LIVE", Locked: true,
+			Description: "Spectate other players' live games.",
 		},
 	}
 }
@@ -599,10 +627,8 @@ func lockedGames() view.GamesView {
 
 func populatedGames() view.GamesView {
 	v := freshGames()
-	v.Archive.Description = "23 finished games."
-	v.Archive.Meta = "FIXTURE DATA"
-	v.Watch.Description = "3 live games right now."
-	v.Watch.Meta = "FIXTURE DATA · arrives in a future release"
+	v.Shell.Record = fixtureRecord
+	v.Finished = fixtureGames()
 	return v
 }
 
@@ -656,12 +682,12 @@ func profileFocus(id string) view.ProfileView {
 
 func baseProfile() view.ProfileView {
 	v := view.ProfileView{
-		Shell: shell(view.ScreenProfile, "IRON BISHOP #7fq3",
+		Shell: shell(view.ScreenProfile, fixtureHandle,
 			focus.State{Region: "profile.board", Item: "profile.board.walnut"}, profileHints()),
-		Handle: "IRON BISHOP #7fq3",
+		Handle: fixtureHandle,
 		Since:  "Nov 2026",
 		Stats: []view.StatLine{
-			{Label: "games", Value: "10"},
+			{Label: "games", Value: strconv.Itoa(fixtureGames())},
 			{Label: "favourite", Value: "3+2 blitz"},
 			{Label: "longest game", Value: "31 moves"},
 		},
@@ -692,7 +718,7 @@ func longCopyProfile() view.ProfileView {
 	v.Shell.Handle = longCopyHandle
 	v.Handle = longCopyHandle
 	v.Stats = []view.StatLine{
-		{Label: "games", Value: "10"},
+		{Label: "games", Value: strconv.Itoa(fixtureGames())},
 		{Label: "favourite", Value: "30s+0 ultra-extremely-long-bullet"},
 		{Label: "longest game", Value: "312 moves"},
 	}
@@ -718,26 +744,39 @@ func bigRecordProfile() view.ProfileView {
 
 func baseHelp() view.HelpView {
 	return view.HelpView{
-		Shell: shell(view.ScreenHelp, "IRON BISHOP #7fq3",
+		Shell: shell(view.ScreenHelp, fixtureHandle,
 			focus.State{Region: focus.RegionFooter, Item: "footer.disconnect"}, dashboardHints()),
-		Sections: []view.HelpSection{
-			{Title: "DASHBOARD NAVIGATION", Lines: []string{
-				"tab / shift+tab move between regions",
-				"arrows move within a region",
-				"enter or space activates the focused control",
-				"? opens this page, esc returns to where you were",
+		Groups: []view.HelpGroup{
+			{Title: "DASHBOARD", Keys: []component.KeyHint{
+				{Key: "1 2 3", Label: "Play, Games, Profile"},
+				{Key: "?", Label: "Help; esc goes back"},
+				{Key: "tab", Label: "next section"},
+				{Key: "shift+tab", Label: "previous section"},
+				{Key: "arrows", Label: "move; on tabs, change tab"},
+				{Key: "enter", Label: "choose the focused card"},
+				{Key: "mouse", Label: "click any card or tab"},
+				{Key: "esc", Label: "close a dialog, go back"},
+				{Key: "q", Label: "leave GAMBIT"},
 			}},
-			{Title: "GAMEPLAY", Lines: []string{
-				"arrows move the cursor, enter picks a piece up and drops it",
-				"type a move in algebraic notation and press enter",
-				"f flips the board, d offers a draw, r resigns",
+			{Title: "GAMEPLAY", Keys: []component.KeyHint{
+				{Key: "arrows", Label: "move the cursor"},
+				{Key: "enter", Label: "pick up, then put down"},
+				{Key: "mouse", Label: "click a piece, then where"},
+				{Key: "/", Label: "type a move: e4, Nf3, O-O"},
+				{Key: "f", Label: "flip the board"},
+				{Key: "d", Label: "offer a draw"},
+				{Key: "y n", Label: "answer a draw offer"},
+				{Key: "r", Label: "resign"},
+				{Key: "esc", Label: "back to Play (clock runs)"},
+				{Key: "q", Label: "leave GAMBIT"},
 			}},
 		},
-		Version: "1.0.0",
+		Version: "1.0.0", Build: "RELEASE", RTT: "Terminal RTT: 14 ms",
+		ReleaseNotes: "github.com/MyNameIs-Nigel/ssh-chess/releases",
 		Disconnect: component.Control{
 			ID: "footer.disconnect", Title: "DISCONNECT",
-			Description: "End this session and return to the arcade lobby.",
-			Variant:     component.Danger, Focused: true,
+			Description: "end this session, back to the arcade lobby",
+			Shortcut:    "q", Variant: component.Danger, Focused: true,
 		},
 	}
 }
@@ -745,10 +784,9 @@ func baseHelp() view.HelpView {
 func longCopyHelp() view.HelpView {
 	v := baseHelp()
 	v.Shell.Handle = longCopyHandle
-	v.Sections = append(v.Sections, view.HelpSection{
-		Title: "MORE", Lines: []string{strings.Repeat("Extra help copy that keeps going well past one page. ", 12)},
-	})
-	v.Offset = 4
+	v.Version, v.Build = "dev", "DEV BUILD"
+	v.RTT = "Terminal RTT: unavailable"
+	v.Groups[1].Keys[3].Label = strings.Repeat("a label that keeps going well past its column ", 3)
 	return v
 }
 
@@ -809,7 +847,7 @@ func setupScenario(focusedID string) view.SetupView {
 	}
 	f := focus.State{Region: focus.RegionContent, Item: focus.ID(focusedID)}
 	return view.SetupView{
-		Shell:     shell(view.ScreenSetup, "WINTER GAMBIT #ta6WU", f, setupHints()),
+		Shell:     shell(view.ScreenSetup, fixtureHandle, f, setupHints()),
 		Opponents: opponents, Times: times, Colours: colours,
 		Summary: view.SetupSummary{
 			Line:   "Normal bot · 3+2 blitz · you play white",
@@ -819,38 +857,67 @@ func setupScenario(focusedID string) view.SetupView {
 	}
 }
 
-// resultScenario builds the boxed-action Result screen for a win, a loss or
-// a draw, reusing an existing position fixture's board for the final
-// position — a result screen only needs a plausible finished-looking board,
-// not a position that is itself the fixture of record.
+// resultHints are the keys of the result screen, as the model builds them.
+func resultHints() []component.KeyHint {
+	return []component.KeyHint{
+		{Key: "↑↓", Label: "choose"}, {Key: "enter", Label: "select"}, {Key: "r", Label: "rematch"},
+		{Key: "n", Label: "new game"}, {Key: "esc", Label: "play"}, {Key: "?", Label: "help"},
+	}
+}
+
+// resultActions are the three cards under a result, with REMATCH focused.
+func resultActions() []component.Control {
+	return []component.Control{
+		{ID: "result.rematch", Title: "REMATCH", Description: "colours swapped, same bot and clock", Shortcut: "r", Variant: component.Primary, Focused: true},
+		{ID: "result.new", Title: "NEW GAME", Description: "pick another bot, or another clock", Shortcut: "n"},
+		{ID: "result.dashboard", Title: "BACK TO PLAY", Shortcut: "esc"},
+	}
+}
+
+// resultScenario builds the game-over screen for how a game can end: "win" and
+// "loss" by checkmate, "draw" by stalemate, "resigned" (a loss), "time" (a win
+// on the clock) and "agreed" (an untimed draw). A result only needs a plausible
+// finished board, not a position that is itself the fixture of record.
 func resultScenario(kind string) view.ResultView {
-	baseName := "mate"
-	if kind == "draw" {
-		baseName = "default"
-	}
-	base, _ := fixtureByName(baseName)
-	b := base.board()
+	b := mateBoard()
 	b.Status, b.Detail, b.Hints = "", "", nil
-	headline, detail := base.headline, base.detail
+	v := view.ResultView{
+		Board: b, Outcome: view.OutcomeWin, Headline: "CHECKMATE",
+		Verdict: "You win with white in 31 moves.", Detail: "Qxf7# was checkmate.",
+		Opponent: "Bishop · level 3", TimeControl: "3+2 blitz", YourMs: 42600, TheirMs: 118100,
+		Record: fixtureRecord,
+		Saved:  true, Actions: resultActions(), Hints: resultHints(),
+	}
 	switch kind {
-	case "win":
-		headline, detail = "CHECKMATE — YOU WIN", "by checkmate on move 31"
 	case "loss":
-		headline, detail = "CHECKMATE — YOU LOSE", "by checkmate on move 40"
-		b.CheckAt = at("e1")
+		v.Board.CheckAt, v.Board.LastFrom, v.Board.LastTo = at("e1"), at("c5"), at("b4")
+		v.Board.White.ClockMs, v.Board.Black.ClockMs = 31200, 8400
+		v.Outcome, v.Verdict, v.Detail = view.OutcomeLoss, "You lose with white in 40 moves.", "Bb4# was checkmate."
+		v.YourMs, v.TheirMs = 31200, 8400
 	case "draw":
-		headline, detail = "DRAW — AGREED", "by agreement on move 24"
+		b := defaultBoard()
+		b.Status, b.Detail, b.Hints = "", "", nil
+		b.Selected, b.LegalTo, b.Cursor, b.CheckAt = -1, nil, -1, -1
+		v.Board = b
+		v.Outcome, v.Headline = view.OutcomeDraw, "STALEMATE"
+		v.Verdict, v.Detail = "Drawn with white in 24 moves.", "No legal move, and no check."
+		v.YourMs, v.TheirMs = 298000, 192000
+	case "resigned":
+		v.Board.CheckAt = -1
+		v.Outcome, v.Headline = view.OutcomeLoss, "RESIGNED"
+		v.Verdict, v.Detail = "You lose with white in 17 moves.", "You resigned."
+	case "time":
+		v.Board.CheckAt = -1
+		v.Headline = "TIME"
+		v.Verdict, v.Detail = "You win with white in 22 moves.", "Bishop's clock ran out."
+		v.YourMs, v.TheirMs = 74000, 0
+	case "agreed":
+		v.Board.CheckAt = -1
+		v.Outcome, v.Headline = view.OutcomeDraw, "DRAW"
+		v.Verdict, v.Detail = "Drawn with white in 24 moves.", "Both sides agreed to a draw."
+		v.TimeControl, v.Untimed = "untimed", true
 	}
-	return view.ResultView{
-		Board: b, Headline: headline, Detail: detail,
-		Record: view.RecordLine{Wins: 12, Losses: 8, Draws: 3},
-		Actions: []component.Control{
-			{ID: "result.rematch", Title: "REMATCH", Description: "Same opponent and time, colours swapped.",
-				Variant: component.Primary, Focused: true},
-			{ID: "result.archive", Title: "ARCHIVE", Description: "Archive browsing arrives in a future release.", Locked: true},
-			{ID: "result.dashboard", Title: "DASHBOARD", Description: "Back to Play."},
-		},
-	}
+	return v
 }
 
 // --- Dialogs --------------------------------------------------------------
@@ -862,32 +929,45 @@ func resultScenario(kind string) view.ResultView {
 // registerBoardHitboxes' caller adds), so there is no modal DialogView left
 // to preview for it.
 var dialogKinds = []string{
-	"gameplay-help", "resign", "promotion", "locked", "error", "disconnect",
+	"gameplay-help", "resign", "promotion", "locked", "archive", "error", "disconnect",
 }
 
-// dialogViewFor builds the DialogView for one -dialog kind.
+// dialogViewFor builds the DialogView for one -dialog kind, as the live model
+// builds it.
 func dialogViewFor(kind string) (view.DialogView, bool) {
+	closeBtn := []component.Control{{ID: "dialog.close", Title: "CLOSE", Shortcut: "esc", Focused: true}}
 	switch kind {
 	case "gameplay-help":
 		return view.DialogView{
 			Title: "GAMEPLAY HELP", Variant: component.Ordinary,
-			Body: "Arrows move the cursor. Enter picks a piece up and drops it. " +
-				"Type a move in algebraic notation and press enter to submit it.",
-			Actions: []component.Control{{ID: "dialog.close", Title: "CLOSE", Focused: true}},
+			Body: "Terminal RTT: 14 ms",
+			Keys: []component.KeyHint{
+				{Key: "arrows", Label: "move the cursor"},
+				{Key: "enter", Label: "pick up, then put down"},
+				{Key: "mouse", Label: "click a piece, then where"},
+				{Key: "/", Label: "type a move: e4, Nf3, O-O"},
+				{Key: "f", Label: "flip the board"},
+				{Key: "d", Label: "offer a draw"},
+				{Key: "y n", Label: "answer a draw offer"},
+				{Key: "r", Label: "resign"},
+				{Key: "esc", Label: "back to Play (clock runs)"},
+				{Key: "q", Label: "leave GAMBIT"},
+			},
+			Actions: closeBtn,
 		}, true
 	case "resign":
 		return view.DialogView{
 			Title: "RESIGN?", Variant: component.Danger,
 			Body: "Your opponent will win. This cannot be undone.",
 			Actions: []component.Control{
-				{ID: "dialog.cancel", Title: "CANCEL", Focused: true},
-				{ID: "dialog.resign", Title: "RESIGN", Variant: component.Danger},
+				{ID: "dialog.cancel", Title: "CANCEL", Shortcut: "esc", Focused: true},
+				{ID: "dialog.resign", Title: "RESIGN", Shortcut: "y", Variant: component.Danger},
 			},
 		}, true
 	case "promotion":
 		return view.DialogView{
 			Title: "PROMOTE PAWN", Variant: component.Ordinary,
-			Body: "Choose a piece for b7-b8.",
+			Body: "Choose a piece.",
 			Actions: []component.Control{
 				{ID: "dialog.queen", Title: "QUEEN", Shortcut: "q", Variant: component.Primary, Focused: true},
 				{ID: "dialog.rook", Title: "ROOK", Shortcut: "r"},
@@ -898,28 +978,30 @@ func dialogViewFor(kind string) (view.DialogView, bool) {
 		}, true
 	case "locked":
 		return view.DialogView{
-			Title: "MULTIPLAYER — LOCKED", Variant: component.Ordinary,
-			Body: "Multiplayer arrives in a future release. It will offer a quick match against the next " +
-				"available player, a challenge you can send a specific opponent, and a friend " +
-				"code you can share directly. None of that exists yet — this explains what is " +
-				"coming rather than pretending the button does nothing.",
-			Actions: []component.Control{{ID: "dialog.close", Title: "CLOSE", Focused: true}},
+			Title: "MULTIPLAYER", Badge: "IN BETA", Variant: component.Warning,
+			Body: "Multiplayer arrives in a future release: a quick match against the next player, " +
+				"challenges, and friend codes. Today there are the bots.",
+			Actions: closeBtn,
+		}, true
+	case "archive":
+		return view.DialogView{
+			Title: "ARCHIVE", Variant: component.Ordinary,
+			Body:    "23 finished games, kept move by move. Browsing them and exporting PGN arrive in a future release.",
+			Actions: closeBtn,
 		}, true
 	case "error":
 		return view.DialogView{
 			Title: "PROBLEM", Variant: component.Danger,
-			Body: "The connection to the match actor was lost while your move was in flight. " +
-				"Nothing has been changed on the board — reconnect and the current position " +
-				"will still be there.",
-			Actions: []component.Control{{ID: "dialog.close", Title: "CLOSE", Focused: true}},
+			Body:    "Something went wrong. Your game state has not changed.",
+			Actions: closeBtn,
 		}, true
 	case "disconnect":
 		return view.DialogView{
 			Title: "DISCONNECT?", Variant: component.Danger,
 			Body: "Disconnect? This game and its clock will continue. You can resume with the same SSH key.",
 			Actions: []component.Control{
-				{ID: "dialog.cancel", Title: "CANCEL", Focused: true},
-				{ID: "dialog.disconnect", Title: "DISCONNECT", Variant: component.Danger},
+				{ID: "dialog.cancel", Title: "CANCEL", Shortcut: "esc", Focused: true},
+				{ID: "dialog.disconnect", Title: "DISCONNECT", Shortcut: "y", Variant: component.Danger},
 			},
 		}, true
 	}

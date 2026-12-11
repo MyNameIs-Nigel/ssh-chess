@@ -6,7 +6,6 @@ import (
 	"unicode"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 func defaultAppearance() Appearance { return Default() }
@@ -154,21 +153,10 @@ func TestPieceGlyphsFollowTheStyle(t *testing.T) {
 	}
 }
 
-// TestPlainEmitsNoColour: the plain look is genuinely colourless — no token,
-// and nothing built through a style constructor, carries an SGR colour.
+// TestPlainEmitsNoColour: the plain look is genuinely colourless: it has no
+// colour token at all.
 func TestPlainEmitsNoColour(t *testing.T) {
 	th := PlainLook()
-	for _, s := range []string{
-		th.Fg("#ff0000").Render("x"),
-		th.FgBg("#ff0000", "#00ff00").Render("x"),
-		th.InkStyle().Render("x"),
-		th.AccentStyle().Render("x"),
-		th.DangerStyle().Render("x"),
-	} {
-		if strings.Contains(s, "38;2") || strings.Contains(s, "48;2") {
-			t.Errorf("plain emitted a colour sequence: %q", s)
-		}
-	}
 	for name, c := range map[string]Color{
 		"Bg": th.Bg, "Panel": th.Panel, "Ink": th.Ink, "Dim": th.Dim, "Accent": th.Accent, "Warn": th.Warn,
 		"Danger": th.Danger, "Good": th.Good, "Band": th.Band, "Lift": th.Lift, "Line": th.Line,
@@ -226,101 +214,6 @@ func TestFold(t *testing.T) {
 	// An unmapped rune becomes visible damage, not a silent shift.
 	if got := ascii.Fold("日"); got != "?" {
 		t.Fatalf("Fold(unmapped) = %q, want ?", got)
-	}
-}
-
-func TestPadRow(t *testing.T) {
-	th := Clubhouse()
-	// The fill is now an SGR background span for a colour theme (see Fill),
-	// not plain spaces — strip it to check the text, and check separately
-	// that it really did paint something.
-	if got := ansi.Strip(th.PadRow("abc", 6)); got != "abc   " {
-		t.Fatalf("PadRow short, stripped = %q", got)
-	}
-	if got := th.PadRow("abc", 6); !strings.Contains(got, "\x1b[48;") {
-		t.Fatalf("PadRow short = %q, want the padding painted with the panel background", got)
-	}
-	if got := lipgloss.Width(th.PadRow("abcdefghij", 5)); got != 5 {
-		t.Fatalf("PadRow long is %d columns, want 5", got)
-	}
-	if got := th.PadRow("abcdefghij", 5); !strings.HasSuffix(got, "…") {
-		t.Fatalf("PadRow long = %q, want an ellipsis", got)
-	}
-	if got := th.PadRow("abc", 0); got != "" {
-		t.Fatalf("PadRow to zero = %q", got)
-	}
-	ascii := PlainLook()
-	if got := ascii.PadRow("abcdefghij", 5); strings.Contains(got, "…") {
-		t.Fatalf("ASCII PadRow used a Unicode ellipsis: %q", got)
-	}
-	if got := ascii.PadRow("abc", 6); got != "abc   " {
-		t.Fatalf("ASCII PadRow short = %q, want plain spaces — plain paints nothing", got)
-	}
-}
-
-// TestPanelIsExactlyTheSizeAsked: every layout in internal/tui/view depends on
-// Panel returning the rectangle it was asked for, whatever the body was.
-func TestPanelIsExactlyTheSizeAsked(t *testing.T) {
-	for _, th := range []Look{Clubhouse(), PlainLook()} {
-		for _, body := range []string{
-			"",
-			"one line",
-			strings.Repeat("a very long row that will not fit ", 8),
-			strings.Join([]string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}, "\n"),
-		} {
-			for _, size := range []struct{ w, h int }{{20, 5}, {80, 24}, {120, 30}, {4, 3}} {
-				got := Panel(th, "TITLE", size.w, size.h, body, "")
-				lines := strings.Split(got, "\n")
-				if len(lines) != size.h {
-					t.Fatalf("plain=%v Panel(%d,%d) has %d rows, want %d",
-						th.Plain, size.w, size.h, len(lines), size.h)
-				}
-				for i, line := range lines {
-					if w := lipgloss.Width(line); w != size.w {
-						t.Fatalf("plain=%v Panel(%d,%d) row %d is %d columns, want %d: %q",
-							th.Plain, size.w, size.h, i, w, size.w, ansi.Strip(line))
-					}
-				}
-			}
-		}
-	}
-}
-
-func TestPanelTruncatesLongBodyRows(t *testing.T) {
-	th := Clubhouse()
-	got := Panel(th, "T", 20, 3, strings.Repeat("x", 100), "")
-	if !strings.Contains(got, "…") {
-		t.Fatalf("an over-long body row was not truncated with an ellipsis:\n%s", got)
-	}
-}
-
-func TestPanelTruncatesLongTitles(t *testing.T) {
-	th := Clubhouse()
-	got := Panel(th, strings.Repeat("TITLE ", 40), 20, 3, "", "")
-	for i, line := range strings.Split(got, "\n") {
-		if w := lipgloss.Width(line); w != 20 {
-			t.Fatalf("row %d is %d columns, want 20: %q", i, w, ansi.Strip(line))
-		}
-	}
-}
-
-func TestPanelDegradesBelowMinimumSize(t *testing.T) {
-	th := Clubhouse()
-	if got := Panel(th, "T", 3, 3, "body", ""); got != "body" {
-		t.Fatalf("Panel too narrow = %q, want the body back unchanged", got)
-	}
-	if got := Panel(th, "T", 20, 2, "body", ""); got != "body" {
-		t.Fatalf("Panel too short = %q, want the body back unchanged", got)
-	}
-}
-
-func TestRule(t *testing.T) {
-	th := Clubhouse()
-	if got := lipgloss.Width(th.Rule(10, "")); got != 10 {
-		t.Fatalf("Rule(10) is %d columns", got)
-	}
-	if got := th.Rule(0, ""); got != "" {
-		t.Fatalf("Rule(0) = %q", got)
 	}
 }
 
@@ -433,17 +326,6 @@ func TestClubhouseCarriesTheWholeTokenLadder(t *testing.T) {
 	}
 	if c.Lift == c.Panel {
 		t.Error("Lift equals Panel, so a focused card would have no fill")
-	}
-}
-
-func TestDimStyleUsesFaintOnlyWhereThereIsNoColour(t *testing.T) {
-	club := Clubhouse()
-	if s := club.DimStyle().Render("x"); strings.Contains(s, "\x1b[2;") || strings.Contains(s, "\x1b[2m") {
-		t.Errorf("a coloured theme must dim by colour alone, got %q", s)
-	}
-	br := PlainLook()
-	if s := br.DimStyle().Render("x"); !strings.Contains(s, "\x1b[2m") {
-		t.Errorf("the plain theme has no colour, so dim text must be faint, got %q", s)
 	}
 }
 

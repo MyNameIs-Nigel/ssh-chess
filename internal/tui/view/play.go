@@ -130,12 +130,29 @@ func resumeHeightsFor(sp playSpec) []int {
 // between one bot and the next.
 type botVariant struct{ h, stride int }
 
-func botVariantsFor(n int) []botVariant {
+func botVariantsFor(n int, plain bool) []botVariant {
 	var out []botVariant
 	if n > 0 {
 		out = append(out, botVariant{4*n + 4, 4}, botVariant{4*n + 3, 4})
 	}
-	return append(out, botVariant{8, 0}, botVariant{7, 0}, botVariant{4, 0})
+	out = append(out, botVariant{8, 0}, botVariant{7, 0})
+	if plain {
+		// Plain tokens are boxes, and a box on the card's last row would touch the
+		// card's border and double it: every variant with boxes gets a row of air.
+		for i := range out {
+			out[i].h++
+		}
+	}
+	return append(out, botVariant{4, 0})
+}
+
+// plainTokenAir is the row a plain card keeps between its token boxes and its
+// bottom border.
+func plainTokenAir(plain bool, tokenRows int) int {
+	if plain && tokenRows >= 3 {
+		return 1
+	}
+	return 0
 }
 
 // PlayHasLadder reports whether the Play page at w by h lists the bots as a
@@ -229,6 +246,9 @@ func layoutPlay(r shellRects, sp playSpec) playRects {
 		total += rh + 1
 	}
 	top := page.Y + max(0, page.H-total+1)/2
+	if sp.Plain {
+		top = page.Y + max(1, (page.H-total)/2)
+	}
 	y := top
 	if hasResume {
 		pr.Resume = canvas.Rect{X: leftX, Y: y, W: leftW, H: rh}
@@ -258,7 +278,14 @@ func pickPlayHeights(rows int, sp playSpec) (resume int, bot botVariant, multi i
 	if hasResume {
 		resumes = resumeHeightsFor(sp)
 	}
-	bots := botVariantsFor(sp.Bots)
+	bots := botVariantsFor(sp.Bots, sp.Plain)
+	// Cards stand clear of the rules above and below the page: a row of air at
+	// each end in plain mode, where a border beside a rule would double it, and
+	// at least the one above elsewhere.
+	air := 1
+	if sp.Plain {
+		air = 2
+	}
 	// Resume is the card to thin first, then the bots, then Multiplayer: the
 	// page keeps a ladder or a thumbnail only if it fits beside the others.
 	for _, rh := range resumes {
@@ -268,7 +295,7 @@ func pickPlayHeights(rows int, sp playSpec) (resume int, bot botVariant, multi i
 				if hasResume {
 					total += rh + 1
 				}
-				if total+1 <= rows {
+				if total+air <= rows {
 					return rh, bv, mh
 				}
 			}
@@ -309,11 +336,11 @@ func layoutHero(region canvas.Rect) heroRects {
 	return hr
 }
 
-// RenderPlay draws the Play tab: the shell, a column of cards (Resume when
+// PaintPlay paints the Play tab: the shell, a column of cards (Resume when
 // there is a game, Play a Bot, Multiplayer) and the hero beside it.
-func RenderPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
+func PaintPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) Frame {
 	r := optionalRegistry(reg)
-	return renderDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
+	return paintDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
 		pr := layoutPlay(sr, specOf(v, a.Plain()))
 		p := playPainter{cv: cv, a: a, v: v, s: canvas.StylesFor(a.Look), reg: r}
 		if v.Resume != nil {
@@ -501,11 +528,13 @@ func (p playPainter) bot(r canvas.Rect, tokenRows, ladder int) {
 		return
 	}
 	t := p.a.Look
+	// h is the card's height without the air a plain card keeps under its boxes.
 	// With room the copy is a line of its own and a row of air separates it from
 	// the pieces; in a shorter card it moves up beside the title.
-	inline := r.H < 8
+	h := r.H - plainTokenAir(p.cv.Plain(), tokenRows)
+	inline := h < 8
 	if ladder > 0 {
-		inline = r.H < 4*len(p.v.Bots)+4
+		inline = h < 4*len(p.v.Bots)+4
 	}
 	tokenY := body.Y + 2
 	if inline {

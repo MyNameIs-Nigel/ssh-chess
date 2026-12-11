@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/sprite"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
@@ -247,7 +248,7 @@ func TestHitboxesMatchWhatWasDrawn(t *testing.T) {
 			if reg.Len() != 64 {
 				t.Fatalf("registered %d boxes, want 64", reg.Len())
 			}
-			cv := canvas.FromANSI(out, size.w, size.h)
+			cv := canvastest.FromANSI(out, size.w, size.h)
 			bx, by, g := boardOriginOf(t, a, v, size.w, size.h)
 
 			// The rank label beside the first row is the top rank.

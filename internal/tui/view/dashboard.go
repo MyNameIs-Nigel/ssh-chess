@@ -66,63 +66,66 @@ func (s Screen) Description() string {
 	return ""
 }
 
-// Render dispatches to the renderer for one first-class screen. It is the
+// Paint dispatches to the painter for one first-class screen. It is the
 // gallery's entry point; the live TUI calls the typed functions directly.
 //
 // A mismatched view struct is an error rather than a panic: the gallery is a
 // developer tool and a clear message beats a stack trace.
-func Render(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.Registry) (string, error) {
+func Paint(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.Registry) (Frame, error) {
+	mismatch := func(want string) (Frame, error) {
+		return Frame{}, fmt.Errorf("screen %q needs a %s, got %T", screen, want, v)
+	}
 	switch screen {
 	case ScreenPlay:
 		pv, ok := v.(PlayView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a PlayView, got %T", screen, v)
+			return mismatch("PlayView")
 		}
-		return RenderPlay(pv, a, w, h, reg...), nil
+		return PaintPlay(pv, a, w, h, reg...), nil
 	case ScreenGames:
 		gv, ok := v.(GamesView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a GamesView, got %T", screen, v)
+			return mismatch("GamesView")
 		}
-		return RenderGames(gv, a, w, h, reg...), nil
+		return PaintGames(gv, a, w, h, reg...), nil
 	case ScreenProfile:
 		pv, ok := v.(ProfileView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a ProfileView, got %T", screen, v)
+			return mismatch("ProfileView")
 		}
-		return RenderProfile(pv, a, w, h, reg...), nil
+		return PaintProfile(pv, a, w, h, reg...), nil
 	case ScreenHelp:
 		hv, ok := v.(HelpView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a HelpView, got %T", screen, v)
+			return mismatch("HelpView")
 		}
-		return RenderHelp(hv, a, w, h, reg...), nil
+		return PaintHelp(hv, a, w, h, reg...), nil
 	case ScreenSetup:
 		sv, ok := v.(SetupView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a SetupView, got %T", screen, v)
+			return mismatch("SetupView")
 		}
-		return RenderSetup(sv, a, w, h, reg...), nil
+		return PaintSetup(sv, a, w, h, reg...), nil
 	case ScreenBoard:
 		bv, ok := v.(BoardView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a BoardView, got %T", screen, v)
+			return mismatch("BoardView")
 		}
-		return RenderBoard(bv, a, w, h, reg...), nil
+		return PaintBoard(bv, a, w, h, reg...), nil
 	case ScreenResult:
 		rv, ok := v.(ResultView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a ResultView, got %T", screen, v)
+			return mismatch("ResultView")
 		}
-		return RenderResult(rv, a, w, h, reg...), nil
+		return PaintResult(rv, a, w, h, reg...), nil
 	case ScreenSprites:
 		sv, ok := v.(SpriteSheetView)
 		if !ok {
-			return "", fmt.Errorf("screen %q needs a SpriteSheetView, got %T", screen, v)
+			return mismatch("SpriteSheetView")
 		}
-		return RenderSpriteSheet(sv, a, w, h, reg...), nil
+		return PaintSpriteSheet(sv, a, w, h, reg...), nil
 	}
-	return "", fmt.Errorf("unknown screen %q", screen)
+	return Frame{}, fmt.Errorf("unknown screen %q", screen)
 }
 
 // ShellView is the dashboard chrome shared by Play, Games, Profile, Help and setup:
@@ -146,55 +149,6 @@ type ShellView struct {
 	Hints []component.KeyHint
 }
 
-// GamesView is the Games tab: Archive and Watch Live, both honest about
-// their current availability rather than fabricating counts.
-type GamesView struct {
-	Shell   ShellView
-	Archive component.Control
-	Watch   component.Control
-}
-
-// HelpSection is one block of Help prose: a heading and its body lines,
-// already wrapped by the caller's fixture data (the renderer only pads and
-// truncates, it does not reflow prose across a heading boundary).
-type HelpSection struct {
-	Title string
-	Lines []string
-}
-
-// HelpView is the Help tab: navigation and gameplay summaries, version/
-// support data and a boxed Disconnect action.
-type HelpView struct {
-	Shell    ShellView
-	Sections []HelpSection
-	Version  string
-
-	// Support is "" when no canonical support destination exists yet — the
-	// renderer says so rather than inventing an address (00-ux-vision "no
-	// support address is invented").
-	Support    string
-	Disconnect component.Control
-	// Offset is how many lines of the combined section body have already
-	// scrolled past the top of the viewport, for content too long to fit.
-	// The renderer shows a position indicator whenever the content does not
-	// fit in one draw regardless of Offset — this only shifts which lines
-	// are visible.
-	Offset int
-}
-
-// ResultView is the redesigned game-over screen: the final board, the
-// outcome, the player's record and semantic boxed actions —
-// result.rematch, result.archive and result.dashboard, per 00-ux-vision.
-// redesign/05 rewired the live Bubble Tea model onto this type in place of
-// the old menu-item-based one.
-type ResultView struct {
-	Board    BoardView
-	Headline string
-	Detail   string
-	Record   RecordLine
-	Actions  []component.Control
-}
-
 // DialogView is a modal — help, confirmation, promotion, a locked
 // explanation, an error, or a setup chooser — composited over any suitable
 // base screen. It is a thin, orthogonal wrapper around component.Dialog: the
@@ -202,8 +156,12 @@ type ResultView struct {
 // whatever -screen chose, rather than every base screen owning its own
 // dialog fields.
 type DialogView struct {
-	Title   string
+	Title string
+	// Badge is a quiet label at the right of the title row ("IN BETA"), Body the
+	// message, and Keys rows of a key and what it does, under it.
+	Badge   string
 	Body    string
+	Keys    []component.KeyHint
 	Variant component.Variant
 	Actions []component.Control
 
@@ -213,6 +171,14 @@ type DialogView struct {
 	// for the promotion chooser; a dialog that sets neither is unchanged.
 	Pieces       []Piece
 	ActionHeight int
+}
+
+// component is the modal as the component package draws it.
+func (d DialogView) component() component.Dialog {
+	return component.Dialog{
+		Title: d.Title, Badge: d.Badge, Body: d.Body, Keys: d.Keys, Variant: d.Variant,
+		Actions: d.Actions, ActionHeight: d.ActionHeight,
+	}
 }
 
 // PromotionActionHeight is the height of a promotion choice: its border, the

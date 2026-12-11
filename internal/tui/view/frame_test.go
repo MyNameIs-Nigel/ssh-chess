@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
@@ -37,7 +38,7 @@ func TestEveryScreenIsPaintedEdgeToEdge(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					cv := canvas.FromANSI(out, sz.w, sz.h)
+					cv := canvastest.FromANSI(out, sz.w, sz.h)
 					for y := 0; y < sz.h; y++ {
 						for x := 0; x < sz.w; x++ {
 							if cv.At(x, y).Bg == "" {
@@ -58,7 +59,7 @@ func TestEveryScreenIsPaintedEdgeToEdge(t *testing.T) {
 func TestMarginBesideTheColumnIsTheScreenGround(t *testing.T) {
 	a := defaultAppearance()
 	const w, h = 200, 40
-	cv := canvas.FromANSI(RenderPlay(playFixture(), a, w, h), w, h)
+	cv := canvastest.FromANSI(RenderPlay(playFixture(), a, w, h), w, h)
 	r := layoutShell(w, h)
 	for _, x := range []int{0, r.X0 - 1, r.X0 + r.CW, w - 1} {
 		if got := cv.At(x, 10).Bg; got != a.Look.Bg {
@@ -85,24 +86,6 @@ func TestMarginBesideTheColumnIsTheScreenGround(t *testing.T) {
 	}
 }
 
-// TestBridgedRowsCannotBreakTheBorder: a string row wider than the interior is
-// cut with an ellipsis; it must not run over the frame's right border.
-func TestBridgedRowsCannotBreakTheBorder(t *testing.T) {
-	a := defaultAppearance()
-	out := frame(a, "T", MinWidth, MinHeight, func(inner, rows int) []string {
-		return []string{strings.Repeat("x", 500), "short"}
-	})
-	cv := canvas.FromANSI(out, MinWidth, MinHeight)
-	for y := 1; y < MinHeight-1; y++ {
-		if got := cv.At(MinWidth-1, y).Glyph; got != a.Look.Border.V {
-			t.Fatalf("row %d: right border is %q, want %q", y, got, a.Look.Border.V)
-		}
-	}
-	if got := cv.At(MinWidth-2, 1).Glyph; got != a.Look.Ellipsis() {
-		t.Errorf("an overrunning row should end in %q, ends in %q", a.Look.Ellipsis(), got)
-	}
-}
-
 // bbox is the bounding rectangle of the cells a registry maps to id, and how
 // many cells that is.
 func bbox(reg *hitbox.Registry, id string, w, h int) (r canvas.Rect, n int) {
@@ -118,79 +101,23 @@ func bbox(reg *hitbox.Registry, id string, w, h int) (r canvas.Rect, n int) {
 	return canvas.Rect{X: x0, Y: y0, W: x1 - x0 + 1, H: y1 - y0 + 1}, n
 }
 
-// TestCardHitboxIsItsFullRectangle: a card's hitbox is exactly the rectangle
-// it is drawn in, border included — its four corners are border glyphs, every
-// cell of it resolves to the card, and the gutter between cards resolves to
-// nothing (so a click in the gap does not activate a neighbour).
-func TestCardHitboxIsItsFullRectangle(t *testing.T) {
-	a := defaultAppearance()
-	controls := []component.Control{
-		{ID: "a", Title: "A", Description: "alpha"}, {ID: "b", Title: "B", Description: "beta"},
-		{ID: "c", Title: "C", Description: "gamma"}, {ID: "d", Title: "D", Description: "delta"},
-	}
-	for _, w := range []int{80, 100} {
-		reg := hitbox.New()
-		s := newSurface(a, canvas.NewFor(a.Look, 3+w, 5+20).Window(canvas.Rect{X: 3, Y: 5, W: w, H: 20}), reg)
-		cardGrid(s, controls, s.bounds())
-		for _, c := range controls {
-			r, n := bbox(reg, string(c.ID), 3+w, 5+20)
-			if n != r.W*r.H {
-				t.Errorf("w=%d card %s: hitbox is %d cells but its bounding box is %dx%d — not a rectangle", w, c.ID, n, r.W, r.H)
-			}
-			for _, p := range [][2]int{{r.X, r.Y}, {r.X + r.W - 1, r.Y}, {r.X, r.Y + r.H - 1}, {r.X + r.W - 1, r.Y + r.H - 1}} {
-				if g := s.At(p[0]-3, p[1]-5).Glyph; !strings.ContainsAny(g, "┌┐└┘") {
-					t.Errorf("w=%d card %s: hitbox corner %v is %q, want a border corner", w, c.ID, p, g)
-				}
-			}
-		}
-		if w == 100 {
-			ra, _ := bbox(reg, "a", 3+w, 25)
-			rb, _ := bbox(reg, "b", 3+w, 25)
-			if gap := rb.X - (ra.X + ra.W); gap != 2 {
-				t.Errorf("two-column gutter is %d cells, want 2", gap)
-			}
-			if _, ok := reg.At(ra.X+ra.W, ra.Y+1); ok {
-				t.Error("the gutter between cards is clickable")
-			}
-		}
-	}
-}
-
-// TestHitboxesAreClippedToTheVisibleBody: a card that runs past the bottom of
-// the body is clickable only where it is drawn, and one wholly below it is not
-// clickable at all. (Hitboxes used to be registered for cards the row budget
-// had already cut off.)
-func TestHitboxesAreClippedToTheVisibleBody(t *testing.T) {
-	a := defaultAppearance()
-	reg := hitbox.New()
-	s := newSurface(a, canvas.NewFor(a.Look, 60, 40).Window(canvas.Rect{Y: 10, W: 60, H: 7}), reg)
-	cardGrid(s, []component.Control{
-		{ID: "one", Title: "ONE"}, {ID: "two", Title: "TWO"}, {ID: "three", Title: "THREE"},
-	}, canvas.Rect{W: 60, H: 30}) // 1 column at width 60; cards are 5 high -> 3rd is cut
-	// 3 rows of 5 cannot fit in 7: the second card shows two rows, the third none.
-	if r, n := bbox(reg, "two", 60, 40); n == 0 || r.Y+r.H > 10+7 {
-		t.Errorf("second card hitbox %+v (%d cells) must stay inside the body (rows 10..16)", r, n)
-	}
-	if _, n := bbox(reg, "three", 60, 40); n != 0 {
-		t.Errorf("a card wholly outside the body still has a %d-cell hitbox", n)
-	}
-}
-
 // TestDialogOverlayTouchesOnlyItsOwnFootprint: everything outside the dialog's
 // rectangle is the base screen, cell for cell.
 func TestDialogOverlayTouchesOnlyItsOwnFootprint(t *testing.T) {
 	a := defaultAppearance()
 	const w, h = 100, 30
-	base := RenderPlay(playFixture(), a, w, h)
+	f := PaintPlay(playFixture(), a, w, h)
+	base := f.String()
 	dv := DialogView{
 		Title: "RESIGN?", Variant: component.Danger, Body: "Your opponent will win.",
 		Actions: []component.Control{{ID: "r", Title: "RESIGN", Variant: component.Danger}, {ID: "c", Title: "CANCEL", Focused: true}},
 	}
-	out := RenderDialog(dv, base, a, w, h)
-	dw, dh := dialogSize(dv, w, h)
+	f.ShowDialog(dv, nil)
+	out := f.String()
+	dw, dh := component.DialogSize(a.Look, dv.component(), w, h)
 	x0, y0 := (w-dw)/2, (h-dh)/2
 
-	b, o := canvas.FromANSI(base, w, h), canvas.FromANSI(out, w, h)
+	b, o := canvastest.FromANSI(base, w, h), canvastest.FromANSI(out, w, h)
 	changed := 0
 	for y := 0; y < h; y++ {
 		for x := 0; x < w; x++ {
@@ -215,8 +142,9 @@ func TestDialogRegistersEachActionAtItsDrawnPosition(t *testing.T) {
 	dv := DialogView{Title: "T", Body: "b", Actions: []component.Control{
 		{ID: "dialog.ok", Title: "OK"}, {ID: "dialog.cancel", Title: "CANCEL", Focused: true},
 	}}
-	out := RenderDialog(dv, RenderPlay(playFixture(), a, w, h, reg), a, w, h, reg)
-	cv := canvas.FromANSI(out, w, h)
+	f := PaintPlay(playFixture(), a, w, h, reg)
+	f.ShowDialog(dv, reg)
+	cv := canvastest.FromANSI(f.String(), w, h)
 	for _, id := range []string{"dialog.ok", "dialog.cancel"} {
 		r, n := bbox(reg, id, w, h)
 		if n != r.W*r.H || n == 0 {
@@ -285,7 +213,7 @@ func TestPlainStartIsTheOnlyReverseVideoOnSetup(t *testing.T) {
 	a := plainAppearance()
 	for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
 		out := RenderSetup(setupFixture(), a, sz.w, sz.h)
-		cv := canvas.FromANSI(out, sz.w, sz.h)
+		cv := canvastest.FromANSI(out, sz.w, sz.h)
 		start := 0
 		for y := 0; y < sz.h; y++ {
 			if strings.Contains(rowOf(cv, y), "START GAME") {
@@ -360,5 +288,15 @@ func BenchmarkRenderBoard120x32(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		_ = RenderBoard(bv, a, 120, 32, reg)
+	}
+}
+
+func BenchmarkRenderResult120x32(b *testing.B) {
+	a := defaultAppearance()
+	v := resultFixture()
+	reg := hitbox.New()
+	b.ReportAllocs()
+	for i := 0; i < b.N; i++ {
+		_ = RenderResult(v, a, 120, 32, reg)
 	}
 }

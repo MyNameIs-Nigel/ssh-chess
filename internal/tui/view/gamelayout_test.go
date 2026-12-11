@@ -8,6 +8,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas/canvastest"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
@@ -128,7 +129,7 @@ func TestBoardFitReasonOnlyOnDownshift(t *testing.T) {
 func TestBoardFitBelowFloorNeverInventsASmallerBoard(t *testing.T) {
 	for _, pref := range []theme.BoardSize{theme.SizeAuto, theme.SizeLarge, theme.SizeStandard, theme.SizeCompact} {
 		out := RenderBoard(midgameBoard(), walnutAppearance(pref), 79, 24)
-		if !strings.Contains(ansi.Strip(out), "RESIZE TERMINAL") {
+		if !strings.Contains(ansi.Strip(out), "80x24") || !strings.Contains(ansi.Strip(out), "79x24") {
 			t.Errorf("pref=%v at 79x24 did not show the resize prompt", pref)
 		}
 	}
@@ -347,7 +348,7 @@ func TestGameplayModesShareComposition(t *testing.T) {
 	a := defaultAppearance()
 	const w, h = 100, 30
 	render := func(m GameplayMode) *canvas.Canvas {
-		return canvas.FromANSI(RenderGameplay(GameplayView{Board: midgameBoard(), Mode: m}, a, w, h), w, h)
+		return canvastest.FromANSI(RenderGameplay(GameplayView{Board: midgameBoard(), Mode: m}, a, w, h), w, h)
 	}
 	live := render(ModeLive)
 	fit := fitFor(a, w, h)

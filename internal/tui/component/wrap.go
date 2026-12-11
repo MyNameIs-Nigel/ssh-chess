@@ -9,7 +9,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-// wrapLines greedily word-wraps s into at most maxLines rows of at most
+// WrapLines greedily word-wraps s into at most maxLines rows of at most
 // width display columns each, marking the last row with the theme's
 // ellipsis if any words were left over. It never returns a row wider than
 // width, so the panel that pads each row afterward never has to truncate
@@ -19,7 +19,7 @@ import (
 // description copy is trusted English prose, not user input, but a renderer
 // that assumes well-formed input is a renderer that can be crashed by a
 // content typo.
-func wrapLines(t theme.Look, s string, width, maxLines int) []string {
+func WrapLines(t theme.Look, s string, width, maxLines int) []string {
 	if width <= 0 || maxLines <= 0 {
 		return nil
 	}
@@ -67,4 +67,19 @@ func wrapLines(t theme.Look, s string, width, maxLines int) []string {
 		lines[len(lines)-1] = strings.TrimRight(last, " ") + ell
 	}
 	return lines
+}
+
+// fitClauses fits a sentence of comma-separated clauses into w columns by
+// dropping clauses from its end ("colours swapped, same bot and clock" becomes
+// "colours swapped."), and returns "" when not even the first fits: a cut
+// clause says nothing.
+func fitClauses(s string, w int) string {
+	for lipgloss.Width(s) > w {
+		i := strings.LastIndex(s, ", ")
+		if i < 0 {
+			return ""
+		}
+		s = s[:i] + "."
+	}
+	return s
 }

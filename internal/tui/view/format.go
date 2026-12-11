@@ -42,8 +42,8 @@ func FormatClock(ms int64, untimed, asciiOnly bool) string {
 	}
 }
 
-// FormatRecord renders a win/loss/draw tally.
-func FormatRecord(r RecordLine) string {
+// recordText renders a win/loss/draw tally.
+func recordText(r RecordLine) string {
 	return fmt.Sprintf("%dW · %dL · %dD", r.Wins, r.Losses, r.Draws)
 }
 
@@ -51,7 +51,7 @@ func formatRecord(a theme.Appearance, r RecordLine) string {
 	if a.Plain() {
 		return fmt.Sprintf("%dW / %dL / %dD", r.Wins, r.Losses, r.Draws)
 	}
-	return FormatRecord(r)
+	return recordText(r)
 }
 
 // sep is the theme-appropriate inline separator between fields on one row.

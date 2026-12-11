@@ -1,8 +1,8 @@
-  ♞ GAMBIT v1.0.0  IRON BISHOP #7fq3 vs THUNDEROUS KNIGHT #9dm1 · 3+2 BLITZ · move 19 · 2 watchin…  
+  ♞ GAMBIT v1.0.0      IRON BISHOP #7fq3 vs BISHOP · 3+2 BLITZ · move 19 · 2 watching · spectating  
                                                                                                     
      ▗▖▄▗▖                   ▗▖▄▗▖  ▗▜▄   ▗█▖         ┌──────────────────────────────────────────┐  
-  8  ▝█R█▘                   ▝█R█▘  ▀B▀  ▗▄K▄▖        │   ▗█▖   THUNDEROUS KNIGHT #9dm1     3:12 │  
-     ▗███▖                   ▗███▖ ▗▟█▙▖ ▗███▖        │  ▗▄K▄▖  opponent · black                 │  
+  8  ▝█R█▘                   ▝█R█▘  ▀B▀  ▗▄K▄▖        │   ▗█▖   BISHOP                      3:12 │  
+     ▗███▖                   ▗███▖ ▗▟█▙▖ ▗███▖        │  ▗▄K▄▖  bot · level 3 · normal           │  
             ▗▜▄  ▐▄█▄▌   ▟▟▖                          │  ▗███▖  ♞︎♟︎♟︎ +3                           │  
   7         ▀B▀   ▜Q▛  ▗█N█▙        ▐█▌               └──────────────────────────────────────────┘  
            ▗▟█▙▖ ▗███▖  ▄▟██        ▄█▄               ┌─ MOVES ──────────────────── ↑ 5 earlier ─┐  

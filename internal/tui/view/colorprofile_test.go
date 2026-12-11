@@ -180,3 +180,37 @@ func TestPlayChipsAndHintsStayLegibleInANSI256(t *testing.T) {
 		}
 	}
 }
+
+// TestResultHeadlinesKeepTheirHueInANSI256: all seven rows of each big headline's
+// gradient land, once quantised, on the colour the outcome is named for: a green
+// for a win, a red for a loss, a neutral warm ivory for anything else. The mix
+// toward white and black is what keeps a green from turning grey or olive and a
+// red from turning to dusty rose, so it is checked, not trusted.
+func TestResultHeadlinesKeepTheirHueInANSI256(t *testing.T) {
+	look := walnutAppearance(theme.SizeAuto).Look
+	for _, tc := range []struct {
+		name string
+		o    Outcome
+		fam  family
+	}{
+		{"win", OutcomeWin, family{"green", 85, 160, 0.15, 0.5, 0}},
+		{"loss", OutcomeLoss, family{"red", 345, 20, 0.3, 0.5, 0}},
+		{"draw", OutcomeDraw, family{"ivory or neutral", 0, 360, 0, 0.6, 0}},
+	} {
+		ink := resultInk(look, tc.o)
+		for row := 0; row < 7; row++ {
+			c := ink(row)
+			for depth, col := range map[string]theme.Color{"truecolor": c, "ANSI256": quantise(c)} {
+				h, s, _ := hsv(col)
+				ivoryOrGrey := s < 0.05 || (h >= 40 && h <= 70)
+				if (tc.o == OutcomeDraw && !ivoryOrGrey) || !tc.fam.has(col) {
+					h, s, v := hsv(col)
+					t.Errorf("%s headline row %d is %s in %s (hue %.0f sat %.2f val %.2f), not %s", tc.name, row, col, depth, h, s, v, tc.fam.name)
+				}
+			}
+		}
+		if top, bottom := theme.Luminance(ink(0)), theme.Luminance(ink(6)); top <= bottom {
+			t.Errorf("%s headline does not fall from light to deep: %.2f then %.2f", tc.name, top, bottom)
+		}
+	}
+}

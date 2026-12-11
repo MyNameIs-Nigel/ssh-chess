@@ -64,7 +64,7 @@ func TestZeroCanvasOperationsAreNoOps(t *testing.T) {
 	c.Fill(Rect{0, 0, 4, 4}, gnd)
 	c.Text(0, 0, "hi", gnd)
 	c.Box(Rect{0, 0, 4, 4}, theme.BorderSet{}, gnd, "")
-	c.PasteANSI(0, 0, "x\ny")
+	c.Text(0, 1, "x", gnd)
 	c.Overlay(New(2, 2, gnd), 0, 0)
 	c.Blit(NewPixels(2, 2), 0, 0)
 	if c.String() != "" {
@@ -346,6 +346,18 @@ func TestWindowBlitAndPasteStayInside(t *testing.T) {
 	p := NewPixels(5, 4)
 	p.Rect(0, 0, 5, 4, "#ff0000")
 	w.Blit(p, 0, 0)
-	w.PasteANSI(0, 0, "abcdef\nsecond")
+	w.Text(0, 0, "abcdef", gnd)
+	w.Text(0, 1, "second", gnd)
 	wantRows(t, root, "      ", " abc  ", "      ")
+}
+
+func TestWidthMatchesANSIStringWidthForPrintableText(t *testing.T) {
+	for _, s := range []string{"", "plain", "┌──┐", "世界", "♞︎ x", "ünï"} {
+		if got, want := Width(s), ansi.StringWidth(s); got != want {
+			t.Errorf("Width(%q) = %d, ansi.StringWidth = %d", s, got, want)
+		}
+	}
+	if Width("a\x1b[1mb\x1b[m") != 2 {
+		t.Error("escape sequences must not count")
+	}
 }

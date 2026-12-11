@@ -69,8 +69,14 @@ type KeyHint struct {
 // actions. An error dialog with no actions is valid and dismisses on
 // Escape — the renderer must not assume at least one action exists.
 type Dialog struct {
-	Title   string
-	Body    string
+	Title string
+	// Badge is a quiet label at the right of the title row, for a state that
+	// asks nothing of the player: "IN BETA".
+	Badge string
+	Body  string
+	// Keys are rows of a key and what it does, under the body, with the keys in
+	// brass: the same help the Help page shows.
+	Keys    []KeyHint
 	Variant Variant
 	Actions []Control
 	// ActionHeight is how tall each action is drawn. Zero is the usual
