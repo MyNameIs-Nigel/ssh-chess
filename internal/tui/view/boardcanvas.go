@@ -55,13 +55,36 @@ func drawBoard(cv *canvas.Canvas, x, y int, v BoardView, a theme.Appearance, g B
 			p.square(x+RankGutter+dc*p.cw, y+dr*p.ch, SquareIndex(file, rank))
 		}
 	}
+	legend := y + 8*p.ch
+	if g.Grid {
+		p.closeGrid(x+RankGutter, y)
+		legend++
+	}
 	for dc := 0; dc < 8; dc++ {
 		file := dc
 		if v.Flipped {
 			file = 7 - dc
 		}
-		p.cv.Text(x+RankGutter+dc*p.cw+centreOffset(p.cw, 1), y+8*p.ch, string(files[file]), p.styles.Dim)
+		p.cv.Text(x+RankGutter+dc*p.cw+centreOffset(p.cw, 1), legend, string(files[file]), p.styles.Dim)
 	}
+}
+
+// closeGrid draws the column to the right of the h-file and the row under rank
+// 1 that close an ASCII grid, with x,y the top-left of the squares.
+func (p *boardPainter) closeGrid(x, y int) {
+	rule := canvas.Style{Attr: canvas.Faint}
+	right := x + 8*p.cw
+	for dr := 0; dr < 8; dr++ {
+		p.cv.Text(right, y+dr*p.ch, "+", rule)
+		for row := 1; row < p.ch; row++ {
+			p.cv.Text(right, y+dr*p.ch+row, "|", rule)
+		}
+	}
+	bottom := y + 8*p.ch
+	for dc := 0; dc < 8; dc++ {
+		p.cv.Text(x+dc*p.cw, bottom, "+"+strings.Repeat("-", p.cw-1), rule)
+	}
+	p.cv.Text(right, bottom, "+", rule)
 }
 
 // spriteLook is the sprite palette of an appearance's board.
@@ -160,22 +183,87 @@ func (p *boardPainter) tinted(x, y int, piece Piece, st squareState, light, curs
 	}
 }
 
-// bracketed draws a square for a board that must survive with no colour: frame
-// characters carry every state, and the cursor is reverse video on the middle
-// row, the one emphasis a colourless terminal has.
+// plainMarks are the two cells that flank a man in the plain board, by state:
+// every state is distinct with no colour, as text.
+//
+//	selected  (N)     check  !K!     capture  <p>
+//	last move =r=     legal empty  *     base  (nothing)
+//
+// The cursor is not a state of its own: it is reverse video over the square's
+// interior, whatever else the square is.
+func plainMarks(st squareState, occupied bool) (l, r string) {
+	switch st {
+	case stateCheck:
+		return "!", "!"
+	case stateSelected:
+		return "(", ")"
+	case stateLegal:
+		if occupied {
+			return "<", ">"
+		}
+	case stateLastMove:
+		return "=", "="
+	}
+	return " ", " "
+}
+
+// bracketed draws a square for a board that must survive with no colour.
+//
+// Where a square is two rows tall it is a cell of an ASCII grid, so the lines
+// carry the checker and the board reads like a diagram:
+//
+//	+-----+-----        a plain square, and a dark empty one
+//	|  r  |  .  |
+//	|     |     |
+//
+// Light squares are blank and an empty dark square has a centred dot. A
+// one-row square has no room for lines: dark squares are flanked by colons
+// instead. States are the marks plainMarks gives, in the cells beside the man,
+// and the cursor is reverse video over everything inside the lines.
 func (p *boardPainter) bracketed(x, y int, piece Piece, st squareState, light, cursor bool) {
 	glyph, _ := p.glyphFor(piece, st, "")
-	l, r := markers(st, light)
-	for row := 0; row < p.ch; row++ {
-		mid := strings.Repeat(" ", max(0, p.cw-2))
-		var attr canvas.Attr
-		if row == p.ch/2 {
-			mid = centred(glyph, max(0, p.cw-2))
-			if cursor {
-				attr = canvas.Reverse
-			}
+	empty := piece.IsEmpty()
+	l, r := plainMarks(st, !empty)
+	centre := glyph
+	switch {
+	case st == stateLegal && empty:
+		centre = "*"
+	case centre == "":
+		centre = " "
+	}
+	var attr canvas.Attr
+	switch st {
+	case stateCheck, stateSelected, stateLastMove:
+		attr = canvas.Bold
+	}
+	reverse := canvas.Attr(0)
+	if cursor {
+		reverse = canvas.Reverse
+	}
+
+	if !p.g.Grid {
+		if st == stateBase && !light {
+			l, r = ":", ":"
 		}
-		p.cv.Text(x, y+row, l+mid+r, canvas.Style{Attr: attr})
+		p.cv.Text(x, y, centred(l+centre+r, p.cw), canvas.Style{Attr: attr | reverse})
+		return
+	}
+
+	rule := canvas.Style{Attr: canvas.Faint}
+	p.cv.Text(x, y, "+"+strings.Repeat("-", p.cw-1), rule)
+	inner := p.cw - 1
+	for row := 1; row < p.ch; row++ {
+		p.cv.Text(x, y+row, "|", rule)
+		cells := []rune(strings.Repeat(" ", inner))
+		if row == p.ch/2 {
+			at := centreOffset(p.cw, 1) - 1
+			if st == stateBase && !light && empty {
+				centre = "."
+			}
+			cells[at-1], cells[at+1] = []rune(l)[0], []rune(r)[0]
+			cells[at] = []rune(centre)[0]
+		}
+		p.cv.Text(x+1, y+row, string(cells), canvas.Style{Attr: attr | reverse})
 	}
 }
 

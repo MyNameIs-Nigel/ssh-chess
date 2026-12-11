@@ -33,7 +33,7 @@ func TestCandidateGeometriesMatchPreferenceOrder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.pref.String(), func(t *testing.T) {
-			got := names(candidateGeometries(c.pref))
+			got := names(candidateGeometries(c.pref, false))
 			if strings.Join(got, ",") != strings.Join(c.want, ",") {
 				t.Errorf("candidateGeometries(%v) = %v, want %v", c.pref, got, c.want)
 			}
@@ -352,7 +352,7 @@ func TestGameplayModesShareComposition(t *testing.T) {
 		return canvas.FromANSI(RenderGameplay(GameplayView{Board: midgameBoard(), Mode: m}, a, w, h), w, h)
 	}
 	live := render(ModeLive)
-	fit := ComputeBoardFit(a.Size, w, h)
+	fit := fitFor(a, w, h)
 	rc := layoutGameplay(fit.Layout, midgameBoard(), a, w, h)
 	shared := []canvas.Rect{rc.Board, rc.Top, rc.Bottom, rc.Status, rc.Footer}
 	for _, m := range []GameplayMode{ModeSpectator, ModePlayback, ModeResult} {

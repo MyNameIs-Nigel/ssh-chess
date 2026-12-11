@@ -157,7 +157,7 @@ func detailLine(snap match.Snapshot, o boardOpts) string {
 	case o.Err != "":
 		return capitalise(o.Err)
 	case o.Typing:
-		return "Typing a move: " + o.Buffer + "_  ·  enter plays it, esc cancels"
+		return "Typing a move: " + o.Buffer + "_ · enter plays it, esc cancels"
 	case o.Offer == offerIncoming:
 		return "Your opponent offers a draw · y accepts, n declines"
 	case o.Offer == offerOutgoing:

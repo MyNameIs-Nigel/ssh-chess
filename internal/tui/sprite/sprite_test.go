@@ -11,7 +11,7 @@ import (
 // The walnut board's colours, which is the look every sprite is judged in.
 const (
 	light theme.Color = "#c9a774"
-	dark  theme.Color = "#86583a"
+	dark  theme.Color = "#86582c"
 )
 
 var walnut = Look{White: "#fff9ec", Black: "#231c17", Selected: "#e8b860"}
@@ -352,11 +352,24 @@ func TestLookOfABoardTheme(t *testing.T) {
 	}
 }
 
-func TestShadeDarkens38Percent(t *testing.T) {
-	if got, want := Shade("#c9a774"), theme.Mix("#c9a774", "#000000", 0.38); got != want {
-		t.Errorf("Shade = %q, want %q", got, want)
+func TestShadeIsTheSquareDarkenedAndNearlyGrey(t *testing.T) {
+	for _, bg := range []theme.Color{light, dark, "#dab069", "#c4482e"} {
+		got := Shade(bg)
+		dark38 := theme.Mix(bg, "#000000", 0.38)
+		if theme.Luminance(got) >= theme.Luminance(bg) {
+			t.Errorf("Shade(%s) = %s is not darker", bg, got)
+		}
+		// Its brightness is the 38%-darkened square's, to within rounding.
+		if d := theme.Luminance(got) - theme.Luminance(dark38); d > 0.02 || d < -0.02 {
+			t.Errorf("Shade(%s) = %s differs in brightness from the 38%% darkening %s by %.3f", bg, got, dark38, d)
+		}
+		// And it is nearly grey, so a 256-colour terminal lands on the grey ramp.
+		r, g, b, _ := got.RGB()
+		if spread := int(max(r, g, b)) - int(min(r, g, b)); spread > 20 {
+			t.Errorf("Shade(%s) = %s is %d apart in its channels, want nearly grey", bg, got, spread)
+		}
 	}
-	if theme.Luminance(Shade(light)) >= theme.Luminance(light) {
-		t.Error("Shade did not darken")
+	if Shade("not a colour") != "not a colour" {
+		t.Error("Shade must pass through a colour it cannot compute with")
 	}
 }

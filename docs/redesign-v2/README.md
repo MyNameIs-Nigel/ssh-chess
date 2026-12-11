@@ -50,16 +50,22 @@ table.
 | Ground | `#0d1512` | `Bg`, `Panel` | Every cell no one else claims; the page |
 | Band | `#111c18` | `Band` | Header band (PR 3) |
 | Lift | `#1b2b24` | `Lift` | Fill of the focused card |
-| Line | `#2a3c34` | `Line` | Idle borders, rules, the frame |
+| Line | `#323d36` | `Line` | Idle borders, rules, the frame |
 | Ink | `#eee6d2` | `Ink` | Titles, handles, the figures that matter |
 | Subtle | `#bdb6a2` | `Subtle` | Body copy, descriptions |
 | Muted | `#87958c` | `Dim` | Labels, meta, keybar text, locked titles |
 | Faint | `#55655c` | `Faint` | Locked and disabled body text (held to 3:1) |
 | Brass | `#e8b860` | `Accent`, `Selected` | Focus border and marker, the active tab, the running clock |
-| BrassDim | `#8f6f37` | `AccentDim` | A primary card at rest; the chosen chip |
+| BrassDim | `#8f6f2a` | `AccentDim` | A primary card at rest; the chosen chip |
 | Good | `#8fdc96` | `Good` | Win, presence, the tick on a chosen option |
 | Warn | `#f4a64a` | `Warn` | "Your move", a low clock |
 | Bad | `#ff6b5e` | `Danger` | Loss, check, a destructive action |
+
+These values are tuned for the terminals most players have: over SSH the client forwards
+`TERM=xterm-256color` and almost never `COLORTERM`, so Bubble Tea quantises every hex token to the
+ANSI256 cube. Walnut dark, BrassDim and Line sit just inside the cells of that palette that keep
+their hue family (a brown, a dark gold, a neutral grey) instead of landing on the dusty rose
+`#875f5f`; `TestTokensKeepTheirHueFamilyInANSI256` pins it.
 
 Borders are the light single line (`┌ ┐ └ ┘ ─ │`). Text is never inverted. A theme that predates
 the ladder gets `Band`, `Lift`, `Line`, `Subtle`, `Faint` and `AccentDim` derived at registration
@@ -69,7 +75,7 @@ the ladder gets `Band`, `Lift`, `Line`, `Subtle`, `Faint` and `AccentDim` derive
 
 | Palette | Light | Dark | Notes |
 | --- | --- | --- | --- |
-| **Walnut** (default) | `#c9a774` | `#86583a` | White piece `#fff9ec`, black piece `#231c17` |
+| **Walnut** (default) | `#c9a774` | `#86582c` | White piece `#fff9ec`, black piece `#231c17` |
 | Tournament | `#a9b98a` | `#5f7d4c` | PR 4 |
 | Slate | `#8aa6bc` | `#4a6a84` | PR 4 |
 
@@ -78,6 +84,12 @@ Large geometry; Standard (4×2) and Compact (3×1) keep figurines or letters. At
 Large.
 
 ### Plain mode
+
+As built (PR 2): the plain board is an ASCII grid where a square is two rows tall (`+---` over
+`| r `, closed by a column and a row), blank on light squares and `.` on empty dark ones; a
+one-row square has no room for rules and flanks a dark square with colons. States are marks
+beside the man — `(N)` selected, `!K!` check, `<p>` capture, `=r=` last move, `*` a legal empty
+square — and the cursor is reverse video over the square's interior.
 
 ASCII and no-colour output is an accessibility toggle (PR 4), not a theme someone picks by accident.
 Until then `brutalist` *is* plain mode: no colour parameter is ever emitted, only bold, faint and
@@ -151,11 +163,11 @@ B  .....##.....   N  ......#.#...   P  ............
 | State | Treatment |
 | --- | --- |
 | Selected | Square mixed 55% toward brass; brass corner notches (`▘▝▖▗`) in the empty corner cells |
-| Legal destination | A two-cell centre dot (`▐▌`) in the square darkened 38%; no dot over a piece |
+| Legal destination | A two-cell centre dot (`▐▌`) in the square darkened 38% and desaturated to near grey (`sprite.Shade`, so a 256-colour terminal lands on the grey ramp); no dot over a piece |
 | Capture | Dark corner notches (in the empty corner cells) on the square darkened 38%, over the piece |
 | Cursor | White (`#fffdf5`) corner notches; drawn over every other state, never hides the piece |
 | Last move | Square mixed 38% toward brass, both ends |
-| Check | Square mixed 75% toward `#d8432f` |
+| Check | Square mixed 75% toward `#d84232` |
 
 Precedence is the existing one (check > selected > legal > last move > cursor-only > base); the
 cursor is drawn over whatever wins. Notches only ever paint cells the piece left empty, so nothing

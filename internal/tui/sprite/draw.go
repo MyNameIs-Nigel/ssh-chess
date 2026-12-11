@@ -23,10 +23,28 @@ const (
 	Cursor
 )
 
+// shadeGrey is how far Shade pulls its darkened colour toward the grey of the
+// same brightness.
+const shadeGrey = 0.9
+
 // Shade is the colour the dot and the capture notches are drawn in: the
 // square darkened 38%, which reads on a light and a dark square alike and on
-// every tint.
-func Shade(bg theme.Color) theme.Color { return theme.Mix(bg, "#000000", 0.38) }
+// every tint, and mostly desaturated.
+//
+// The desaturation is for terminals with 256 colours, which is what most SSH
+// clients get. A dark brown has no cell of its own in that palette and lands on
+// whichever of olive, maroon or rose is nearest, so a dot on a walnut square
+// came out green; a near-grey lands on the grey ramp, a neutral dot on every
+// square, and in truecolor reads as the square's own shadow all the same.
+func Shade(bg theme.Color) theme.Color {
+	dark := theme.Mix(bg, "#000000", 0.38)
+	r, g, b, ok := dark.RGB()
+	if !ok {
+		return dark
+	}
+	grey := uint8(0.299*float64(r) + 0.587*float64(g) + 0.114*float64(b) + 0.5)
+	return theme.Mix(dark, theme.RGBColor(grey, grey, grey), shadeGrey)
+}
 
 // Square is one 6x3 square to draw.
 type Square struct {

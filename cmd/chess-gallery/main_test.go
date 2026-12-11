@@ -627,3 +627,61 @@ func TestLargeFramesStayUnderBudget(t *testing.T) {
 		})
 	}
 }
+
+// TestColorsFlagDownsamplesLikeBubbleTea: -colors 256 and 16 write only the
+// colour forms a terminal of that depth takes, and truecolor is the default.
+func TestColorsFlagDownsamplesLikeBubbleTea(t *testing.T) {
+	args := []string{"-screen", "board", "-width", "100", "-height", "30"}
+	full := mustRun(t, args...)
+	if !strings.Contains(full, "48;2;") || strings.Contains(full, "48;5;") {
+		t.Fatal("the default is not truecolor")
+	}
+	if got := mustRun(t, append(args, "-colors", "truecolor")...); got != full {
+		t.Error("-colors truecolor differs from the default")
+	}
+
+	c256 := mustRun(t, append(args, "-colors", "256")...)
+	if strings.Contains(c256, "38;2;") || strings.Contains(c256, "48;2;") || !strings.Contains(c256, "48;5;") {
+		t.Error("-colors 256 still writes truecolor, or writes no 256-colour colour")
+	}
+	// walnut's dark square must be the brown cell 94, not the rose 95 it once was.
+	if !strings.Contains(c256, "48;5;94m") || strings.Contains(c256, "48;5;95m") {
+		t.Error("in 256 colours the walnut dark square is not cell 94")
+	}
+
+	c16 := mustRun(t, append(args, "-colors", "16")...)
+	if strings.Contains(c16, "38;5;") || strings.Contains(c16, "48;5;") || strings.Contains(c16, ";2;") {
+		t.Error("-colors 16 writes more than the 16 basic colours")
+	}
+	if ansi.Strip(c16) != ansi.Strip(full) {
+		t.Error("down-sampling changed the text")
+	}
+
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"-colors", "88"}, &stdout, &stderr); err == nil || !strings.Contains(err.Error(), "256") {
+		t.Errorf("-colors 88 gave %v, want an error naming the valid depths", err)
+	}
+}
+
+// TestSeparatorsAreSingleSpaced: a middle dot between two fields has one space
+// either side, in every coloured scenario — the header's "vs ROOK · LEVEL 4 ·
+// 10+0 RAPID" and a plate's name had two on each side when the fixture handle
+// itself was spelled that way. A rendered "·" with extra air is a typo in data,
+// not layout, so this reads the finished frames.
+func TestSeparatorsAreSingleSpaced(t *testing.T) {
+	doubled := regexp.MustCompile(`[A-Za-z] {2,}·|· {2,}[A-Za-z]`)
+	for _, sc := range scenarios() {
+		if sc.Chrome == "brutalist" {
+			continue
+		}
+		out, err := renderScenario(sc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, line := range strings.Split(ansi.Strip(out), "\n") {
+			if m := doubled.FindString(line); m != "" {
+				t.Errorf("%s line %d has a doubled separator %q: %q", sc.Name, i+1, m, strings.TrimSpace(line))
+			}
+		}
+	}
+}

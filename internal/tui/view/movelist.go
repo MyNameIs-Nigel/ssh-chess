@@ -16,14 +16,14 @@ const (
 	moveColumnGap = 14 // from white's column to black's, narrowed in a narrow box
 	moveMaxSAN    = 7  // the longest SAN a move can have: "exd8=Q+"
 	moveNoteCol   = 40 // the quiet right-hand column, when the box is wide enough
-	moveNoteWidth = 13 // the longest note: "material even"
+	moveNoteWidth = 13 // the longest note: "black to move"
 )
 
 // drawMoves paints the boxed move list into r: numbered rows pinned to the
 // latest move, the latest ply as a brass chip, and a count of the rows scrolled
 // out of sight rather than letting them vanish. When the box is wide enough a
-// quiet column to the right says whose move it is and where the material
-// stands — both read straight off the position, nothing is guessed.
+// quiet column to the right says whose move it is. Material is on the plates,
+// where the captured men are, and is not repeated here.
 func drawMoves(cv *canvas.Canvas, a theme.Appearance, r canvas.Rect, v GameplayView) {
 	t := a.Chrome
 	s := canvas.StylesFor(t)
@@ -66,13 +66,8 @@ func drawMoves(cv *canvas.Canvas, a theme.Appearance, r canvas.Rect, v GameplayV
 		}
 	}
 
-	if r.W >= moveNoteCol+moveNoteWidth+2 {
-		y := r.Y + 2
-		if v.Mode == ModeLive || v.Mode == ModeSpectator {
-			cv.Text(r.X+moveNoteCol, y, sideWord(bv.ToMove)+" to move", s.Dim)
-			y++
-		}
-		cv.Text(r.X+moveNoteCol, y, materialNote(bv), s.Dim)
+	if r.W >= moveNoteCol+moveNoteWidth+2 && (v.Mode == ModeLive || v.Mode == ModeSpectator) {
+		cv.Text(r.X+moveNoteCol, r.Y+2, sideWord(bv.ToMove)+" to move", s.Dim)
 	}
 }
 
@@ -88,15 +83,4 @@ func sideWord(c Color) string {
 // It is what each side has captured, so it needs nothing but the two trays.
 func materialLead(v BoardView) int {
 	return materialOf(v.White.Captured) - materialOf(v.Black.Captured)
-}
-
-// materialNote says who is ahead on material, or that no one is.
-func materialNote(v BoardView) string {
-	switch lead := materialLead(v); {
-	case lead > 0:
-		return "white +" + strconv.Itoa(lead)
-	case lead < 0:
-		return "black +" + strconv.Itoa(-lead)
-	}
-	return "material even"
 }

@@ -38,7 +38,7 @@ func RenderGameplay(v GameplayView, a theme.Appearance, w, h int, reg ...*hitbox
 		return ResizePrompt(a, w, h)
 	}
 	cv := newScreen(a, w, h)
-	fit := ComputeBoardFit(a.Size, w, h)
+	fit := fitFor(a, w, h)
 	rc := layoutGameplay(fit.Layout, v.Board, a, w, h)
 	drawGameplay(cv, v, a, rc, r)
 	// Fold last, on the composed frame, so nothing that entered from outside

@@ -148,13 +148,23 @@ func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
 		"base":      func(v *BoardView) {},
 	}
 
-	for _, g := range BoardGeometries() {
+	for _, g := range candidateGeometries(theme.SizeAuto, true) {
 		seen := map[string]string{}
 		for name, build := range states {
 			v := NewBoardView()
 			v.Board[sq].Piece = WhiteKnight
 			build(&v)
-			cell := ansi.Strip(plainSquare(boardCanvas(v, a, g), v, g, sq))
+			cv := boardCanvas(v, a, g)
+			cell := ansi.Strip(plainSquare(cv, v, g, sq))
+			// With no colour the cursor is reverse video, which text alone cannot show.
+			for _, row := range squareCells(cv, v, g, sq) {
+				for _, c := range row {
+					if c.Attr&canvas.Reverse != 0 {
+						cell += "/reverse"
+						break
+					}
+				}
+			}
 			if other, dup := seen[cell]; dup {
 				t.Fatalf("%s: %q and %q both render as %q with colour stripped", g.Name, name, other, cell)
 			}
@@ -164,6 +174,7 @@ func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
 		// The base light and base dark squares must also differ from each other,
 		// or the board loses its checker pattern entirely.
 		v := NewBoardView()
+		// Empty squares: on the grid it is the dot that marks a dark one.
 		cv := boardCanvas(v, a, g)
 		if plainSquare(cv, v, g, sq) == plainSquare(cv, v, g, dark) {
 			t.Fatalf("%s: light and dark base squares render identically", g.Name)
@@ -228,7 +239,7 @@ func TestEverySquareIsPaintedEdgeToEdge(t *testing.T) {
 // boardOriginOf is where the board's top-left cell is on a rendered frame.
 func boardOriginOf(t *testing.T, a theme.Appearance, v BoardView, w, h int) (x, y int, g BoardGeometry) {
 	t.Helper()
-	fit := ComputeBoardFit(a.Size, w, h)
+	fit := fitFor(a, w, h)
 	rc := layoutGameplay(fit.Layout, v, a, w, h)
 	return rc.Board.X, rc.Board.Y, rc.Geometry
 }

@@ -648,7 +648,7 @@ func TestTheDetailLineSaysTheMostUsefulThing(t *testing.T) {
 		want   string
 	}{
 		{"error first", func(o *boardOpts) {}, "That move is not legal here"},
-		{"then typing", func(o *boardOpts) { o.Err = "" }, "Typing a move: Nf_  ·  enter plays it, esc cancels"},
+		{"then typing", func(o *boardOpts) { o.Err = "" }, "Typing a move: Nf_ · enter plays it, esc cancels"},
 		{"then an incoming offer", func(o *boardOpts) { o.Err, o.Typing = "", false }, "Your opponent offers a draw · y accepts, n declines"},
 		{"then our own offer", func(o *boardOpts) { o.Err, o.Typing, o.Offer = "", false, offerOutgoing }, "Draw offered · waiting for your opponent to answer"},
 		{"then the selection", func(o *boardOpts) { o.Err, o.Typing, o.Offer = "", false, offerNone }, "Knight g8 selected · 2 moves"},

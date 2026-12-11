@@ -13,6 +13,17 @@ type BoardGeometry struct {
 	Name       string
 	CellWidth  int
 	CellHeight int
+	// Grid draws the squares as an ASCII grid: a rule along the top of every
+	// square and a line down its left, closed by one more column and one more
+	// row, so a board with no colour is read from its lines. Only the plain
+	// board has one, and only a geometry two rows tall has room for it.
+	Grid bool
+}
+
+// framed returns g with its grid on or off, off wherever it does not fit.
+func (g BoardGeometry) framed(on bool) BoardGeometry {
+	g.Grid = on && g.CellHeight >= 2
+	return g
 }
 
 // The three required geometries (00-ux-vision, "Board sizes"). Auto — the
@@ -32,16 +43,6 @@ func LargeBoardGeometry() BoardGeometry {
 // BoardGeometries lists the three required geometries in display order.
 func BoardGeometries() []BoardGeometry {
 	return []BoardGeometry{CompactBoardGeometry(), StandardBoardGeometry(), LargeBoardGeometry()}
-}
-
-// BoardGeometryByName looks a geometry up by its Name.
-func BoardGeometryByName(name string) (BoardGeometry, bool) {
-	for _, g := range BoardGeometries() {
-		if g.Name == name {
-			return g, true
-		}
-	}
-	return BoardGeometry{}, false
 }
 
 // registerBoardHitboxes records one full-square click region per square: the

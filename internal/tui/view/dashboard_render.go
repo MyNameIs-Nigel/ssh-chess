@@ -408,7 +408,7 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 		// The board is the largest the preference allows that fits beside the
 		// actions in the rows left under the headline, with a row for the hint.
 		colRows := max(1, s.H()-top-1)
-		g := resultGeometry(a.Size, s.W(), colRows)
+		g := resultGeometry(a, s.W(), colRows)
 		bw, bh := boardBlockSize(g)
 		side := max(1, s.W()-bw-BoardGap)
 		drawBoard(s.Canvas, 0, top+max(0, colRows-bh)/2, v.Board, a, g)
@@ -428,15 +428,16 @@ func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Reg
 // preference allows whose whole block fits beside a panel of the minimum width
 // and inside rows. A result board that does not fit is clipped, which loses
 // the file legend first, so this never picks one.
-func resultGeometry(pref theme.BoardSize, w, rows int) BoardGeometry {
-	cands := candidateGeometries(pref)
+func resultGeometry(a theme.Appearance, w, rows int) BoardGeometry {
+	grid := a.SquareStyle() == theme.SquareBracketed
+	cands := candidateGeometries(a.Size, grid)
 	for _, g := range cands {
 		bw, bh := boardBlockSize(g)
 		if bw+BoardGap+gameplaySidePanelMinWidth <= w && bh <= rows {
 			return g
 		}
 	}
-	return CompactBoardGeometry()
+	return CompactBoardGeometry().framed(grid)
 }
 
 // dialogSize picks a modal's panel size. A grid dialog (Columns > 1, the
@@ -455,6 +456,12 @@ func dialogSize(v DialogView, w, h int) (dw, dh int) {
 		}
 		dw = min(w-4, 84)
 		dh = min(h-2, rowsN*4+bodyRows+2)
+	}
+	if v.ActionHeight > 3 && len(v.Actions) > 0 {
+		// A chooser with pictures hugs its content: the borders, the body, a row
+		// of air and the tall actions, rather than a fixed 12 rows with a gap.
+		lines := max(1, (ansi.StringWidth(v.Body)+dw-5)/max(1, dw-4))
+		dh = min(h-4, 2+lines+1+v.ActionHeight)
 	}
 	if dw < 20 || dh < 6 {
 		dw, dh = w, h

@@ -305,11 +305,11 @@ func promotionBoard() view.BoardView {
 	v.Hints = []component.KeyHint{{Key: "q r b n", Label: "choose"}, {Key: "esc", Label: "cancel"}}
 	v.Moves = ruyLopez()[:9]
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 3898000, Active: true, Connected: true,
+		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 342000, Active: true, Connected: true,
 		Captured: []view.Piece{view.BlackQueen, view.BlackKnight, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "ROOK  ·  LEVEL 4", Role: "bot · black", ClockMs: 1204000, Connected: true,
+		Handle: "ROOK · LEVEL 4", Role: "bot · black", ClockMs: 378000, Connected: true,
 		Captured: []view.Piece{view.WhiteRook, view.WhitePawn},
 	}
 	return v
@@ -454,7 +454,7 @@ func resumeYourMovePlay() view.PlayView {
 func resumeTheirMovePlay() view.PlayView {
 	v := freshPlay()
 	v.Resume = &view.ResumeCard{
-		Opponent: "ROOK  ·  LEVEL 4", TimeControl: "10+0 RAPID",
+		Opponent: "ROOK · LEVEL 4", TimeControl: "10+0 RAPID",
 		Move: 14, ClockMs: 452000, YourMove: false,
 	}
 	return v

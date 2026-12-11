@@ -122,23 +122,36 @@ func sizeForGeometry(g BoardGeometry) theme.BoardSize {
 //	Large     -> Large, Standard, Compact
 //	Standard  -> Standard, Compact
 //	Compact   -> Compact
-func candidateGeometries(pref theme.BoardSize) []BoardGeometry {
+//
+// grid is whether the squares are drawn as an ASCII grid (the plain board),
+// which each geometry tall enough for one then closes with a row and a column.
+func candidateGeometries(pref theme.BoardSize, grid bool) []BoardGeometry {
+	var gs []BoardGeometry
 	switch pref {
 	case theme.SizeStandard:
-		return []BoardGeometry{StandardBoardGeometry(), CompactBoardGeometry()}
+		gs = []BoardGeometry{StandardBoardGeometry(), CompactBoardGeometry()}
 	case theme.SizeCompact:
-		return []BoardGeometry{CompactBoardGeometry()}
+		gs = []BoardGeometry{CompactBoardGeometry()}
 	default: // SizeAuto and SizeLarge share an order.
-		return []BoardGeometry{LargeBoardGeometry(), StandardBoardGeometry(), CompactBoardGeometry()}
+		gs = []BoardGeometry{LargeBoardGeometry(), StandardBoardGeometry(), CompactBoardGeometry()}
 	}
+	for i := range gs {
+		gs[i] = gs[i].framed(grid)
+	}
+	return gs
 }
 
 // boardBlockSize is a geometry's exact board block: RankGutter+8*CellWidth
 // columns by 8*CellHeight+1 rows, the same formula drawBoard draws by
-// and boardgrid_test.go pins per geometry.
+// and boardgrid_test.go pins per geometry. A gridded geometry adds the column
+// and the row that close its grid.
 func boardBlockSize(g BoardGeometry) (w, h int) {
 	cw, ch := max(1, g.CellWidth), max(1, g.CellHeight)
-	return RankGutter + 8*cw, 8*ch + 1
+	w, h = RankGutter+8*cw, 8*ch+1
+	if g.Grid {
+		w, h = w+1, h+1
+	}
+	return w, h
 }
 
 // planFor computes the exact gameplay layout for one candidate geometry on a
@@ -182,6 +195,17 @@ func planFor(g BoardGeometry, w, h int) (GameplayLayout, bool) {
 // anywhere that could go stale; nothing here is a match/clock authority, so
 // nothing here needs to survive between renders.
 func ComputeBoardFit(pref theme.BoardSize, w, h int) BoardFit {
+	return computeFit(pref, false, w, h)
+}
+
+// fitFor is the fit for an appearance: ComputeBoardFit with the board size it
+// asks for and the grid its square style needs, which makes the plain board's
+// blocks one row and column larger.
+func fitFor(a theme.Appearance, w, h int) BoardFit {
+	return computeFit(a.Size, a.SquareStyle() == theme.SquareBracketed, w, h)
+}
+
+func computeFit(pref theme.BoardSize, grid bool, w, h int) BoardFit {
 	fit := BoardFit{Requested: pref, Effective: pref}
 	if !Fits(w, h) {
 		// Below the 80x24 floor every renderer shows the resize prompt
@@ -191,7 +215,7 @@ func ComputeBoardFit(pref theme.BoardSize, w, h int) BoardFit {
 	var chosen BoardGeometry
 	var layout GameplayLayout
 	found := false
-	for _, g := range candidateGeometries(pref) {
+	for _, g := range candidateGeometries(pref, grid) {
 		if pl, ok := planFor(g, w, h); ok {
 			chosen, layout, found = g, pl, true
 			break
@@ -202,7 +226,7 @@ func ComputeBoardFit(pref theme.BoardSize, w, h int) BoardFit {
 		// side-by-side minimum (62x14) is looser than the floor guarantees —
 		// but a public function never invents a board smaller than Compact
 		// or panics on an unexpected terminal shape.
-		chosen = CompactBoardGeometry()
+		chosen = CompactBoardGeometry().framed(grid)
 		bw, _ := boardBlockSize(chosen)
 		layout = GameplayLayout{Plan: PlanSideBySide, Geometry: chosen,
 			PanelWidth: max(1, contentWidth(w)-2*gameplayMargin-bw-BoardGap), ShowMoves: true}

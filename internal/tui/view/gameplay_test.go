@@ -18,7 +18,7 @@ import (
 // it with the measurements it was drawn by.
 func frameOf(t *testing.T, v GameplayView, a theme.Appearance, w, h int) (*canvas.Canvas, gameplayRects) {
 	t.Helper()
-	fit := ComputeBoardFit(a.Size, w, h)
+	fit := fitFor(a, w, h)
 	rc := layoutGameplay(fit.Layout, v.Board, a, w, h)
 	cv := newScreen(a, w, h)
 	drawGameplay(cv, v, a, rc, nil)
@@ -291,7 +291,7 @@ func TestLayoutKeepsEverythingInsideTheScreenAndApart(t *testing.T) {
 	} {
 		for w := MinWidth; w <= 210; w += 7 {
 			for h := MinHeight; h <= 64; h += 3 {
-				fit := ComputeBoardFit(a.Size, w, h)
+				fit := fitFor(a, w, h)
 				rc := layoutGameplay(fit.Layout, midgameBoard(), a, w, h)
 				screen := canvas.Rect{W: w, H: h}
 				regions := map[string]canvas.Rect{
@@ -363,7 +363,7 @@ func TestPlatesStepDownBeforeAnythingIsCut(t *testing.T) {
 		{80, 24, plateMedium},
 		{80, 40, plateStrip},
 	} {
-		fit := ComputeBoardFit(a.Size, tc.w, tc.h)
+		fit := fitFor(a, tc.w, tc.h)
 		rc := layoutGameplay(fit.Layout, midgameBoard(), a, tc.w, tc.h)
 		if rc.Tier != tc.want {
 			t.Errorf("%dx%d: tier %v, want %v", tc.w, tc.h, rc.Tier, tc.want)
@@ -517,8 +517,14 @@ func TestMaterialAndCapturesAreOnThePlate(t *testing.T) {
 	if out := ansi.Strip(RenderBoard(v, a, 100, 30)); leadPattern.MatchString(out) {
 		t.Errorf("a lead is shown with nothing captured:\n%s", out)
 	}
-	if got := materialNote(v); got != "material even" {
-		t.Errorf("materialNote with nothing captured = %q", got)
+	// Material is on the plates and nowhere else: the move list's note says
+	// whose move it is and nothing about the captures.
+	wide := ansi.Strip(RenderBoard(midgameBoard(), a, 120, 32))
+	if strings.Contains(wide, "material") || strings.Contains(wide, "black +") || strings.Contains(wide, "white +") {
+		t.Errorf("the move list repeats the material:\n%s", wide)
+	}
+	if !strings.Contains(wide, "white to move") {
+		t.Errorf("the move list's note lost whose move it is:\n%s", wide)
 	}
 }
 

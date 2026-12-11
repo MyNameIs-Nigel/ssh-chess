@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -207,5 +208,161 @@ func BenchmarkRenderGameplayLarge(b *testing.B) {
 				_ = RenderGameplay(v, a, 120, 40)
 			}
 		})
+	}
+}
+
+// --- the plain board ----------------------------------------------------------
+
+func plainAppearance(t *testing.T) theme.Appearance { return appearanceByName(t, "brutalist") }
+
+// plainRows draws a plain board at a geometry and returns it as text rows.
+func plainRows(t *testing.T, v BoardView, g BoardGeometry) []string {
+	t.Helper()
+	a := plainAppearance(t)
+	cv := boardCanvas(v, a, g.framed(true))
+	var rows []string
+	for y := 0; y < cv.H(); y++ {
+		var b strings.Builder
+		for x := 0; x < cv.W(); x++ {
+			b.WriteString(cv.At(x, y).Glyph)
+		}
+		rows = append(rows, strings.TrimRight(b.String(), " "))
+	}
+	return rows
+}
+
+// TestPlainBoardIsAnASCIIGridThatFillsItsSquares: where a square is two rows
+// tall the plain board is a grid of rules, closed by a column and a row, with
+// the rank labels outside it and the file letters under it; light squares are
+// blank and an empty dark square has a centred dot.
+func TestPlainBoardIsAnASCIIGridThatFillsItsSquares(t *testing.T) {
+	v := NewBoardView()
+	v.Board[SquareIndex(1, 0)].Piece = WhiteKnight // b1, a light square
+	v.Board[SquareIndex(0, 0)].Piece = WhiteRook   // a1, dark
+
+	std := plainRows(t, v, StandardBoardGeometry())
+	rule := "  +---+---+---+---+---+---+---+---+"
+	for _, i := range []int{0, 2, 4, 6, 8, 10, 12, 14, 16} {
+		if std[i] != rule {
+			t.Errorf("standard row %d = %q, want the rule %q", i, std[i], rule)
+		}
+	}
+	for i, want := range map[int]string{
+		1:  "8 |   | . |   | . |   | . |   | . |",
+		3:  "7 | . |   | . |   | . |   | . |   |",
+		15: "1 | R | N | . |   | . |   | . |   |",
+		17: "    a   b   c   d   e   f   g   h",
+	} {
+		if std[i] != want {
+			t.Errorf("standard row %d = %q, want %q", i, std[i], want)
+		}
+	}
+	if len(std) != 18 || len(std[0]) != 35 {
+		t.Errorf("standard plain block is %d rows of %d, want 18 of 35 (one row and column to close the grid)", len(std), len(std[0]))
+	}
+
+	large := plainRows(t, v, LargeBoardGeometry())
+	for i, want := range map[int]string{
+		0:  "  +-----+-----+-----+-----+-----+-----+-----+-----+",
+		1:  "8 |     |  .  |     |  .  |     |  .  |     |  .  |",
+		2:  "  |     |     |     |     |     |     |     |     |",
+		22: "1 |  R  |  N  |  .  |     |  .  |     |  .  |     |",
+		24: "  +-----+-----+-----+-----+-----+-----+-----+-----+",
+		25: "     a     b     c     d     e     f     g     h",
+	} {
+		if large[i] != want {
+			t.Errorf("large row %d = %q, want %q", i, large[i], want)
+		}
+	}
+	if len(large) != 26 {
+		t.Errorf("large plain block is %d rows, want 26", len(large))
+	}
+
+	compact := plainRows(t, v, CompactBoardGeometry())
+	if len(compact) != 9 || compact[0] != "8    : :   : :   : :   : :" || compact[7] != "1 :R: N : :   : :   : :" {
+		t.Errorf("compact rows = %q", compact)
+	}
+}
+
+// TestPlainStatesAreMarksBesideTheMan is the no-colour legend, at every size:
+// selected (N), check !K!, a capture <p>, the last move =r=, a legal empty
+// square a * — and a base square has none.
+func TestPlainStatesAreMarksBesideTheMan(t *testing.T) {
+	const sq = 28 // e4, a light square
+	for _, tc := range []struct {
+		name  string
+		piece Piece
+		set   func(*BoardView)
+		want  string
+	}{
+		{"base", WhiteKnight, func(v *BoardView) {}, " N "},
+		{"selected", WhiteKnight, func(v *BoardView) { v.Selected = sq }, "(N)"},
+		{"check", WhiteKing, func(v *BoardView) { v.CheckAt = sq }, "!K!"},
+		{"capture", BlackPawn, func(v *BoardView) { v.LegalTo = []int{sq} }, "<p>"},
+		{"last move", BlackRook, func(v *BoardView) { v.LastTo = sq }, "=r="},
+		{"legal", Empty, func(v *BoardView) { v.LegalTo = []int{sq} }, " * "},
+		{"last move, empty", Empty, func(v *BoardView) { v.LastFrom = sq }, "= ="},
+	} {
+		v := NewBoardView()
+		v.Board[sq].Piece = tc.piece
+		tc.set(&v)
+		for _, g := range []BoardGeometry{StandardBoardGeometry(), LargeBoardGeometry()} {
+			g = g.framed(true)
+			cv := boardCanvas(v, plainAppearance(t), g)
+			cells := squareCells(cv, v, g, sq)
+			mid := glyphs(cells[g.CellHeight/2])
+			// the interior of the piece row, without the rule: 3 cells around the man
+			at := centreOffset(g.CellWidth, 1)
+			if got := mid[at-1 : at+2]; got != tc.want {
+				t.Errorf("%s at %s: %q, want %q (row %q)", tc.name, g.Name, got, tc.want, mid)
+			}
+		}
+		// A square with no room for rules carries the same marks across its width.
+		c := CompactBoardGeometry()
+		got := glyphs(squareCells(boardCanvas(v, plainAppearance(t), c), v, c, sq)[0])
+		if got != tc.want {
+			t.Errorf("%s at compact: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestPlainBoardHasNoStrayPunctuation: every glyph on a plain board is a
+// letter, a rank digit, or one of the marks the legend names.
+func TestPlainBoardHasNoStrayPunctuation(t *testing.T) {
+	const allowed = "+-|.*()<>!=:KQRBNPkqrbnp12345678abcdefgh "
+	v := selectionBoard()
+	v.CheckAt = 60
+	for _, g := range BoardGeometries() {
+		for _, row := range plainRows(t, v, g) {
+			for _, r := range row {
+				if !strings.ContainsRune(allowed, r) {
+					t.Fatalf("%s: stray %q in %q", g.Name, r, row)
+				}
+			}
+		}
+	}
+}
+
+// TestPlainCursorIsReverseOverTheInteriorOnly: the grid's own lines are never
+// reversed, and the man stays under the cursor.
+func TestPlainCursorIsReverseOverTheInteriorOnly(t *testing.T) {
+	const sq = 28
+	for _, g := range []BoardGeometry{StandardBoardGeometry(), LargeBoardGeometry()} {
+		g = g.framed(true)
+		v := NewBoardView()
+		v.Board[sq].Piece = WhiteKnight
+		v.Cursor = sq
+		cells := squareCells(boardCanvas(v, plainAppearance(t), g), v, g, sq)
+		for row, r := range cells {
+			for col, c := range r {
+				interior := row >= 1 && col >= 1
+				if got := c.Attr&canvas.Reverse != 0; got != interior {
+					t.Errorf("%s: cell %d,%d reverse = %v, want %v", g.Name, col, row, got, interior)
+				}
+			}
+		}
+		if !strings.Contains(glyphs(cells[g.CellHeight/2]), "N") {
+			t.Errorf("%s: the man is hidden under the cursor", g.Name)
+		}
 	}
 }

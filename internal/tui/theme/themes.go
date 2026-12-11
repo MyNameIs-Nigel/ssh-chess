@@ -43,13 +43,13 @@ const (
 	clubhouseGroundC   = "#0d1512"
 	clubhouseBandC     = "#111c18"
 	clubhouseLiftC     = "#1b2b24"
-	clubhouseLineC     = "#2a3c34"
+	clubhouseLineC     = "#323d36"
 	clubhouseInkC      = "#eee6d2"
 	clubhouseSubtleC   = "#bdb6a2"
 	clubhouseMutedC    = "#87958c"
 	clubhouseFaintC    = "#55655c"
 	clubhouseBrassC    = "#e8b860"
-	clubhouseBrassDimC = "#8f6f37"
+	clubhouseBrassDimC = "#8f6f2a"
 	clubhouseGoodC     = "#8fdc96"
 	clubhouseWarnC     = "#f4a64a"
 	clubhouseBadC      = "#ff6b5e"
@@ -62,13 +62,13 @@ const (
 // red. The sprite board (docs/redesign-v2 PR 2) adds corner notches on top.
 const (
 	walnutLightSqC = "#c9a774"
-	walnutDarkSqC  = "#86583a"
+	walnutDarkSqC  = "#86582c"
 	walnutLightPC  = "#fff9ec"
 	walnutDarkPC   = "#231c17"
 	walnutSelC     = "#e8b860"
 	walnutLegalC   = "#8a9a5b"
 	walnutLastC    = "#e8b860"
-	walnutCheckC   = "#d8432f"
+	walnutCheckC   = "#d84232"
 )
 
 // ── phosphor ────────────────────────────────────────────────────────────────

@@ -120,7 +120,7 @@ type MovePair struct {
 
 // PlayerCard is one side's identity, clock and capture tray.
 type PlayerCard struct {
-	Handle    string // "IRON BISHOP #7fq3", or "ROOK  ·  LEVEL 4"
+	Handle    string // "IRON BISHOP #7fq3", or "ROOK · LEVEL 4"
 	Role      string // the line under the handle: "you · white", "bot · black"
 	ClockMs   int64
 	Untimed   bool
