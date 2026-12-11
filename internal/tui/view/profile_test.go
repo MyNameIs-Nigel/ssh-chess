@@ -2,6 +2,7 @@ package view
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -459,7 +460,7 @@ func TestProfileRecordIsDrawnInTheGoodBadAndQuietColours(t *testing.T) {
 		{"one line", RecordLine{Wins: 7, Losses: 2, Draws: 1}, 80, 24},
 	} {
 		v := profileFixture()
-		v.Record = tc.record
+		v.Shell.Record = tc.record
 		out, _ := renderProfile(v, a, tc.w, tc.h)
 		cv := canvas.FromANSI(out, tc.w, tc.h)
 		seen := map[theme.Color]int{}
@@ -484,7 +485,7 @@ func TestProfileRecordIsDrawnInTheGoodBadAndQuietColours(t *testing.T) {
 	}
 	// One of each reads in the singular.
 	v := profileFixture()
-	v.Record = RecordLine{Wins: 1, Losses: 1, Draws: 1}
+	v.Shell.Record = RecordLine{Wins: 1, Losses: 1, Draws: 1}
 	if text := ansi.Strip(RenderProfile(v, a, 80, 24)); !strings.Contains(text, "1 win ") || !strings.Contains(text, "1 loss ") || !strings.Contains(text, "1 draw") || strings.Contains(text, "1 draws") {
 		t.Errorf("a record of one of each is not in the singular:\n%s", text)
 	}
@@ -646,6 +647,36 @@ func TestLabelsOffHidesTheLettersOnEveryPixelPieceOnScreen(t *testing.T) {
 		}
 		if n := letterCells(withoutOut, w, h); n != 0 {
 			t.Errorf("%s: %d letters left on pixel pieces with labels off", name, n)
+		}
+	}
+}
+
+// TestProfileAndBandStateOneRecord: the band shows the record in the shell and the
+// page draws the same one, never its own copy. At the floor, and for a record too
+// wide for digits, the page states its numbers as text, so the two are compared
+// as the player reads them.
+func TestProfileAndBandStateOneRecord(t *testing.T) {
+	band := regexp.MustCompile(`(\d+)W (\d+)L (\d+)D`)
+	page := regexp.MustCompile(`(\d+) wins?\b.*?(\d+) loss(?:es)?\b.*?(\d+) draws?\b`)
+	for _, rec := range []RecordLine{{Wins: 7, Losses: 2, Draws: 1}, {Wins: 0, Losses: 2, Draws: 0}, {Wins: 128, Losses: 1204, Draws: 31}} {
+		v := profileFixture()
+		v.Shell.Record = rec
+		for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
+			// 120x32 with a short record draws digits; only the wide one is text there.
+			if sz.w == 120 && rec.Wins < 100 {
+				continue
+			}
+			text := strings.ReplaceAll(ansi.Strip(RenderProfile(v, defaultAppearance(), sz.w, sz.h)), "\n", " ")
+			b, p := band.FindStringSubmatch(text), page.FindStringSubmatch(text)
+			if b == nil || p == nil {
+				t.Fatalf("%+v at %dx%d: no band (%v) or no record text (%v):\n%s", rec, sz.w, sz.h, b, p, text)
+			}
+			if b[1] != p[1] || b[2] != p[2] || b[3] != p[3] {
+				t.Errorf("%+v at %dx%d: the band says %v and the page %v", rec, sz.w, sz.h, b[1:], p[1:])
+			}
+			if want := fmt.Sprintf("%d %d %d", rec.Wins, rec.Losses, rec.Draws); strings.Join(b[1:], " ") != want {
+				t.Errorf("the band says %v, the record is %s", b[1:], want)
+			}
 		}
 	}
 }

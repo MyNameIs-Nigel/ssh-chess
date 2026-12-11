@@ -11,6 +11,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
 // focusIs asserts where dashboard focus is.
@@ -345,5 +346,34 @@ func TestAFailedStatsReadKeepsWhatThePageHad(t *testing.T) {
 	h.send(statsLoadedMsg{stats: store.PlayerStats{FirstSeen: 1_700_000_000, LongestMoves: 7}})
 	if h.game.stats.LongestMoves != 7 {
 		t.Error("a good read was not taken")
+	}
+}
+
+// TestBandAndProfileShareOneRecordAndItRefreshes: the band and the page both draw
+// the model's record, and a visit to Profile re-reads it with the stats, so a game
+// finished elsewhere shows in both at once.
+func TestBandAndProfileShareOneRecordAndItRefreshes(t *testing.T) {
+	h := newHarness(t)
+	h.seedGames() // sets the in-memory record to 2W 1L 1D
+	if v := h.game.profileView(); v.Shell.Record != (view.RecordLine{Wins: 2, Losses: 1, Draws: 1}) {
+		t.Fatalf("the page's band record is %+v", v.Shell.Record)
+	}
+
+	// The store knows 2 wins, 1 loss and 1 draw; the model was told something older.
+	h.game.record = store.Record{}
+	h.key("1")
+	h.sendRun(keyMsg("3"))
+	text := ansi.Strip(renderOf(h.game.View()))
+	if !strings.Contains(text, "2W 1L 1D") {
+		t.Errorf("the band did not refresh with the stats:\n%s", text)
+	}
+	if h.game.record != (store.Record{Wins: 2, Losses: 1, Draws: 1}) {
+		t.Errorf("record = %+v after the refresh", h.game.record)
+	}
+	if !strings.Contains(text, "games") || !strings.Contains(text, "4") {
+		t.Errorf("the page does not count the same four games:\n%s", text)
+	}
+	if v := h.game.profileView(); v.Shell.Record != h.game.shellView().Record {
+		t.Error("the page and the band read different records")
 	}
 }

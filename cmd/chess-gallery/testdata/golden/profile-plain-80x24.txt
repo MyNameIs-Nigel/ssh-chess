@@ -1,4 +1,4 @@
-  GAMBIT v1.0.0                                    IRON BISHOP #7fq3  0W 2L 0D  
+  GAMBIT v1.0.0                                    IRON BISHOP #7fq3  7W 2L 1D  
                                                                                 
    1 PLAY     2 GAMES    [3 PROFILE]    ? HELP                                  
 --------------------------------------------------------------------------------
@@ -9,13 +9,13 @@
   games 10 . favourite 3+2 blitz . longest game 31 moves                        
                                                                                 
   BOARD                                                                         
-     WALNUT y     TOURNAMENT       SLATE                                        
+     WALNUT *     TOURNAMENT       SLATE                                        
                                                                                 
   PIECES                                                           [x] Labels   
-     PIXEL y     FIGURINE       LETTERS                                         
+     PIXEL *     FIGURINE       LETTERS                                         
                                                                                 
   BOARD SIZE . showing STANDARD at 80x24                                        
-     AUTO y     COMPACT       STANDARD       LARGE                              
+     AUTO *     COMPACT       STANDARD       LARGE                              
                                                                                 
   ACCESSIBILITY                                                                 
   > [x] Plain ASCII, no colour                                                  

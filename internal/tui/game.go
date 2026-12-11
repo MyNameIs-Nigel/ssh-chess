@@ -261,7 +261,7 @@ func (g *Game) updateScreen(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case statsLoadedMsg:
 		// A failed read keeps what the page already had.
 		if m.err == nil {
-			g.stats = m.stats
+			g.stats, g.record = m.stats, m.record
 		}
 		return g, nil
 

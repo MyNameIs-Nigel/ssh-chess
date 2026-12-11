@@ -31,15 +31,16 @@ type ProfileToggle struct {
 	On bool
 }
 
-// ProfileView is the Profile tab: who the player is and how their game looks.
+// ProfileView is the Profile tab: who the player is and how their game looks. The
+// record is the shell's (Shell.Record), the one the band shows: a page that
+// carried its own copy could say something else beside it.
 // Everything on the right is a live preview of the Appearance the page is drawn
 // with, so choosing an option changes the page the same frame.
 type ProfileView struct {
 	Shell  ShellView
 	Handle string
 	// Since is when the account began, "Nov 2026", or "" when it is not known.
-	Since  string
-	Record RecordLine
+	Since string
 	// Stats are facts read off the player's real games, label and value, in
 	// the order shown. A fact that is not known is left out rather than
 	// invented.
@@ -380,7 +381,7 @@ type tallyItem struct {
 
 // tally is the three counts of the record: wins, losses and draws.
 func (p profilePainter) tally() [3]tallyItem {
-	rec := p.v.Record
+	rec := p.v.Shell.Record
 	word := func(n int, one, many string) string {
 		if n == 1 {
 			return one

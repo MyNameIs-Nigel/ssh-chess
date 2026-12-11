@@ -35,7 +35,7 @@ var paletteFamilies = map[string]struct {
 	"slate": {
 		light:    family{"light blue", 195, 235, 0.25, 0.7, 0},
 		dark:     family{"steel blue", 195, 235, 0.35, 0.5, 0.8},
-		selected: family{"warm", 25, 62, 0.3, 0.45, 0},
+		selected: family{"gold", 30, 55, 0.45, 0.5, 0}, // gold on blue, not the peach a paler tint gave
 		last:     family{"khaki", 35, 66, 0.2, 0.4, 0},
 	},
 }

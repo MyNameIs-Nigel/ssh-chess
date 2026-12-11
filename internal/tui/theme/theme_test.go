@@ -506,3 +506,44 @@ func TestChoiceNamesAreSortedAndComplete(t *testing.T) {
 		}
 	}
 }
+
+// TestTheASCIIFoldTable pins every stand-in plain mode uses, so none is an
+// arbitrary letter: a chosen tick is an asterisk (it was a "y", which read as a
+// typo after every chosen option), a cross is an x, a lock a hash, a marker an
+// arrow, a pip a hash or a dash. Each is one column, which is what keeps padding
+// computed before the fold correct after it.
+func TestTheASCIIFoldTable(t *testing.T) {
+	want := map[rune]rune{
+		'—': '-', '–': '-', '·': '.', '•': '.', '…': '~',
+		'→': '>', '▸': '>', '←': '<', '↑': '^', '↓': 'v',
+		'●': '*', '○': 'o', '★': '*', '◆': '*', '◇': '*',
+		'✓': '*', '✕': 'x', '⚿': '#', '❧': '*', '■': '#', '□': '-',
+		'“': '"', '”': '"', '‘': '\'', '’': '\'',
+		'│': '|', '┃': '|', '║': '|', '─': '-', '━': '-', '═': '-',
+	}
+	if len(asciiFolds) != len(want) {
+		t.Errorf("the fold has %d entries, this test pins %d: add the new one here with its reason", len(asciiFolds), len(want))
+	}
+	for r, w := range want {
+		if got, ok := asciiFolds[r]; !ok || got != w {
+			t.Errorf("%q folds to %q (present %v), want %q", r, got, ok, w)
+		}
+	}
+	for r, f := range asciiFolds {
+		if f >= unicode.MaxASCII || unicode.IsLetter(f) && f != 'x' && f != 'o' && f != 'v' {
+			t.Errorf("%q folds to the letter %q, which reads as text rather than as a mark", r, f)
+		}
+	}
+	// The named glyphs of a plain look are the same stand-ins the fold gives their
+	// Unicode forms.
+	plain, colour := PlainLook(), Clubhouse()
+	for _, name := range []string{"lock", "on", "off", "dot", "check", "cross", "arrow", "down", "up", "star", "dash", "pip", "pipoff"} {
+		u := []rune(colour.Glyph(name))[0]
+		if got := plain.Glyph(name); got != string(asciiFolds[u]) {
+			t.Errorf("Glyph(%q) is %q in plain mode, but its Unicode form %q folds to %q", name, got, u, asciiFolds[u])
+		}
+	}
+	if got := plain.Glyph("check"); got != "*" {
+		t.Errorf("the chosen tick is %q in plain mode, want *", got)
+	}
+}

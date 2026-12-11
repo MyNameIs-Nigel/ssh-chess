@@ -278,10 +278,13 @@ func (g *Game) appearanceSaved(m appearanceSavedMsg) tea.Cmd {
 
 // --- The page's data -------------------------------------------------------
 
-// statsLoadedMsg carries a fresh read of the player's stats.
+// statsLoadedMsg carries a fresh read of the player's stats and record, which are
+// one read so that the band and the page, which both draw g.record, are refreshed
+// together and cannot come from different moments.
 type statsLoadedMsg struct {
-	stats store.PlayerStats
-	err   error
+	stats  store.PlayerStats
+	record store.Record
+	err    error
 }
 
 // loadStatsCmd re-reads the player's stats, which a finished game has changed
@@ -297,7 +300,11 @@ func (g *Game) loadStatsCmd() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), storeTimeout)
 		defer cancel()
 		s, err := st.PlayerStats(ctx, fp)
-		return statsLoadedMsg{stats: s, err: err}
+		if err != nil {
+			return statsLoadedMsg{err: err}
+		}
+		rec, err := st.Record(ctx, fp)
+		return statsLoadedMsg{stats: s, record: rec, err: err}
 	}
 }
 
@@ -333,7 +340,6 @@ func (g *Game) profileView() view.ProfileView {
 		Shell:  g.shellView(),
 		Handle: g.handle,
 		Since:  g.playingSince(),
-		Record: view.RecordLine{Wins: g.record.Wins, Losses: g.record.Losses, Draws: g.record.Draws},
 		Stats:  g.profileStats(),
 		Labels: view.ProfileToggle{ID: labelsID, On: a.Labels},
 		Plain:  view.ProfileToggle{ID: plainID, On: a.Plain()},

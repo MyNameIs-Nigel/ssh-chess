@@ -248,11 +248,12 @@ func profileFixture() ProfileView {
 		}
 		return out
 	}
+	shell := testShell(ScreenProfile, focus.State{Region: "profile.board", Item: "profile.board.walnut"})
+	shell.Record = RecordLine{Wins: 12, Losses: 8, Draws: 3} // the 23 games the facts count
 	return ProfileView{
-		Shell:  testShell(ScreenProfile, focus.State{Region: "profile.board", Item: "profile.board.walnut"}),
+		Shell:  shell,
 		Handle: "IRON BISHOP #7fq3",
 		Since:  "Nov 2026",
-		Record: RecordLine{Wins: 12, Losses: 8, Draws: 3},
 		Stats: []StatLine{
 			{Label: "games", Value: "23"},
 			{Label: "favourite", Value: "3+2 blitz"},

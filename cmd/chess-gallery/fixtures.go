@@ -655,12 +655,11 @@ func profileFocus(id string) view.ProfileView {
 }
 
 func baseProfile() view.ProfileView {
-	return view.ProfileView{
+	v := view.ProfileView{
 		Shell: shell(view.ScreenProfile, "IRON BISHOP #7fq3",
 			focus.State{Region: "profile.board", Item: "profile.board.walnut"}, profileHints()),
 		Handle: "IRON BISHOP #7fq3",
 		Since:  "Nov 2026",
-		Record: view.RecordLine{Wins: 7, Losses: 2, Draws: 1},
 		Stats: []view.StatLine{
 			{Label: "games", Value: "10"},
 			{Label: "favourite", Value: "3+2 blitz"},
@@ -672,6 +671,10 @@ func baseProfile() view.ProfileView {
 		Labels: view.ProfileToggle{ID: "profile.labels"},
 		Plain:  view.ProfileToggle{ID: "profile.plain"},
 	}
+	// The band and the page draw one record: the 10 games the facts count are the
+	// 7, 2 and 1 here.
+	v.Shell.Record = view.RecordLine{Wins: 7, Losses: 2, Draws: 1}
+	return v
 }
 
 // profileHints is the footer of the Profile page.
@@ -706,7 +709,7 @@ func saveFailedProfile() view.ProfileView {
 // side by side in the identity column.
 func bigRecordProfile() view.ProfileView {
 	v := baseProfile()
-	v.Record = view.RecordLine{Wins: 128, Losses: 1204, Draws: 31}
+	v.Shell.Record = view.RecordLine{Wins: 128, Losses: 1204, Draws: 31}
 	v.Stats[0].Value = "1363"
 	return v
 }

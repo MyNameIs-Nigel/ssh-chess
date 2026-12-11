@@ -98,7 +98,7 @@ const (
 	slateDarkSqC  = "#4a739c"
 	slateLightPC  = "#f6fbff"
 	slateDarkPC   = "#131d29"
-	slateSelC     = "#ecb850"
+	slateSelC     = "#ecb924"
 	slateLegalC   = "#8a9a5b"
 	slateLastC    = "#e8b82e"
 	slateCheckC   = "#ec4232"
