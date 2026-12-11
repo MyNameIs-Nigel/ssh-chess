@@ -3,3 +3,13 @@ var/
 ssh_host_key
 bin/
 .claude/
+
+# Built binaries: never commit one (cmd/chess-gallery/chess-gallery once was).
+/chess-gallery
+/ssh-chess
+/dev-chess
+/restore-check
+/cmd/*/chess-gallery
+/cmd/*/ssh-chess
+/cmd/*/dev-chess
+/cmd/*/restore-check
