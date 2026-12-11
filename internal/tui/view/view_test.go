@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -327,9 +329,9 @@ func TestParchmentChromeCombinesWithIvoryBoard(t *testing.T) {
 	pureParchment := theme.Appearance{Chrome: parchmentChrome, Board: parchmentBoard, Size: theme.SizeAuto}
 	pureIvory := theme.Appearance{Chrome: ivoryChrome, Board: ivoryBoard, Size: theme.SizeAuto}
 
-	// The frame (panel border) must be Parchment's, identical between the
-	// mixed appearance and pure Parchment — chrome does not change with the
-	// board.
+	// The chrome — the header band, the boxes' border glyphs — must be
+	// Parchment's, identical between the mixed appearance and pure Parchment:
+	// chrome does not change with the board.
 	mixedOut, err := Render(ScreenBoard, midgameBoard(), mixed, 100, 30)
 	if err != nil {
 		t.Fatal(err)
@@ -339,11 +341,11 @@ func TestParchmentChromeCombinesWithIvoryBoard(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(mixedOut, parchmentChrome.Border.TL) {
-		t.Errorf("mixed appearance frame does not use Parchment's border glyph %q", parchmentChrome.Border.TL)
+		t.Errorf("mixed appearance does not use Parchment's border glyph %q", parchmentChrome.Border.TL)
 	}
 	firstLine := func(s string) string { return strings.SplitN(s, "\n", 2)[0] }
 	if firstLine(mixedOut) != firstLine(pureParchmentOut) {
-		t.Errorf("the panel frame changed with the board:\n mixed: %q\npure chrome: %q",
+		t.Errorf("the header band changed with the board:\n mixed: %q\npure chrome: %q",
 			ansi.Strip(firstLine(mixedOut)), ansi.Strip(firstLine(pureParchmentOut)))
 	}
 
@@ -354,13 +356,13 @@ func TestParchmentChromeCombinesWithIvoryBoard(t *testing.T) {
 	const sq = 28 // e4
 	v := NewBoardView()
 	v.Board[sq].Piece = WhiteKnight
-	mixedCell := renderCell(v, mixed, sq)
-	parchmentCell := renderCell(v, pureParchment, sq)
-	ivoryCell := renderCell(v, pureIvory, sq)
-	if mixedCell == parchmentCell {
+	g := CompactBoardGeometry()
+	cell := func(a theme.Appearance) [][]canvas.Cell { return squareCells(boardCanvas(v, a, g), v, g, sq) }
+	mixedCell, parchmentCell, ivoryCell := cell(mixed), cell(pureParchment), cell(pureIvory)
+	if reflect.DeepEqual(mixedCell, parchmentCell) {
 		t.Error("a mixed Parchment-chrome/Ivory-board square renders identically to a pure Parchment board — the board did not change")
 	}
-	if mixedCell != ivoryCell {
+	if !reflect.DeepEqual(mixedCell, ivoryCell) {
 		t.Errorf("a mixed Parchment-chrome/Ivory-board square = %q, want it to match pure Ivory's board cell %q",
 			mixedCell, ivoryCell)
 	}
@@ -409,8 +411,9 @@ func TestFlippedBoardKeepsSquareIdentity(t *testing.T) {
 		t.Fatal("flipping the board changed nothing")
 	}
 
-	normalRanks := boardRankOrder(normal)
-	flippedRanks := boardRankOrder(flipped)
+	normalRanks := boardRankOrder(t, a, startingBoard(), MinWidth, MinHeight)
+	v.Flipped = true
+	flippedRanks := boardRankOrder(t, a, v, MinWidth, MinHeight)
 	if len(normalRanks) != 8 || len(flippedRanks) != 8 {
 		t.Fatalf("expected 8 rank rows, got %d and %d", len(normalRanks), len(flippedRanks))
 	}
@@ -425,22 +428,15 @@ func TestFlippedBoardKeepsSquareIdentity(t *testing.T) {
 	}
 }
 
-// boardRankOrder pulls the rank labels off the rendered board, top to bottom.
-//
-// Indexing runes rather than bytes matters: the panel border is a multi-byte
-// box-drawing rune in four of the five themes, so byte offset 1 lands in the
-// middle of it.
-func boardRankOrder(stripped string) []rune {
+// boardRankOrder reads the rank labels back off a rendered frame, top to
+// bottom, from the column the layout put them in.
+func boardRankOrder(t *testing.T, a theme.Appearance, v BoardView, w, h int) []rune {
+	t.Helper()
+	bx, by, g := boardOriginOf(t, a, v, w, h)
+	cv := canvas.FromANSI(RenderBoard(v, a, w, h), w, h)
 	var out []rune
-	for _, line := range strings.Split(stripped, "\n") {
-		// Board rows are the panel border, then the rank digit, then a space.
-		r := []rune(strings.TrimLeft(line, " "))
-		if len(r) < 3 {
-			continue
-		}
-		if r[1] >= '1' && r[1] <= '8' && r[2] == ' ' {
-			out = append(out, r[1])
-		}
+	for dr := 0; dr < 8; dr++ {
+		out = append(out, []rune(cv.At(bx, by+dr*g.CellHeight+g.CellHeight/2).Glyph)...)
 	}
 	return out
 }
@@ -544,9 +540,9 @@ func TestGoldenBoardVariants(t *testing.T) {
 	}
 }
 
-// TestGoldenPanelDegradation pins the documented drop order at each threshold:
-// trays disappear below 92 columns, the spectator count below 88, and player
-// cards, the move list and the status line never do.
+// TestGoldenPanelDegradation pins how the frame gives way as the terminal
+// narrows, one golden per width: the plates step down from the big clock to a
+// one-line one, the move list's quiet column and the band's meta line shorten.
 func TestGoldenPanelDegradation(t *testing.T) {
 	v := trayBoard()
 	for _, w := range []int{80, 88, 92, 120} {
@@ -557,51 +553,35 @@ func TestGoldenPanelDegradation(t *testing.T) {
 	}
 }
 
-// TestPanelDropOrder asserts the degradation rules directly, so a golden
-// refresh cannot quietly bless a regression.
-func TestPanelDropOrder(t *testing.T) {
+// TestRequiredInformationIsNeverDropped asserts the degradation rules
+// directly, so a golden refresh cannot quietly bless a regression: at every
+// supported size both players, the status chip and, whenever the layout has a
+// side column, the latest move are on screen, and nothing is wider than the
+// terminal. The stacked plan is the one layout with no move list.
+func TestRequiredInformationIsNeverDropped(t *testing.T) {
 	v := trayBoard()
 	a := defaultAppearance()
 
-	tray := ansi.Strip(capturedTray(a, v.White.Captured))
-	if tray == "" {
-		t.Fatal("the fixture has no capture tray to test with")
-	}
-
-	for _, c := range []struct {
-		w         int
-		wantTray  bool
-		wantWatch bool
-	}{
-		{80, false, false},
-		{87, false, false},
-		{88, false, true},
-		{91, false, true},
-		{92, true, true},
-		{120, true, true},
-	} {
-		out := ansi.Strip(RenderBoard(v, a, c.w, 30))
-		if got := strings.Contains(out, tray); got != c.wantTray {
-			t.Errorf("at %d columns, capture tray present = %v, want %v", c.w, got, c.wantTray)
-		}
-		if got := strings.Contains(out, "watching"); got != c.wantWatch {
-			t.Errorf("at %d columns, spectator count present = %v, want %v", c.w, got, c.wantWatch)
-		}
-
-		// Never dropped, at any width.
-		for _, must := range []string{"IRON BISHOP #7fq3", "THUNDEROUS KNIGHT #9dm1", "YOUR MOVE", "cxb5"} {
-			if !strings.Contains(out, must) {
-				t.Errorf("at %d columns, %q was dropped — player cards, the move list and the "+
-					"status line are never dropped", c.w, must)
+	for _, w := range []int{80, 88, 92, 100, 120, 160} {
+		for _, h := range []int{24, 30, 32, 40} {
+			out := ansi.Strip(RenderBoard(v, a, w, h))
+			musts := []string{"IRON BISHOP #7fq3", "THUNDEROUS KNIGHT #9dm1", "YOUR MOVE"}
+			if ComputeBoardFit(a.Size, w, h).Layout.ShowMoves {
+				musts = append(musts, "axb5")
 			}
+			for _, must := range musts {
+				if !strings.Contains(out, must) {
+					t.Errorf("at %dx%d, %q was dropped\n%s", w, h, must, out)
+				}
+			}
+			assertMaxWidth(t, RenderBoard(v, a, w, h), w)
+			assertRowCount(t, RenderBoard(v, a, w, h), h)
 		}
-		assertMaxWidth(t, RenderBoard(v, a, c.w, 30), c.w)
 	}
 }
 
 // TestLegacyRenderersSurviveZeroValue keeps the Phase 1/2 renderers —
-// RenderTitle, RenderLobby, RenderArchive, RenderLegacyResult and
-// RenderLegacyProfile — to the same totality bar as every redesigned
+// RenderTitle, RenderLobby, RenderArchive and RenderLegacyProfile — to the same totality bar as every redesigned
 // renderer, even though none has a production caller left in internal/tui
 // (redesign/04 moved Profile, redesign/05 moved Setup and Result) and none
 // participates in Screens()/Render() or this package's per-screen golden
@@ -614,7 +594,6 @@ func TestLegacyRenderersSurviveZeroValue(t *testing.T) {
 				"title":          RenderTitle(TitleView{}, a, MinWidth, MinHeight),
 				"lobby":          RenderLobby(LobbyView{}, a, MinWidth, MinHeight),
 				"archive":        RenderArchive(ArchiveView{}, a, MinWidth, MinHeight),
-				"legacy-result":  RenderLegacyResult(LegacyResultView{}, a, MinWidth, MinHeight),
 				"legacy-profile": RenderLegacyProfile(LegacyProfileView{}, a, MinWidth, MinHeight),
 			} {
 				if strings.TrimSpace(out) == "" {

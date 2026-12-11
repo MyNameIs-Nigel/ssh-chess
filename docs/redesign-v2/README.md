@@ -50,16 +50,22 @@ table.
 | Ground | `#0d1512` | `Bg`, `Panel` | Every cell no one else claims; the page |
 | Band | `#111c18` | `Band` | Header band (PR 3) |
 | Lift | `#1b2b24` | `Lift` | Fill of the focused card |
-| Line | `#2a3c34` | `Line` | Idle borders, rules, the frame |
+| Line | `#323d36` | `Line` | Idle borders, rules, the frame |
 | Ink | `#eee6d2` | `Ink` | Titles, handles, the figures that matter |
 | Subtle | `#bdb6a2` | `Subtle` | Body copy, descriptions |
 | Muted | `#87958c` | `Dim` | Labels, meta, keybar text, locked titles |
 | Faint | `#55655c` | `Faint` | Locked and disabled body text (held to 3:1) |
 | Brass | `#e8b860` | `Accent`, `Selected` | Focus border and marker, the active tab, the running clock |
-| BrassDim | `#8f6f37` | `AccentDim` | A primary card at rest; the chosen chip |
+| BrassDim | `#8f6f2a` | `AccentDim` | A primary card at rest; the chosen chip |
 | Good | `#8fdc96` | `Good` | Win, presence, the tick on a chosen option |
 | Warn | `#f4a64a` | `Warn` | "Your move", a low clock |
 | Bad | `#ff6b5e` | `Danger` | Loss, check, a destructive action |
+
+These values are tuned for the terminals most players have: over SSH the client forwards
+`TERM=xterm-256color` and almost never `COLORTERM`, so Bubble Tea quantises every hex token to the
+ANSI256 cube. Walnut dark, BrassDim and Line sit just inside the cells of that palette that keep
+their hue family (a brown, a dark gold, a neutral grey) instead of landing on the dusty rose
+`#875f5f`; `TestTokensKeepTheirHueFamilyInANSI256` pins it.
 
 Borders are the light single line (`┌ ┐ └ ┘ ─ │`). Text is never inverted. A theme that predates
 the ladder gets `Band`, `Lift`, `Line`, `Subtle`, `Faint` and `AccentDim` derived at registration
@@ -69,7 +75,7 @@ the ladder gets `Band`, `Lift`, `Line`, `Subtle`, `Faint` and `AccentDim` derive
 
 | Palette | Light | Dark | Notes |
 | --- | --- | --- | --- |
-| **Walnut** (default) | `#c9a774` | `#86583a` | White piece `#fff9ec`, black piece `#231c17` |
+| **Walnut** (default) | `#c9a774` | `#86582c` | White piece `#fff9ec`, black piece `#231c17` |
 | Tournament | `#a9b98a` | `#5f7d4c` | PR 4 |
 | Slate | `#8aa6bc` | `#4a6a84` | PR 4 |
 
@@ -78,6 +84,12 @@ Large geometry; Standard (4×2) and Compact (3×1) keep figurines or letters. At
 Large.
 
 ### Plain mode
+
+As built (PR 2): the plain board is an ASCII grid where a square is two rows tall (`+---` over
+`| r `, closed by a column and a row), blank on light squares and `.` on empty dark ones; a
+one-row square has no room for rules and flanks a dark square with colons. States are marks
+beside the man — `(N)` selected, `!K!` check, `<p>` capture, `=r=` last move, `*` a legal empty
+square — and the cursor is reverse video over the square's interior.
 
 ASCII and no-colour output is an accessibility toggle (PR 4), not a theme someone picks by accident.
 Until then `brutalist` *is* plain mode: no colour parameter is ever emitted, only bold, faint and
@@ -102,8 +114,14 @@ gallery scenario back out of the final string and requires an explicit backgroun
 
 Dashboard pages draw natively on a `surface`: a `canvas.Window` onto the frame (shared cells,
 local coordinates, writes clipped to the window), so overruns clip, nothing is copied, and
-hitboxes translate by the window's origin. The board and legacy menus are still assembled as strings and pass
-through `frame`, which pastes them; PR 2 and PR 3 retire that bridge.
+hitboxes translate by the window's origin. The board and gameplay screen draw natively too
+(PR 2): `drawBoard` paints onto the screen canvas and `layoutGameplay` measures every part once,
+so drawing, hitboxes and tests read the same rectangles. Only the legacy menus (title, lobby,
+archive, legacy profile) still pass through `frame`, which pastes strings; PR 3 and PR 5 retire it.
+
+`PutQuad` draws one cell of 2×2 quadrant pixels (`canvas.Quad`) and `Put` one pre-measured glyph;
+the sprites use them, because a cell's two colours stay the same across all its patterns and the
+serialiser then writes one colour change per sprite row.
 
 ### Focus
 
@@ -145,17 +163,22 @@ B  .....##.....   N  ......#.#...   P  ............
 | State | Treatment |
 | --- | --- |
 | Selected | Square mixed 55% toward brass; brass corner notches (`▘▝▖▗`) in the empty corner cells |
-| Legal destination | A two-cell centre dot (`▐▌`) in the square darkened 38%; no dot over a piece |
+| Legal destination | A two-cell centre dot (`▐▌`) in the square darkened 38% and desaturated to near grey (`sprite.Shade`, so a 256-colour terminal lands on the grey ramp); no dot over a piece |
 | Capture | Dark corner notches (in the empty corner cells) on the square darkened 38%, over the piece |
 | Cursor | White (`#fffdf5`) corner notches; drawn over every other state, never hides the piece |
 | Last move | Square mixed 38% toward brass, both ends |
-| Check | Square mixed 75% toward `#d8432f` |
+| Check | Square mixed 75% toward `#d84232` |
 
 Precedence is the existing one (check > selected > legal > last move > cursor-only > base); the
-cursor is drawn over whatever wins. Until PR 2 the Walnut board draws the tints (selected 55%, last
-move 38%, check 75%, a 30% green wash on an occupied legal square, a dot on an empty one) as
-whole-square fills, and marks the cursor with `[` `]` brackets on the square's middle row; the
-notches replace the brackets in PR 2. Reverse video is never used on a tinted board.
+cursor is drawn over whatever wins. Notches only ever paint cells the piece left empty, so nothing
+can hide a piece — which also means the knight's foot, which fills its bottom-right corner cell,
+never shows that one. Reverse video is never used on a tinted board.
+
+As built (PR 2): the pixel treatment above is the **Large** square (6×3). Standard (4×2) and
+Compact (3×1) keep figurines or letters with the same whole-square tints (selected 55%, last move
+38%, check 75%), a `·` dot on an empty destination, a 30% wash on an occupied one, and the cursor
+as `[` `]` on the middle row. The pixel board never washes a capture; its notches say so. The dot
+and the capture notches use the square darkened 38% (`sprite.Shade`) at every size.
 
 ## Screens
 
@@ -186,10 +209,12 @@ All frames below are 120×32; layouts are specified in cells. The 80×24 compact
   time control, move and spectators.
 - **Board** 48×24 cells at 2,2 with rank labels left and file labels below; lettered pixel pieces.
 - **Player plates** (64×6) top and bottom, chess-clock style: the side to move has a brass border,
-  Lift fill, a `▶` marker and bright 7-pixel digits; the idle clock is Faint. Each shows a king
+  Lift fill, a `▸` marker and bright 7-pixel digits; the idle clock is Faint. Each shows a king
   sprite, handle, role line, and captured pieces.
 - **Move list** (64×13 between the plates): move number in Faint, the last move as a brass chip,
-  an earlier-moves count; the opening name, material and side to move in a quiet right column.
+  an earlier-moves count; material and side to move in a quiet right column. (The mockup's
+  opening name is not in the product: there is no opening database, and the screen shows no
+  datum it cannot read off the match.)
 - **Status**: a `YOUR MOVE` chip and one plain sentence ("Knight f3 selected · 4 moves, 1 capture").
 - Tenths show only under 10 seconds. A move repaints about six board rows, a clock tick four.
 
@@ -257,6 +282,17 @@ assembly it replaced; 80×24 still renders every screen.
 - Lettered pixel board at Large; clock plates; the new gameplay layout (plates, move list with the
   last-move chip, status chip); the board screen drawn natively, retiring the string bridge for it.
 - A byte-count benchmark in the gallery tests: a Large frame stays under 40 KB.
+
+*As built.* The gameplay frame has no outer border: a one-row band, the board, a side column, a
+status row, a rule and the keys, each part placed by `layoutGameplay`. Vertically, after the board
+and the band, status and key rows, spare rows are spent in order: a row of air under the band and one
+above the status (never given up, so Large needs 30 rows), the rule above the keys (31), a row
+between status and rule (32), then a taller column. The side column's plates step down with
+the room — big (6 rows, pixel clock), medium (5, token and a text clock), small (4), and in the
+stacked plan a two-row strip — and a clock is never cut, only a name. Plain mode keeps a row between
+the plates and the list so two ASCII boxes never touch. Two deliberate departures from the mockup:
+the running-clock marker is `▸` (`▶` is East-Asian-ambiguous width and has an emoji form), and an
+untimed game says "untimed" where the font could only draw a row of dashes.
 
 *Acceptance:* all six pieces distinguishable at a glance in a gallery sheet; every overlay visible on
 both square colours; between consecutive frames a clock tick changes only clock cells, and a move

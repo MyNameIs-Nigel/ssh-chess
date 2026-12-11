@@ -68,6 +68,14 @@ func fixtures() []fixture {
 			headline: "CHECKMATE — YOU WIN", detail: "by checkmate on move 31",
 		},
 		{
+			name: "as-black", desc: "The default position from the black seat: board flipped, your plate below",
+			board: asBlackBoard,
+		},
+		{
+			name: "spectating", desc: "Watching someone else's game: both names, neither of them you",
+			board: spectatingBoard,
+		},
+		{
 			name: "draw-offer", desc: "An incoming draw offer, as an inline strip rather than a modal",
 			board: drawOfferBoard,
 		},
@@ -181,7 +189,18 @@ func ruyLopez() []view.MovePair {
 	return out
 }
 
-// defaultBoard is a quiet middlegame with both clocks healthy.
+// liveHints is the footer of a live game, as the model builds it.
+func liveHints() []component.KeyHint {
+	return []component.KeyHint{
+		{Key: "←↑↓→", Label: "move"}, {Key: "enter", Label: "pick up"}, {Key: "/", Label: "type a move"},
+		{Key: "esc", Label: "dashboard"}, {Key: "?", Label: "help"},
+		{Key: "f", Label: "flip"}, {Key: "d", Label: "draw"}, {Key: "r", Label: "resign"},
+	}
+}
+
+// defaultBoard is a quiet middlegame with both clocks healthy and a knight
+// picked up, so it shows every state a live board can: the last move, the
+// selection, empty and capturing destinations, and the cursor.
 func defaultBoard() view.BoardView {
 	v := view.NewBoardView()
 	place(&v, map[string]view.Piece{
@@ -198,20 +217,53 @@ func defaultBoard() view.BoardView {
 	})
 	v.ToMove = view.White
 	v.LastFrom, v.LastTo = at("b3"), at("c2")
-	v.Cursor = at("e4")
+	v.Selected = at("f3")
+	v.LegalTo = []int{at("d2"), at("g1"), at("h2"), at("g5"), at("e5")}
+	v.Cursor = at("g5")
 	v.TimeControl = "3+2 BLITZ"
-	v.Status = "YOUR MOVE"
-	v.Keybar = "arrows move · enter select · / type a move · ? help"
+	v.Version = "1.0.0"
+	v.Status, v.StatusTone = "YOUR MOVE", view.ToneAccent
+	v.Detail = "Knight f3 selected · 5 moves, 1 capture"
+	v.Hints = liveHints()
 	v.Spectators = 2
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", ClockMs: 298000, Active: true, Connected: true,
+		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 298000, Active: true, Connected: true,
 		Captured: []view.Piece{view.BlackPawn, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "THUNDEROUS KNIGHT #9dm1", ClockMs: 192000, Connected: true,
+		Handle: "THUNDEROUS KNIGHT #9dm1", Role: "opponent · black", ClockMs: 192000, Connected: true,
 		Captured: []view.Piece{view.WhitePawn, view.WhitePawn, view.WhiteKnight},
 	}
+	return v
+}
+
+// asBlackBoard is the default position seen from the black seat: the board is
+// flipped, black's plate is at the foot, and it is black who is to move.
+func asBlackBoard() view.BoardView {
+	v := defaultBoard()
+	v.Flipped = true
+	v.ToMove = view.Black
+	v.Selected, v.LegalTo = at("f6"), []int{at("g4"), at("h5"), at("d5"), at("e4"), at("g8")}
+	v.Cursor = at("e4")
+	v.Detail = "Knight f6 selected · 5 moves, 1 capture"
+	v.White.Active, v.Black.Active = false, true
+	v.White.Role, v.Black.Role = "opponent · white", "you · black"
+	v.White.Handle, v.Black.Handle = "THUNDEROUS KNIGHT #9dm1", "IRON BISHOP #7fq3"
+	v.White.ClockMs, v.Black.ClockMs = 192000, 298000
+	return v
+}
+
+// spectatingBoard is the default position as a spectator sees it: neither
+// plate is the viewer, nothing is selected, and the status says whose move it
+// is rather than "your move".
+func spectatingBoard() view.BoardView {
+	v := defaultBoard()
+	v.Selected, v.LegalTo, v.Cursor = -1, nil, -1
+	v.Status, v.StatusTone = "WHITE TO MOVE", view.ToneNeutral
+	v.Detail = "You are watching · moves appear as they are played"
+	v.Hints = []component.KeyHint{{Key: "f", Label: "flip"}, {Key: "esc", Label: "dashboard"}, {Key: "?", Label: "help"}}
+	v.White.Role, v.Black.Role = "white", "black"
 	return v
 }
 
@@ -221,8 +273,10 @@ func checkBoard() view.BoardView {
 	place(&v, map[string]view.Piece{"b4": view.BlackBishop})
 	v.CheckAt = at("e1")
 	v.Cursor = at("e1")
+	v.Selected, v.LegalTo = -1, nil
 	v.ToMove = view.White
-	v.Status = "CHECK — YOUR MOVE"
+	v.Status, v.StatusTone = "CHECK — YOUR MOVE", view.ToneDanger
+	v.Detail = "King e1 is in check — move it, block, or capture the bishop"
 	v.White.ClockMs = 9400 // 0:09.4, tenths and danger colour
 	v.White.Active = true
 	v.Black.ClockMs = 192000
@@ -245,15 +299,17 @@ func promotionBoard() view.BoardView {
 	v.LegalTo = []int{at("b8"), at("a8"), at("c8")}
 	v.LastFrom, v.LastTo = at("b6"), at("b7")
 	v.TimeControl = "10+0 RAPID"
-	v.Status = "PROMOTING — [Q]UEEN  [R]OOK  [B]ISHOP  [N]IGHT"
-	v.Keybar = "q r b n choose · esc cancel"
+	v.Version = "1.0.0"
+	v.Status, v.StatusTone = "PROMOTING", view.ToneAccent
+	v.Detail = "Pawn b7 reaches the last rank · choose a piece"
+	v.Hints = []component.KeyHint{{Key: "q r b n", Label: "choose"}, {Key: "esc", Label: "cancel"}}
 	v.Moves = ruyLopez()[:9]
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", ClockMs: 3898000, Active: true, Connected: true,
+		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 342000, Active: true, Connected: true,
 		Captured: []view.Piece{view.BlackQueen, view.BlackKnight, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "ROOK  ·  LEVEL 4", ClockMs: 1204000, Connected: true,
+		Handle: "ROOK · LEVEL 4", Role: "bot · black", ClockMs: 378000, Connected: true,
 		Captured: []view.Piece{view.WhiteRook, view.WhitePawn},
 	}
 	return v
@@ -269,19 +325,21 @@ func endgameBoard() view.BoardView {
 	v.LastFrom, v.LastTo = at("d1"), at("d7")
 	v.Cursor = at("e6")
 	v.TimeControl = "UNTIMED"
-	v.Status = "OPPONENT TO MOVE  ·  fifty-move counter 47"
-	v.Keybar = "arrows move · / type a move · ? help"
+	v.Version = "1.0.0"
+	v.Status, v.StatusTone = "WAITING FOR OPPONENT", view.ToneNeutral
+	v.Detail = "Fifty-move counter at 47 · a draw can be claimed at 50"
+	v.Hints = liveHints()[:5]
 	v.Spectators = 1
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", Untimed: true, Connected: true,
+		Handle: "IRON BISHOP #7fq3", Role: "you · white", Untimed: true, Connected: true,
 		Captured: []view.Piece{
 			view.BlackQueen, view.BlackRook, view.BlackBishop, view.BlackBishop,
 			view.BlackKnight, view.BlackKnight, view.BlackPawn, view.BlackPawn,
 		},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "THUNDEROUS KNIGHT #9dm1", Untimed: true, Active: true, Connected: true,
+		Handle: "THUNDEROUS KNIGHT #9dm1", Role: "opponent · black", Untimed: true, Active: true, Connected: true,
 		Captured: []view.Piece{
 			view.WhiteQueen, view.WhiteRook, view.WhiteBishop, view.WhiteBishop,
 			view.WhiteKnight, view.WhitePawn,
@@ -304,16 +362,18 @@ func mateBoard() view.BoardView {
 	v.CheckAt = at("g8")
 	v.LastFrom, v.LastTo = at("f3"), at("f7")
 	v.TimeControl = "3+2 BLITZ"
-	v.Status = "CHECKMATE — YOU WIN"
-	v.Keybar = "enter continue · a archive · q lobby"
+	v.Version = "1.0.0"
+	v.Status, v.StatusTone = "YOU WIN — CHECKMATE", view.ToneGood
+	v.Detail = "Qxf7# on move 31"
+	v.Hints = []component.KeyHint{{Key: "enter", Label: "continue"}, {Key: "esc", Label: "dashboard"}}
 	v.Spectators = 4
 	v.Moves = ruyLopez()
 	v.White = view.PlayerCard{
-		Handle: "IRON BISHOP #7fq3", ClockMs: 74000, Connected: true,
+		Handle: "IRON BISHOP #7fq3", Role: "you · white", ClockMs: 74000, Connected: true,
 		Captured: []view.Piece{view.BlackKnight, view.BlackKnight, view.BlackPawn, view.BlackPawn},
 	}
 	v.Black = view.PlayerCard{
-		Handle: "THUNDEROUS KNIGHT #9dm1", ClockMs: 0, Active: true, Connected: false,
+		Handle: "THUNDEROUS KNIGHT #9dm1", Role: "opponent · black", ClockMs: 0, Connected: false,
 		Captured: []view.Piece{view.WhitePawn, view.WhiteKnight},
 	}
 	return v
@@ -326,9 +386,10 @@ func mateBoard() view.BoardView {
 // (v.Cursor is unchanged from a normal live position).
 func drawOfferBoard() view.BoardView {
 	v := defaultBoard()
-	v.Status = ""
-	v.Offer = "DRAW OFFERED — [Y]ES ACCEPT · [N]O DECLINE"
-	v.Keybar = "y accept · n decline · arrows move · any move declines · ? help"
+	v.Selected, v.LegalTo = -1, nil
+	v.Status, v.StatusTone = "DRAW OFFERED", view.ToneWarn
+	v.Detail = "Your opponent offers a draw · y accept, n decline"
+	v.Hints = append([]component.KeyHint{{Key: "y", Label: "accept"}, {Key: "n", Label: "decline"}}, liveHints()...)
 	return v
 }
 
@@ -393,7 +454,7 @@ func resumeYourMovePlay() view.PlayView {
 func resumeTheirMovePlay() view.PlayView {
 	v := freshPlay()
 	v.Resume = &view.ResumeCard{
-		Opponent: "ROOK  ·  LEVEL 4", TimeControl: "10+0 RAPID",
+		Opponent: "ROOK · LEVEL 4", TimeControl: "10+0 RAPID",
 		Move: 14, ClockMs: 452000, YourMove: false,
 	}
 	return v
@@ -672,8 +733,7 @@ func resultScenario(kind string) view.ResultView {
 	}
 	base, _ := fixtureByName(baseName)
 	b := base.board()
-	b.Status = ""
-	b.Keybar = ""
+	b.Status, b.Detail, b.Hints = "", "", nil
 	headline, detail := base.headline, base.detail
 	switch kind {
 	case "win":
@@ -739,11 +799,12 @@ func dialogViewFor(kind string) (view.DialogView, bool) {
 			Title: "PROMOTE PAWN", Variant: component.Ordinary,
 			Body: "Choose a piece for b7-b8.",
 			Actions: []component.Control{
-				{ID: "dialog.queen", Title: "QUEEN", Variant: component.Primary, Focused: true},
-				{ID: "dialog.rook", Title: "ROOK"},
-				{ID: "dialog.bishop", Title: "BISHOP"},
-				{ID: "dialog.knight", Title: "KNIGHT"},
+				{ID: "dialog.queen", Title: "QUEEN", Shortcut: "q", Variant: component.Primary, Focused: true},
+				{ID: "dialog.rook", Title: "ROOK", Shortcut: "r"},
+				{ID: "dialog.bishop", Title: "BISHOP", Shortcut: "b"},
+				{ID: "dialog.knight", Title: "KNIGHT", Shortcut: "n"},
 			},
+			Pieces: view.PromotionPieces(view.White), ActionHeight: view.PromotionActionHeight,
 		}, true
 	case "locked":
 		return view.DialogView{

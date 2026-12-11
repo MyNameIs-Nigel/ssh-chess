@@ -28,11 +28,13 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/match"
 	"github.com/mynameis-nigel/ssh-chess/internal/sim"
 	"github.com/mynameis-nigel/ssh-chess/internal/store"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/input"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
+	"github.com/mynameis-nigel/ssh-chess/internal/version"
 )
 
 // Model is the Bubble Tea model interface, aliased so internal/server never
@@ -568,7 +570,8 @@ func (g *Game) boardView() view.BoardView {
 	if !g.haveSnap {
 		v := view.NewBoardView()
 		v.Status = "CONNECTING…"
-		v.Keybar = boardKeybar
+		v.Version = version.Version
+		v.Hints = g.boardHints()
 		return v
 	}
 	src := g.moveSource()
@@ -581,37 +584,50 @@ func (g *Game) boardView() view.BoardView {
 		YouLabel:    g.handle,
 		ThemLabel:   g.opponent,
 		TimeControl: g.tcLabel,
-		Offer:       g.offerText(),
-		Keybar:      g.keybar(),
+		Version:     version.Version,
+		Offer:       g.offerState(),
 		NowMs:       g.nowMs(),
 		Thinking:    g.thinking && g.snap.ToMove != g.seat.Color(),
+		ThemBot:     g.engineSub != nil,
+		Typing:      g.input.Mode == input.ModeTyping,
+		Buffer:      g.input.Buffer,
+		Err:         g.input.Err,
+		Hints:       g.boardHints(),
 	})
 }
 
-// offerText is the inline draw-offer strip's content (00-ux-vision, "Draw
-// offers are not modal gameplay blockers"): the offerer sees a waiting
-// notice, the other side sees Accept/Decline with their key shortcuts.
-func (g *Game) offerText() string {
-	if g.snap.Offer == nil {
-		return ""
+// offerState is where the draw offer on the table stands for this seat: the
+// inline strip's whole condition (00-ux-vision, "Draw offers are not modal
+// gameplay blockers").
+func (g *Game) offerState() offerState {
+	switch {
+	case g.snap.Over() || g.snap.Offer == nil:
+		return offerNone
+	case g.snap.Offer.From == g.seat:
+		return offerOutgoing
 	}
-	if g.snap.Offer.From == g.seat {
-		return "DRAW OFFERED — WAITING"
-	}
-	return "DRAW OFFERED — [Y]ES ACCEPT · [N]O DECLINE"
+	return offerIncoming
 }
 
-func (g *Game) keybar() string {
-	if g.input.Err != "" {
-		return g.input.Err
-	}
+// boardHints is the footer for what the keys do right now, most important
+// first so a narrow terminal drops the least useful from the end.
+func (g *Game) boardHints() []component.KeyHint {
 	if g.input.Mode == input.ModeTyping {
-		return "TYPING: " + g.input.Buffer + "_   ENTER SUBMIT · ESC CANCEL"
+		return []component.KeyHint{{Key: "enter", Label: "play it"}, {Key: "esc", Label: "cancel"}}
+	}
+	enter := "pick up"
+	if g.input.Selected >= 0 {
+		enter = "put down"
+	}
+	hints := []component.KeyHint{
+		{Key: "←↑↓→", Label: "move"}, {Key: "enter", Label: enter}, {Key: "/", Label: "type a move"},
+		{Key: "esc", Label: "dashboard"}, {Key: "?", Label: "help"},
+		{Key: "f", Label: "flip"}, {Key: "d", Label: "draw"}, {Key: "r", Label: "resign"},
 	}
 	if g.incomingDrawOffer() {
-		return "y accept · n decline · " + boardKeybar
+		hints = append([]component.KeyHint{{Key: "y", Label: "accept"}, {Key: "n", Label: "decline"}}, hints...)
 	}
-	return boardKeybar
+	return hints
 }
 
 // backgroundOf gives the terminal the chrome's own ground colour, so the

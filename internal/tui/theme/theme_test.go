@@ -411,13 +411,13 @@ func TestClubhouseIsTheDocumentedPalette(t *testing.T) {
 		"Ground (Panel)": {c.Panel, "#0d1512"},
 		"Band":           {c.Band, "#111c18"},
 		"Lift":           {c.Lift, "#1b2b24"},
-		"Line":           {c.Line, "#2a3c34"},
+		"Line":           {c.Line, "#323d36"},
 		"Ink":            {c.Ink, "#eee6d2"},
 		"Subtle":         {c.Subtle, "#bdb6a2"},
 		"Muted (Dim)":    {c.Dim, "#87958c"},
 		"Faint":          {c.Faint, "#55655c"},
 		"Brass (Accent)": {c.Accent, "#e8b860"},
-		"BrassDim":       {c.AccentDim, "#8f6f37"},
+		"BrassDim":       {c.AccentDim, "#8f6f2a"},
 		"Good":           {c.Good, "#8fdc96"},
 		"Warn":           {c.Warn, "#f4a64a"},
 		"Bad (Danger)":   {c.Danger, "#ff6b5e"},
@@ -436,7 +436,7 @@ func TestClubhouseIsTheDocumentedPalette(t *testing.T) {
 	}
 	for name, pair := range map[string][2]Color{
 		"light square": {w.LightSquare, "#c9a774"},
-		"dark square":  {w.DarkSquare, "#86583a"},
+		"dark square":  {w.DarkSquare, "#86582c"},
 		"white piece":  {w.LightPiece, "#fff9ec"},
 		"black piece":  {w.DarkPiece, "#231c17"},
 	} {

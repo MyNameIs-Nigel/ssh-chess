@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
@@ -32,7 +33,7 @@ func TestCandidateGeometriesMatchPreferenceOrder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.pref.String(), func(t *testing.T) {
-			got := names(candidateGeometries(c.pref))
+			got := names(candidateGeometries(c.pref, false))
 			if strings.Join(got, ",") != strings.Join(c.want, ",") {
 				t.Errorf("candidateGeometries(%v) = %v, want %v", c.pref, got, c.want)
 			}
@@ -185,22 +186,39 @@ func TestStackedPlanIsReachable(t *testing.T) {
 
 // TestCellCenteringFormula pins x := CellWidth/2 exactly: on an even
 // CellWidth the glyph sits with more blank columns before it than after —
-// lower/right biased, per this task's spec.
+// lower/right biased, per this task's spec — and the file legend uses the same
+// column.
 func TestCellCenteringFormula(t *testing.T) {
-	a := defaultAppearance()
-	for _, g := range []BoardGeometry{StandardBoardGeometry(), LargeBoardGeometry()} {
+	for _, g := range BoardGeometries() {
 		t.Run(g.Name, func(t *testing.T) {
-			got := centerLabel("X", g.CellWidth)
-			wantLeft := g.CellWidth / 2
-			left := 0
-			for left < len(got) && got[left] == ' ' {
-				left++
+			if got, want := centreOffset(g.CellWidth, 1), g.CellWidth/2; got != want {
+				t.Errorf("centreOffset(%d, 1) = %d, want CellWidth/2 = %d", g.CellWidth, got, want)
 			}
-			if left != wantLeft {
-				t.Errorf("centerLabel(%q, %d) has %d leading spaces, want %d (x=CellWidth/2)", "X", g.CellWidth, left, wantLeft)
+			got := centred("X", g.CellWidth)
+			if idx := strings.Index(got, "X"); idx != g.CellWidth/2 || len(got) != g.CellWidth {
+				t.Errorf("centred(X, %d) = %q, want X at column %d of %d", g.CellWidth, got, g.CellWidth/2, g.CellWidth)
 			}
-			_ = a
 		})
+	}
+}
+
+// TestFileLegendIsUnderTheMiddleOfItsFile ties the legend to the pieces: the
+// file letter sits in the column the piece marker does, at every geometry.
+func TestFileLegendIsUnderTheMiddleOfItsFile(t *testing.T) {
+	a := defaultAppearance()
+	for _, g := range BoardGeometries() {
+		v := NewBoardView()
+		v.Board[SquareIndex(4, 0)].Piece = WhiteRook // e1
+		cv := boardCanvas(v, a, g)
+		_, bh := boardBlockSize(g)
+		legendCol := RankGutter + 4*g.CellWidth + g.CellWidth/2
+		if got := cv.At(legendCol, bh-1).Glyph; got != "e" {
+			t.Errorf("%s: legend at column %d = %q, want e", g.Name, legendCol, got)
+		}
+		cells := squareCells(cv, v, g, SquareIndex(4, 0))
+		if cells[g.CellHeight/2][g.CellWidth/2].Glyph == " " {
+			t.Errorf("%s: the piece is not in the column the legend uses", g.Name)
+		}
 	}
 }
 
@@ -324,15 +342,29 @@ func TestReadOnlyModesRegisterNoHitboxes(t *testing.T) {
 }
 
 // TestGameplayModesShareComposition: every mode renders through the same
-// production layout — visually identical for identical board data, since
-// mode changes only interactivity, not presentation, in this task.
+// production layout. For identical board data the board, the plates and the
+// footer are cell for cell the same; the modes differ only in what they say
+// about themselves — the band's word for the mode and whose move it is.
 func TestGameplayModesShareComposition(t *testing.T) {
 	a := defaultAppearance()
-	live := RenderGameplay(GameplayView{Board: midgameBoard(), Mode: ModeLive}, a, 100, 30)
+	const w, h = 100, 30
+	render := func(m GameplayMode) *canvas.Canvas {
+		return canvas.FromANSI(RenderGameplay(GameplayView{Board: midgameBoard(), Mode: m}, a, w, h), w, h)
+	}
+	live := render(ModeLive)
+	fit := fitFor(a, w, h)
+	rc := layoutGameplay(fit.Layout, midgameBoard(), a, w, h)
+	shared := []canvas.Rect{rc.Board, rc.Top, rc.Bottom, rc.Status, rc.Footer}
 	for _, m := range []GameplayMode{ModeSpectator, ModePlayback, ModeResult} {
-		got := RenderGameplay(GameplayView{Board: midgameBoard(), Mode: m}, a, 100, 30)
-		if got != live {
-			t.Errorf("mode %v render differs from ModeLive's for identical board data", m)
+		got := render(m)
+		for _, r := range shared {
+			for y := r.Y; y < r.Y+r.H; y++ {
+				for x := r.X; x < r.X+r.W; x++ {
+					if got.At(x, y) != live.At(x, y) {
+						t.Fatalf("mode %v differs from live at %d,%d in %+v: %+v vs %+v", m, x, y, r, got.At(x, y), live.At(x, y))
+					}
+				}
+			}
 		}
 	}
 }
@@ -340,9 +372,9 @@ func TestGameplayModesShareComposition(t *testing.T) {
 // TestGeometryZeroFallsBackToCompact: an internal helper given an
 // unsupported geometry never invents a smaller board or panics.
 func TestGeometryZeroFallsBackToCompact(t *testing.T) {
-	_, ok := planFor(BoardGeometry{}, 78, 22)
+	_, ok := planFor(BoardGeometry{}, 80, 24)
 	if !ok {
-		t.Fatal("a zero-value geometry (which behaves as 1x1 cells) should still find a plan at 78x22")
+		t.Fatal("a zero-value geometry (which behaves as 1x1 cells) should still find a plan at 80x24")
 	}
 }
 

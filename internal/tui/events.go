@@ -166,8 +166,8 @@ func (g *Game) replace(snap match.Snapshot) {
 // the actor's own, the same way EventClock's WhiteMs/BlackMs update the
 // cached snapshot without waiting for the next full replace() — the doc's
 // draw offer is an inline strip driven entirely by g.snap.Offer (see
-// game.go's offerText), not a dialog, so there is nothing else to raise or
-// lower here.
+// assembleBoard's status chip), not a dialog, so there is nothing else to
+// raise or lower here.
 func (g *Game) applyOffer(ev match.EventOffer) {
 	if ev.Kind != match.OfferDraw || !g.haveSnap {
 		return

@@ -1,15 +1,14 @@
 package view
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/sprite"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
@@ -87,47 +86,40 @@ func TestCursorIsAnOverlay(t *testing.T) {
 		t.Fatal("the cursor was swallowed by the check highlight")
 	}
 
-	// And it shows up in the render: as reverse video on the boards with no
-	// square backgrounds to tint, and as a pair of brackets (never reverse
-	// video, which swaps piece and square and hides the piece) on tinted ones.
-	// The attribute is merged into a combined SGR ("\x1b[7;38;2;...m"), so the
-	// check is on the parameter list rather than on a literal "\x1b[7m".
+	// And it shows up in the render at every size and in every theme: as
+	// reverse video on the boards with no square backgrounds to tint, and as
+	// brackets or corner notches (never reverse video, which swaps piece and
+	// square and hides the piece) on tinted ones.
 	for _, a := range testAppearances() {
-		cell := renderCell(v, a, 60)
-		if a.SquareStyle() == theme.SquareTinted {
-			if hasSGRParam(cell, "7") {
-				t.Errorf("%s: a tinted board's cursor must not be reverse video: %q", a.Chrome.Name, cell)
+		for _, g := range BoardGeometries() {
+			with := boardCanvas(v, a, g)
+			without := boardCanvas(NewBoardView(), a, g)
+			cells := squareCells(with, v, g, 60)
+			name := a.Chrome.Name + "/" + g.Name
+			if plainSquare(with, v, g, 60) == plainSquare(without, NewBoardView(), g, 60) &&
+				strings.Join(boardRows(v, a, g), "") == strings.Join(boardRows(NewBoardView(), a, g), "") {
+				t.Errorf("%s: the cursor square is indistinguishable from a plain one", name)
 			}
-			if s := ansi.Strip(cell); !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
-				t.Errorf("%s: cursor cell %q has no brackets", a.Chrome.Name, s)
+			reversed := false
+			for _, row := range cells {
+				for _, c := range row {
+					reversed = reversed || c.Attr&canvas.Reverse != 0
+				}
 			}
-		} else if !hasSGRParam(cell, "7") {
-			t.Errorf("%s: cursor cell has no reverse video: %q", a.Chrome.Name, cell)
-		}
-		// And the square underneath still shows its own highlight.
-		plain := renderCell(NewBoardView(), a, 60)
-		if cell == plain {
-			t.Errorf("%s: cursor cell is indistinguishable from a plain square", a.Chrome.Name)
-		}
-	}
-}
-
-var sgrPattern = regexp.MustCompile("\x1b\\[([0-9;]*)m")
-
-func hasSGRParam(s, want string) bool {
-	for _, m := range sgrPattern.FindAllStringSubmatch(s, -1) {
-		for _, p := range strings.Split(m[1], ";") {
-			if p == want {
-				return true
+			if a.SquareStyle() == theme.SquareTinted {
+				if reversed {
+					t.Errorf("%s: a tinted board's cursor must not be reverse video", name)
+				}
+			} else if !reversed {
+				t.Errorf("%s: the cursor has no reverse video on a board without backgrounds", name)
 			}
 		}
 	}
-	return false
 }
 
 // TestBrutalistStatesAreDistinguishableWithoutColour is the accessibility
 // contract for the highlight system: with ansi.Strip applied, every state must
-// still be tellable apart by its frame characters alone.
+// still be tellable apart by its frame characters alone, at every size.
 func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
 	a := appearanceByName(t, "brutalist")
 	const sq = 28 // e4, a light square
@@ -142,89 +134,154 @@ func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
 		"base":      func(v *BoardView) {},
 	}
 
-	seen := map[string]string{}
-	for name, build := range states {
-		v := NewBoardView()
-		v.Board[sq].Piece = WhiteKnight
-		build(&v)
-		cell := ansi.Strip(renderCell(v, a, sq))
-		if other, dup := seen[cell]; dup {
-			t.Fatalf("%q and %q both render as %q with colour stripped", name, other, cell)
+	for _, g := range candidateGeometries(theme.SizeAuto, true) {
+		seen := map[string]string{}
+		for name, build := range states {
+			v := NewBoardView()
+			v.Board[sq].Piece = WhiteKnight
+			build(&v)
+			cv := boardCanvas(v, a, g)
+			cell := ansi.Strip(plainSquare(cv, v, g, sq))
+			// With no colour the cursor is reverse video, which text alone cannot show.
+			for _, row := range squareCells(cv, v, g, sq) {
+				for _, c := range row {
+					if c.Attr&canvas.Reverse != 0 {
+						cell += "/reverse"
+						break
+					}
+				}
+			}
+			if other, dup := seen[cell]; dup {
+				t.Fatalf("%s: %q and %q both render as %q with colour stripped", g.Name, name, other, cell)
+			}
+			seen[cell] = name
 		}
-		seen[cell] = name
-		if lipgloss.Width(cell) != CellWidth {
-			t.Errorf("%s cell %q is %d columns, want %d", name, cell, lipgloss.Width(cell), CellWidth)
-		}
-	}
 
-	// The base light and base dark squares must also differ from each other,
-	// or the board loses its checker pattern entirely.
-	v := NewBoardView()
-	light := ansi.Strip(renderCell(v, a, sq))
-	darkCell := ansi.Strip(renderCell(v, a, dark))
-	if light == darkCell {
-		t.Fatalf("light and dark base squares both render as %q", light)
+		// The base light and base dark squares must also differ from each other,
+		// or the board loses its checker pattern entirely.
+		v := NewBoardView()
+		// Empty squares: on the grid it is the dot that marks a dark one.
+		cv := boardCanvas(v, a, g)
+		if plainSquare(cv, v, g, sq) == plainSquare(cv, v, g, dark) {
+			t.Fatalf("%s: light and dark base squares render identically", g.Name)
+		}
 	}
 }
 
 // TestEmptyLegalDestinationShowsADot: where you may move should read at a
-// glance, not only as a tint.
+// glance, not only as a tint — a dot glyph below the pixel size, the two-cell
+// centre dot at it.
 func TestEmptyLegalDestinationShowsADot(t *testing.T) {
 	a := defaultAppearance()
 	v := NewBoardView()
 	v.LegalTo = []int{28}
 
-	cell := ansi.Strip(renderCell(v, a, 28))
-	if !strings.Contains(cell, a.Chrome.Glyph("dot")) {
-		t.Fatalf("empty legal destination = %q, want a dot glyph", cell)
+	for _, g := range BoardGeometries() {
+		want := a.Chrome.Glyph("dot")
+		if g.pixelSquares() {
+			want = "▐▌"
+		}
+		got := plainSquare(boardCanvas(v, a, g), v, g, 28)
+		if !strings.Contains(got, want) {
+			t.Errorf("%s: empty legal destination = %q, want %q", g.Name, got, want)
+		}
 	}
 }
 
-// TestEveryCellIsThreeColumns is the arithmetic the whole board layout rests
-// on, swept across every theme and every highlight state.
-func TestEveryCellIsThreeColumns(t *testing.T) {
+// TestEverySquareIsPaintedEdgeToEdge is the arithmetic the whole board layout
+// rests on, swept across every theme, size and highlight state: a square is
+// exactly its geometry's cells, each holding one glyph and, on a board with
+// backgrounds, an explicit background, so no cell of a square can show the
+// terminal's own colour.
+func TestEverySquareIsPaintedEdgeToEdge(t *testing.T) {
 	for _, a := range testAppearances() {
-		for _, variant := range boardVariants() {
-			for sq := 0; sq < 64; sq++ {
-				cell := renderCell(variant, a, sq)
-				if got := lipgloss.Width(cell); got != CellWidth {
-					t.Fatalf("%s square %s is %d columns, want %d: %q",
-						a.Chrome.Name, SquareName(sq), got, CellWidth, ansi.Strip(cell))
+		for _, g := range BoardGeometries() {
+			for name, variant := range boardVariants() {
+				cv := boardCanvas(variant, a, g)
+				for sq := 0; sq < 64; sq++ {
+					cells := squareCells(cv, variant, g, sq)
+					if len(cells) != g.CellHeight {
+						t.Fatalf("%s/%s square %s has %d rows, want %d", a.Chrome.Name, g.Name, SquareName(sq), len(cells), g.CellHeight)
+					}
+					for _, row := range cells {
+						if len(row) != g.CellWidth {
+							t.Fatalf("%s/%s/%s square %s is %d columns, want %d", a.Chrome.Name, g.Name, name, SquareName(sq), len(row), g.CellWidth)
+						}
+						for _, c := range row {
+							if c.Glyph == "" || ansi.StringWidth(c.Glyph) != 1 {
+								t.Fatalf("%s/%s square %s has a cell with glyph %q", a.Chrome.Name, g.Name, SquareName(sq), c.Glyph)
+							}
+							if a.SquareStyle() == theme.SquareTinted && c.Bg == "" {
+								t.Fatalf("%s/%s/%s square %s has a cell with no background", a.Chrome.Name, g.Name, name, SquareName(sq))
+							}
+						}
+					}
 				}
 			}
 		}
 	}
 }
 
-// TestHitboxesMatchWhatWasDrawn is the mouse contract. It does not trust
-// boardOrigin's arithmetic — it finds the board in the rendered output and
-// checks the registry agrees, so the two cannot drift apart.
+// boardOriginOf is where the board's top-left cell is on a rendered frame.
+func boardOriginOf(t *testing.T, a theme.Appearance, v BoardView, w, h int) (x, y int, g BoardGeometry) {
+	t.Helper()
+	fit := fitFor(a, w, h)
+	rc := layoutGameplay(fit.Layout, v, a, w, h)
+	return rc.Board.X, rc.Board.Y, rc.Geometry
+}
+
+// TestHitboxesMatchWhatWasDrawn is the mouse contract. It does not trust the
+// layout's arithmetic alone — it reads the rendered frame back and checks the
+// registry agrees with what is on screen: the rank labels sit beside the
+// squares they label and every man's letter sits inside the box that resolves
+// to his square.
 func TestHitboxesMatchWhatWasDrawn(t *testing.T) {
 	for _, flipped := range []bool{false, true} {
-		for _, size := range []struct{ w, h int }{{80, 24}, {100, 30}, {200, 60}} {
+		for _, size := range []struct{ w, h int }{{80, 24}, {100, 30}, {120, 32}, {200, 60}} {
+			a := defaultAppearance()
 			v := midgameBoard()
 			v.Flipped = flipped
 
 			reg := hitbox.New()
-			out := RenderBoard(v, defaultAppearance(), size.w, size.h, reg)
-
+			out := RenderBoard(v, a, size.w, size.h, reg)
 			if reg.Len() != 64 {
 				t.Fatalf("registered %d boxes, want 64", reg.Len())
 			}
+			cv := canvas.FromANSI(out, size.w, size.h)
+			bx, by, g := boardOriginOf(t, a, v, size.w, size.h)
 
-			gotX, gotY := findRankRow(t, ansi.Strip(out), topRank(flipped))
-			wantBox, ok := reg.At(gotX+RankGutter+1, gotY)
+			// The rank label beside the first row is the top rank.
+			if got, want := cv.At(bx, by+g.CellHeight/2).Glyph, string(topRank(flipped)); got != want {
+				t.Fatalf("flipped=%v %dx%d: top rank label = %q, want %q", flipped, size.w, size.h, got, want)
+			}
+			box, ok := reg.At(bx+RankGutter+1, by)
 			if !ok {
-				t.Fatalf("flipped=%v %dx%d: no hitbox at the first cell of the top rank",
-					flipped, size.w, size.h)
+				t.Fatalf("flipped=%v %dx%d: no hitbox at the first cell of the top rank", flipped, size.w, size.h)
 			}
 			wantSq := SquareIndex(0, 7)
 			if flipped {
 				wantSq = SquareIndex(7, 0)
 			}
-			if wantBox.Data.(int) != wantSq {
+			if box.Data.(int) != wantSq {
 				t.Fatalf("flipped=%v: first cell of the top rank resolves to %s, want %s",
-					flipped, SquareName(wantBox.Data.(int)), SquareName(wantSq))
+					flipped, SquareName(box.Data.(int)), SquareName(wantSq))
+			}
+
+			// Every box is exactly its square's block, and what is drawn in it
+			// is that square's man.
+			for sq := 0; sq < 64; sq++ {
+				b, n := bbox(reg, "square:"+SquareName(sq), size.w, size.h)
+				if b.W != g.CellWidth || b.H != g.CellHeight || n != g.CellWidth*g.CellHeight {
+					t.Fatalf("%s box is %dx%d over %d cells, want exactly %dx%d", SquareName(sq), b.W, b.H, n, g.CellWidth, g.CellHeight)
+				}
+				p := v.Board[sq].Piece
+				if p.IsEmpty() || p.Type() == Pawn {
+					continue
+				}
+				c := cv.At(b.X+g.CellWidth/2, b.Y+g.CellHeight/2)
+				if want := pieceMarker(a, g, p); c.Glyph != want {
+					t.Errorf("flipped=%v %dx%d: %s's box centre shows %q, want %q", flipped, size.w, size.h, SquareName(sq), c.Glyph, want)
+				}
 			}
 		}
 	}
@@ -261,167 +318,193 @@ func topRank(flipped bool) byte {
 	return '8'
 }
 
-// findRankRow locates the given rank label in a stripped render and returns
-// the column of the label and the row it sits on.
-func findRankRow(t *testing.T, stripped string, rank byte) (x, y int) {
+// pixelState draws one square of a start-position board at the Large geometry
+// on the walnut board and returns it with the board's squares for reference.
+func pixelState(t *testing.T, sq int, mut func(*BoardView)) (cells [][]canvas.Cell, base theme.Color, a theme.Appearance) {
 	t.Helper()
-	for row, line := range strings.Split(stripped, "\n") {
-		r := []rune(line)
-		for col := 0; col+2 < len(r); col++ {
-			if byte(r[col]) == rank && r[col+1] == ' ' && isBorderRune(r, col) {
-				return col, row
-			}
-		}
+	a = walnutAppearance(theme.SizeLarge)
+	if !a.Board.TintStates {
+		t.Fatal("test setup: the default board is expected to tint its states")
 	}
-	t.Fatalf("could not find rank %q in the render:\n%s", string(rank), stripped)
-	return 0, 0
-}
-
-// isBorderRune reports whether the rune before col is a panel border, which is
-// what distinguishes a rank label from a digit in the side panel.
-func isBorderRune(r []rune, col int) bool {
-	if col == 0 {
-		return false
+	v := startingBoard() // e2 holds a white pawn
+	v.Selected, v.LastFrom, v.LastTo, v.CheckAt, v.Cursor = -1, -1, -1, -1, -1
+	mut(&v)
+	g := LargeBoardGeometry()
+	base = a.Board.LightSquare
+	if !squareIsLight(sq) {
+		base = a.Board.DarkSquare
 	}
-	switch r[col-1] {
-	case '┃', '│', '║', '|':
-		return true
-	}
-	return false
-}
-
-// squareCells reads the cells of one square out of a rendered Large board
-// (6x3 cells), given the board drawn at x0,y0 with white at the bottom.
-func squareCells(t *testing.T, out string, w, h, x0, y0, sq int) [][]canvas.Cell {
-	t.Helper()
-	cv := canvas.FromANSI(out, w, h)
-	f, r := FileOf(sq), RankOf(sq)
-	cells := make([][]canvas.Cell, 3)
-	for row := range cells {
-		for col := 0; col < 6; col++ {
-			cells[row] = append(cells[row], cv.At(x0+RankGutter+f*6+col, y0+(7-r)*3+row))
-		}
-	}
-	return cells
+	return squareCells(boardCanvas(v, a, g), v, g, sq), base, a
 }
 
 // TestTintedStatesFillTheWholeSquare is the regression for the bright band:
-// on a tinted board every square state is one background across all three
-// rows of the square (so no row is picked out), no state is drawn as reverse
-// video, the tint is the square's own colour mixed toward the state's, and the
-// piece keeps at least the legibility it had on the plain square.
+// on a tinted board every square state is one background across every cell of
+// the square (so no row is picked out), no state is drawn as reverse video, the
+// tint is the square's own colour mixed toward the state's, and the piece keeps
+// at least the legibility it had on the plain square.
 func TestTintedStatesFillTheWholeSquare(t *testing.T) {
-	walnut := theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeLarge}
-	if !walnut.Board.TintStates {
-		t.Fatal("test setup: the default board is expected to tint its states")
-	}
-
-	const w, h, x0, y0 = 40, 26, 0, 0
-	g := LargeBoardGeometry()
 	for _, tc := range []struct {
 		name  string
-		sq    int
 		mut   func(*BoardView)
-		mixTo theme.Color
+		mixTo func(theme.Appearance) theme.Color
 		ratio float64
 	}{
-		{"selected", 12, func(v *BoardView) { v.Selected = 12 }, walnut.Board.Selected, 0.55},
-		{"last move", 12, func(v *BoardView) { v.LastFrom = 12 }, walnut.Board.LastMove, 0.38},
-		{"check", 12, func(v *BoardView) { v.CheckAt = 12 }, walnut.Board.CheckSquare, 0.75},
+		{"selected", func(v *BoardView) { v.Selected = 12 }, func(a theme.Appearance) theme.Color { return a.Board.Selected }, 0.55},
+		{"last move", func(v *BoardView) { v.LastFrom = 12 }, func(a theme.Appearance) theme.Color { return a.Board.LastMove }, 0.38},
+		{"check", func(v *BoardView) { v.CheckAt = 12 }, func(a theme.Appearance) theme.Color { return a.Board.CheckSquare }, 0.75},
 	} {
-		v := startingBoard() // e2 holds a white pawn
-		v.Selected, v.LastFrom, v.LastTo, v.CheckAt, v.Cursor = -1, -1, -1, -1, -1
-		tc.mut(&v)
-		out := strings.Join(RenderBoardGrid(v, walnut, g), "\n")
-		base := walnut.Board.LightSquare
-		if !squareIsLight(tc.sq) {
-			base = walnut.Board.DarkSquare
-		}
-		want := theme.Mix(base, tc.mixTo, tc.ratio)
-		for row, cells := range squareCells(t, out, w, h, x0, y0, tc.sq) {
-			for col, c := range cells {
+		cells, base, a := pixelState(t, 12, tc.mut)
+		want := theme.Mix(base, tc.mixTo(a), tc.ratio)
+		for row, r := range cells {
+			for col, c := range r {
 				if c.Bg != want {
 					t.Errorf("%s: row %d col %d bg = %s, want the whole square %s", tc.name, row, col, c.Bg, want)
 				}
+				if c.Attr&canvas.Reverse != 0 {
+					t.Errorf("%s: the board uses reverse video", tc.name)
+				}
 			}
 		}
-		if hasSGRParam(out, "7") {
-			t.Errorf("%s: the board uses reverse video", tc.name)
+		// The pawn is solid at the centre; it must read as well as on the
+		// unhighlighted square, within a small tolerance.
+		body := cells[1][3]
+		if body.Fg != a.Board.LightPiece {
+			t.Fatalf("%s: body cell is %+v", tc.name, body)
 		}
-		// The white pawn glyph is on the centre row; it must read as well as
-		// on the unhighlighted square, within a small tolerance.
-		glyph := squareCells(t, out, w, h, x0, y0, tc.sq)[1][3]
-		if glyph.Fg != walnut.Board.LightPiece {
-			t.Fatalf("%s: glyph cell is %+v", tc.name, glyph)
-		}
-		if got, plain := theme.ContrastRatio(glyph.Fg, want), theme.ContrastRatio(glyph.Fg, base); got < plain*0.8 {
+		if got, plain := theme.ContrastRatio(body.Fg, want), theme.ContrastRatio(body.Fg, base); got < plain*0.8 {
 			t.Errorf("%s: piece contrast %.2f is much worse than on the plain square (%.2f)", tc.name, got, plain)
 		}
 	}
 }
 
-// TestCursorOnATintedBoardIsBracketsAndKeepsTheTint: aiming at the selected
-// piece must not hide the piece or the highlight.
-func TestCursorOnATintedBoardIsBracketsAndKeepsTheTint(t *testing.T) {
-	walnut := theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeLarge}
-	v := startingBoard()
-	v.Selected, v.Cursor, v.LastFrom, v.LastTo, v.CheckAt = 12, 12, -1, -1, -1
-	out := strings.Join(RenderBoardGrid(v, walnut, LargeBoardGeometry()), "\n")
-	if hasSGRParam(out, "7") {
-		t.Fatal("the cursor is reverse video")
-	}
-	cells := squareCells(t, out, 40, 26, 0, 0, 12)
-	want := theme.Mix(walnut.Board.DarkSquare, walnut.Board.Selected, 0.55) // e2 is a light square? checked below
-	if squareIsLight(12) {
-		want = theme.Mix(walnut.Board.LightSquare, walnut.Board.Selected, 0.55)
-	}
-	for row, r := range cells {
-		for col, c := range r {
-			if c.Bg != want {
-				t.Errorf("row %d col %d bg = %s, want %s: the cursor changed the tint", row, col, c.Bg, want)
+// TestCursorOnAPixelBoardIsNotchesAndKeepsTheTintAndThePiece: aiming at the
+// selected piece must hide neither the piece nor the highlight. The cursor's
+// corner notches win the corners over the selection's, and nothing else
+// changes.
+func TestCursorOnAPixelBoardIsNotchesAndKeepsTheTintAndThePiece(t *testing.T) {
+	withCursor, base, a := pixelState(t, 12, func(v *BoardView) { v.Selected, v.Cursor = 12, 12 })
+	without, _, _ := pixelState(t, 12, func(v *BoardView) { v.Selected = 12 })
+	want := theme.Mix(base, a.Board.Selected, 0.55)
+
+	for r := range withCursor {
+		for c, cell := range withCursor[r] {
+			if cell.Bg != want {
+				t.Errorf("row %d col %d bg = %s, want %s: the cursor changed the tint", r, c, cell.Bg, want)
+			}
+			corner := (c == 0 || c == 5) && (r == 0 || r == 2)
+			switch {
+			case corner && cell.Fg != sprite.CursorInk:
+				t.Errorf("corner %d,%d = %+v, want the cursor's white notch", c, r, cell)
+			case corner && cell.Glyph == " ":
+				t.Errorf("corner %d,%d has no notch", c, r)
+			case !corner && cell != without[r][c]:
+				t.Errorf("cell %d,%d changed under the cursor: %+v -> %+v", c, r, without[r][c], cell)
 			}
 		}
 	}
-	if cells[1][0].Glyph != "[" || cells[1][5].Glyph != "]" {
-		t.Errorf("cursor brackets missing on the middle row: %q %q", cells[1][0].Glyph, cells[1][5].Glyph)
+	// The piece itself is untouched: the body of the pawn is still there.
+	if withCursor[1][3].Glyph != "█" || withCursor[1][3].Fg != a.Board.LightPiece {
+		t.Errorf("the pawn is hidden under the cursor: %+v", withCursor[1][3])
 	}
-	if !strings.Contains(cells[1][3].Glyph, "♟") && !strings.Contains(cells[1][2].Glyph, "♟") {
-		t.Errorf("the piece is hidden under the cursor: %q", cells[1])
-	}
-	for _, row := range []int{0, 2} {
-		if cells[row][0].Glyph != " " {
-			t.Errorf("brackets drawn on row %d; they belong on the middle row only", row)
+}
+
+// TestSmallerBoardsKeepTheCursorBrackets: below the pixel size the cursor is
+// still a pair of brackets on the middle row over the square's own tint.
+func TestSmallerBoardsKeepTheCursorBrackets(t *testing.T) {
+	a := walnutAppearance(theme.SizeStandard)
+	v := startingBoard()
+	v.Selected, v.Cursor, v.LastFrom, v.LastTo, v.CheckAt = 12, 12, -1, -1, -1
+	for _, g := range []BoardGeometry{CompactBoardGeometry(), StandardBoardGeometry()} {
+		cells := squareCells(boardCanvas(v, a, g), v, g, 12)
+		mid := cells[g.CellHeight/2]
+		if mid[0].Glyph != "[" || mid[g.CellWidth-1].Glyph != "]" {
+			t.Errorf("%s: cursor brackets missing on the middle row: %q", g.Name, glyphs(mid))
+		}
+		if !strings.Contains(glyphs(mid), "♟") {
+			t.Errorf("%s: the piece is hidden under the cursor: %q", g.Name, glyphs(mid))
+		}
+		want := theme.Mix(a.Board.DarkSquare, a.Board.Selected, 0.55)
+		if squareIsLight(12) {
+			want = theme.Mix(a.Board.LightSquare, a.Board.Selected, 0.55)
+		}
+		for r, row := range cells {
+			for c, cell := range row {
+				if cell.Bg != want {
+					t.Errorf("%s: row %d col %d bg = %s, want %s", g.Name, r, c, cell.Bg, want)
+				}
+			}
 		}
 	}
 }
 
-// TestCapturesAreWashedAndEmptyLegalSquaresCarryADot: a legal destination is
-// the existing dot marker when empty, and a light wash when a piece stands on
-// it, so a capture is not left unmarked.
-func TestCapturesAreWashedAndEmptyLegalSquaresCarryADot(t *testing.T) {
-	walnut := theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeLarge}
+// TestCapturesAreNotchedAndEmptyLegalSquaresCarryADot: a legal destination is
+// the centre dot when empty and dark corner notches when a man stands on it,
+// both in the square darkened. The pixel board never washes the square, so
+// the man keeps his colours.
+func TestCapturesAreNotchedAndEmptyLegalSquaresCarryADot(t *testing.T) {
+	a := walnutAppearance(theme.SizeLarge)
 	v := startingBoard()
 	v.Selected, v.Cursor, v.LastFrom, v.LastTo, v.CheckAt = -1, -1, -1, -1, -1
 	v.LegalTo = []int{20, 52} // e3 (empty) and e7 (a black pawn)
-	out := strings.Join(RenderBoardGrid(v, walnut, LargeBoardGeometry()), "\n")
+	g := LargeBoardGeometry()
+	cv := boardCanvas(v, a, g)
 
-	empty := squareCells(t, out, 40, 26, 0, 0, 20)
-	base := walnut.Board.DarkSquare
-	if squareIsLight(20) {
-		base = walnut.Board.LightSquare
+	base := func(sq int) theme.Color {
+		if squareIsLight(sq) {
+			return a.Board.LightSquare
+		}
+		return a.Board.DarkSquare
 	}
-	if empty[0][0].Bg != base {
-		t.Errorf("an empty legal square must keep its own colour, got %s want %s", empty[0][0].Bg, base)
+
+	empty := squareCells(cv, v, g, 20)
+	for r := range empty {
+		for c := range empty[r] {
+			if empty[r][c].Bg != base(20) {
+				t.Fatalf("an empty legal square must keep its own colour, cell %d,%d is %s want %s", c, r, empty[r][c].Bg, base(20))
+			}
+		}
 	}
-	if !strings.Contains(empty[1][2].Glyph+empty[1][3].Glyph, "·") {
-		t.Errorf("an empty legal square has no dot: %q", empty[1])
+	if got := empty[1][2].Glyph + empty[1][3].Glyph; got != "▐▌" {
+		t.Errorf("an empty legal square has no dot: %q", squareText(empty))
 	}
-	capture := squareCells(t, out, 40, 26, 0, 0, 52)
-	cbase := walnut.Board.DarkSquare
+	if empty[1][2].Fg != sprite.Shade(base(20)) {
+		t.Errorf("dot ink = %s, want the square darkened %s", empty[1][2].Fg, sprite.Shade(base(20)))
+	}
+
+	capture := squareCells(cv, v, g, 52)
+	for r := range capture {
+		for c := range capture[r] {
+			if capture[r][c].Bg != base(52) {
+				t.Fatalf("a capture must not wash the square, cell %d,%d is %s want %s", c, r, capture[r][c].Bg, base(52))
+			}
+		}
+	}
+	for _, corner := range [][2]int{{0, 0}, {5, 0}, {0, 2}, {5, 2}} {
+		cell := capture[corner[1]][corner[0]]
+		if cell.Glyph == " " || cell.Fg != sprite.Shade(base(52)) {
+			t.Errorf("capture corner %v = %+v, want a notch in the square darkened", corner, cell)
+		}
+	}
+}
+
+// TestSmallerBoardsStillWashACapture: where there is no room for notches the
+// capture keeps its 30% wash and an empty destination its dot.
+func TestSmallerBoardsStillWashACapture(t *testing.T) {
+	a := walnutAppearance(theme.SizeStandard)
+	v := startingBoard()
+	v.Selected, v.Cursor, v.LastFrom, v.LastTo, v.CheckAt = -1, -1, -1, -1, -1
+	v.LegalTo = []int{20, 52}
+	g := StandardBoardGeometry()
+	cv := boardCanvas(v, a, g)
+
+	cbase := a.Board.DarkSquare
 	if squareIsLight(52) {
-		cbase = walnut.Board.LightSquare
+		cbase = a.Board.LightSquare
 	}
-	if capture[0][0].Bg == cbase || capture[0][0].Bg != theme.Mix(cbase, walnut.Board.LegalMove, 0.30) {
-		t.Errorf("an occupied legal square should carry the 30%% wash, got %s", capture[0][0].Bg)
+	if got, want := squareCells(cv, v, g, 52)[0][0].Bg, theme.Mix(cbase, a.Board.LegalMove, 0.30); got != want {
+		t.Errorf("an occupied legal square should carry the 30%% wash, got %s want %s", got, want)
+	}
+	if !strings.Contains(plainSquare(cv, v, g, 20), a.Chrome.Glyph("dot")) {
+		t.Errorf("an empty legal square has no dot: %q", plainSquare(cv, v, g, 20))
 	}
 }

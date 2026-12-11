@@ -11,14 +11,6 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-// The layout budget, and where every number in it comes from.
-//
-// The board is 8 rows of 8 cells at cell width 3 (" ♞ "), which is 24
-// columns, plus a 2-column rank gutter ("8 ") and a file legend row: a fixed
-// 26x9 block. At the 80-column floor the outer panel takes 2 columns of
-// border and the gap between board and panel takes 2, which leaves
-// 80 - 2 - 26 - 2 = 50 columns for the side panel. Every other layout
-// decision in this package follows from that 50.
 const (
 	// MinWidth and MinHeight are the smallest terminal GAMBIT will draw on.
 	// Below either, every renderer returns the resize prompt rather than a
@@ -30,24 +22,11 @@ const (
 	// move list rather than a stretched board.
 	MaxContentWidth = 120
 
-	// CellWidth is the display width of one square, " ♞ ".
-	CellWidth = 3
 	// RankGutter is the width of the rank label column, "8 ".
 	RankGutter = 2
-	// BoardWidth is RankGutter + 8*CellWidth.
-	BoardWidth = RankGutter + 8*CellWidth
-	// BoardHeight is 8 rank rows plus the file legend.
-	BoardHeight = 9
 
 	// BoardGap separates the board from the side panel.
 	BoardGap = 2
-
-	// TrayMinWidth is the terminal width at which capture trays appear, and
-	// SpectatorMinWidth the width at which the spectator count does. Both are
-	// the first things dropped when the terminal narrows; player cards, the
-	// move list and the status line are never dropped.
-	TrayMinWidth      = 92
-	SpectatorMinWidth = 88
 )
 
 // Fits reports whether the terminal is large enough to render a screen.
@@ -146,45 +125,6 @@ func padTo(rows []string, n int) []string {
 		rows = append(rows, "")
 	}
 	return rows
-}
-
-// centreRows pads above and below so a short block sits vertically centred in
-// n rows. The board uses it: at the 24-row floor it fills its column, but on
-// a tall terminal a top-aligned board hangs off the ceiling while the side
-// panel's lower card sits at the foot, and the pair stop looking like one
-// screen.
-func centreRows(rows []string, n int) []string {
-	if len(rows) >= n {
-		return padTo(rows, n)
-	}
-	top := (n - len(rows)) / 2
-	out := make([]string, 0, n)
-	for i := 0; i < top; i++ {
-		out = append(out, "")
-	}
-	out = append(out, rows...)
-	return padTo(out, n)
-}
-
-// joinColumns places right beside left with gap columns between them. left is
-// padded to leftW so the right column starts at the same offset on every row,
-// including rows where the left column has run out.
-func joinColumns(a theme.Appearance, left, right []string, leftW, gap int) []string {
-	n := max(len(left), len(right))
-	spacer := a.Chrome.Fill(gap)
-	out := make([]string, 0, n)
-	for i := 0; i < n; i++ {
-		l, r := "", ""
-		if i < len(left) {
-			l = left[i]
-		}
-		if i < len(right) {
-			r = right[i]
-		}
-		row := a.Chrome.PadRow(l, leftW) + spacer + r
-		out = append(out, strings.TrimRight(row, " "))
-	}
-	return out
 }
 
 // newScreen returns the canvas a whole frame is painted on: every cell the

@@ -24,7 +24,7 @@ import (
 //
 // A draw offer is deliberately *not* one of these kinds: the doc's "Draw
 // offers are not modal gameplay blockers" makes it an inline strip on the
-// board (see game.go's offerText and events.go's applyOffer) rather than a
+// board (see assembleBoard's status chip and events.go's applyOffer) rather than a
 // dialog that would steal input from a running clock.
 
 // dialogKind is which modal, if any, currently owns input.
@@ -324,10 +324,10 @@ func (g *Game) dialogActionList() []component.Control {
 		}
 	case dialogPromotion:
 		return []component.Control{
-			action("dialog.queen", "QUEEN", component.Primary),
-			action("dialog.rook", "ROOK", component.Ordinary),
-			action("dialog.bishop", "BISHOP", component.Ordinary),
-			action("dialog.knight", "KNIGHT", component.Ordinary),
+			withShortcut(action("dialog.queen", "QUEEN", component.Primary), "q"),
+			withShortcut(action("dialog.rook", "ROOK", component.Ordinary), "r"),
+			withShortcut(action("dialog.bishop", "BISHOP", component.Ordinary), "b"),
+			withShortcut(action("dialog.knight", "KNIGHT", component.Ordinary), "n"),
 		}
 	}
 	return nil
@@ -366,10 +366,15 @@ func (g *Game) dialogView() (view.DialogView, bool) {
 	if g.dialog.Kind == dialogChooser {
 		body = ""
 	}
-	return view.DialogView{
+	dv := view.DialogView{
 		Title: title, Body: body, Variant: g.dialogVariant(),
 		Actions: g.dialogActionList(), Columns: g.dialogColumns(),
-	}, true
+	}
+	if g.dialog.Kind == dialogPromotion {
+		dv.Pieces = view.PromotionPieces(view.Color(g.seat.Color()))
+		dv.ActionHeight = view.PromotionActionHeight
+	}
+	return dv, true
 }
 
 // --- Locked / archive dialog builders --------------------------------------
@@ -399,4 +404,10 @@ func archiveInfoBody(r store.Record) string {
 // screen having to know a dialog exists.
 func isDialogBoxID(id string) bool {
 	return strings.HasPrefix(id, "dialog.")
+}
+
+// withShortcut labels a control with the key that chooses it.
+func withShortcut(c component.Control, key string) component.Control {
+	c.Shortcut = key
+	return c
 }

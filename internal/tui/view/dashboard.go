@@ -18,14 +18,13 @@ import (
 // folded into Games alongside Watch. internal/tui (the live Bubble Tea
 // model) never used this type or Render below; it calls the typed Render*
 // functions directly, which is what lets this enum change shape freely.
-// game.go built the old TitleView/LobbyView/LegacyResultView/
-// LegacyProfileView by hand through phase2/05 and redesign/04; redesign/05
-// moved Setup and Result onto SetupView/ResultView, so only ArchiveView
-// (Phase 3/04's still-unbuilt archive table) and TitleView remain unused by
-// the live model today.
+// game.go built the old TitleView/LobbyView/LegacyProfileView by hand
+// through phase2/05 and redesign/04; redesign/05 moved Setup and Result onto
+// SetupView/ResultView, so only ArchiveView (Phase 3/04's still-unbuilt
+// archive table) and TitleView remain unused by the live model today.
 type Screen string
 
-// The seven first-class screens.
+// The seven first-class screens, and the piece sheet.
 const (
 	ScreenPlay    Screen = "play"
 	ScreenGames   Screen = "games"
@@ -34,11 +33,14 @@ const (
 	ScreenSetup   Screen = "setup"
 	ScreenBoard   Screen = "board"
 	ScreenResult  Screen = "result"
+	// ScreenSprites is a reference sheet of every piece and square state, for
+	// reviewing the pixel art rather than for playing.
+	ScreenSprites Screen = "sprites"
 )
 
 // Screens lists every screen in display order.
 func Screens() []Screen {
-	return []Screen{ScreenPlay, ScreenGames, ScreenProfile, ScreenHelp, ScreenSetup, ScreenBoard, ScreenResult}
+	return []Screen{ScreenPlay, ScreenGames, ScreenProfile, ScreenHelp, ScreenSetup, ScreenBoard, ScreenResult, ScreenSprites}
 }
 
 // Description is the one-line summary `chess-gallery -list` prints.
@@ -58,6 +60,8 @@ func (s Screen) Description() string {
 		return "The flagship: board, clocks, move list, status"
 	case ScreenResult:
 		return "Game over — headline, final position, boxed actions"
+	case ScreenSprites:
+		return "Every piece and every square state, as the board draws them"
 	}
 	return ""
 }
@@ -111,6 +115,12 @@ func Render(screen Screen, v any, a theme.Appearance, w, h int, reg ...*hitbox.R
 			return "", fmt.Errorf("screen %q needs a ResultView, got %T", screen, v)
 		}
 		return RenderResult(rv, a, w, h, reg...), nil
+	case ScreenSprites:
+		sv, ok := v.(SpriteSheetView)
+		if !ok {
+			return "", fmt.Errorf("screen %q needs a SpriteSheetView, got %T", screen, v)
+		}
+		return RenderSpriteSheet(sv, a, w, h, reg...), nil
 	}
 	return "", fmt.Errorf("unknown screen %q", screen)
 }
@@ -237,7 +247,7 @@ type SetupView struct {
 // outcome, the player's record and semantic boxed actions —
 // result.rematch, result.archive and result.dashboard, per 00-ux-vision.
 // redesign/05 rewired the live Bubble Tea model onto this type in place of
-// the old LegacyResultView/MenuItem-based one.
+// the old menu-item-based one.
 type ResultView struct {
 	Board    BoardView
 	Headline string
@@ -262,4 +272,21 @@ type DialogView struct {
 	Variant component.Variant
 	Actions []component.Control
 	Columns int
+
+	// Pieces gives an action a picture: Pieces[i] is the man drawn on
+	// Actions[i], and Empty is none. ActionHeight is how tall the actions are
+	// drawn, which must leave room for it (PromotionActionHeight does). Both are
+	// for the promotion chooser; a dialog that sets neither is unchanged.
+	Pieces       []Piece
+	ActionHeight int
+}
+
+// PromotionActionHeight is the height of a promotion choice: its border, the
+// title row, and the three rows of a sprite.
+const PromotionActionHeight = 6
+
+// PromotionPieces are the men a pawn may become, in the order the chooser lists
+// them and in the promoting side's colour.
+func PromotionPieces(side Color) []Piece {
+	return []Piece{NewPiece(Queen, side), NewPiece(Rook, side), NewPiece(Bishop, side), NewPiece(Knight, side)}
 }

@@ -435,6 +435,8 @@ func (t ChromeTheme) Glyph(name string) string {
 			return ">"
 		case "down":
 			return "v"
+		case "up":
+			return "^"
 		case "star":
 			return "*"
 		case "dash":
@@ -459,6 +461,8 @@ func (t ChromeTheme) Glyph(name string) string {
 		return "▸"
 	case "down":
 		return "↓"
+	case "up":
+		return "↑"
 	case "star":
 		return "★"
 	case "dash":

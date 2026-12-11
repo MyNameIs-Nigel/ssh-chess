@@ -7,10 +7,33 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-// gameplaySidePanelMinWidth is the smallest a side-by-side panel may be and
-// still carry both player cards, status and a usable move list — 00-ux-vision
-// "Gameplay layout plans", "Side panel at least 28 columns wide."
-const gameplaySidePanelMinWidth = 28
+// The gameplay screen's fixed geometry, in cells.
+const (
+	// gameplaySidePanelMinWidth is the smallest a side-by-side panel may be and
+	// still carry both player plates and a usable move list — 00-ux-vision
+	// "Gameplay layout plans", "Side panel at least 28 columns wide", with two
+	// more for the plates' own borders.
+	gameplaySidePanelMinWidth = 30
+
+	// gameplayMargin is the air at the left and right of the content.
+	gameplayMargin = 2
+
+	// gameplayChromeRows is what is not the board in a side-by-side frame and
+	// is never given up: the header band, the status row and the key row.
+	gameplayChromeRows = 3
+
+	// gameplayMinAir is the rows of air a frame always keeps: one between the
+	// header band and the board, one between the board's file labels and the
+	// status chip. A board jammed against either reads as clipped, so a size
+	// that would need to give them up gets the next smaller board instead: a
+	// Large frame is at least bh+gameplayChromeRows+gameplayMinAir = 30 rows.
+	// Past that, in order, a frame gains the rule above the keys, a row of air
+	// under the status, and then taller columns; see layoutGameplay.
+	gameplayMinAir = 2
+
+	// stackedStripRows is the height of one player strip in the stacked plan.
+	stackedStripRows = 2
+)
 
 // GameplayPlan is which of the two deterministic gameplay layouts a
 // GameplayLayout uses.
@@ -99,48 +122,61 @@ func sizeForGeometry(g BoardGeometry) theme.BoardSize {
 //	Large     -> Large, Standard, Compact
 //	Standard  -> Standard, Compact
 //	Compact   -> Compact
-func candidateGeometries(pref theme.BoardSize) []BoardGeometry {
+//
+// grid is whether the squares are drawn as an ASCII grid (the plain board),
+// which each geometry tall enough for one then closes with a row and a column.
+func candidateGeometries(pref theme.BoardSize, grid bool) []BoardGeometry {
+	var gs []BoardGeometry
 	switch pref {
 	case theme.SizeStandard:
-		return []BoardGeometry{StandardBoardGeometry(), CompactBoardGeometry()}
+		gs = []BoardGeometry{StandardBoardGeometry(), CompactBoardGeometry()}
 	case theme.SizeCompact:
-		return []BoardGeometry{CompactBoardGeometry()}
+		gs = []BoardGeometry{CompactBoardGeometry()}
 	default: // SizeAuto and SizeLarge share an order.
-		return []BoardGeometry{LargeBoardGeometry(), StandardBoardGeometry(), CompactBoardGeometry()}
+		gs = []BoardGeometry{LargeBoardGeometry(), StandardBoardGeometry(), CompactBoardGeometry()}
 	}
+	for i := range gs {
+		gs[i] = gs[i].framed(grid)
+	}
+	return gs
 }
 
 // boardBlockSize is a geometry's exact board block: RankGutter+8*CellWidth
-// columns by 8*CellHeight+1 rows, the same formula RenderBoardGrid draws by
-// and boardgrid_test.go pins per geometry.
+// columns by 8*CellHeight+1 rows, the same formula drawBoard draws by
+// and boardgrid_test.go pins per geometry. A gridded geometry adds the column
+// and the row that close its grid.
 func boardBlockSize(g BoardGeometry) (w, h int) {
 	cw, ch := max(1, g.CellWidth), max(1, g.CellHeight)
-	return RankGutter + 8*cw, 8*ch + 1
+	w, h = RankGutter+8*cw, 8*ch+1
+	if g.Grid {
+		w, h = w+1, h+1
+	}
+	return w, h
 }
 
-// planFor computes the exact gameplay layout for one candidate geometry at
-// inner columns by rows rows — the same content-interior coordinate space
-// frame() hands its builder, so a plan chosen here is the plan rendered:
-// nothing downstream recomputes it independently.
+// planFor computes the exact gameplay layout for one candidate geometry on a
+// w by h terminal — the same measurements gameplayRects draws by, so a plan
+// chosen here is the plan rendered: nothing downstream recomputes it
+// independently.
 //
 // Side-by-side is tried first — 00-ux-vision, "Prefer side-by-side... it
-// gives the board vertical room" — and only when its panel would be
-// narrower than gameplaySidePanelMinWidth does stacked get a chance. ok is
-// false when neither plan fits this geometry at all, which the caller reads
-// as "try the next, smaller candidate."
-func planFor(g BoardGeometry, inner, rows int) (GameplayLayout, bool) {
+// gives the board vertical room" — and only when its panel would be narrower
+// than gameplaySidePanelMinWidth does stacked get a chance. ok is false when
+// neither plan fits this geometry at all, which the caller reads as "try the
+// next, smaller candidate."
+func planFor(g BoardGeometry, w, h int) (GameplayLayout, bool) {
 	bw, bh := boardBlockSize(g)
+	cw := contentWidth(w)
 
-	// 1 pad row above the board, plus status and keybar rows below it.
-	if side := inner - bw - BoardGap; side >= gameplaySidePanelMinWidth {
-		if need := bh + 3; rows >= need {
+	if side := cw - 2*gameplayMargin - bw - BoardGap; side >= gameplaySidePanelMinWidth {
+		if h >= bh+gameplayChromeRows+gameplayMinAir {
 			return GameplayLayout{Plan: PlanSideBySide, Geometry: g, PanelWidth: side, ShowMoves: true}, true
 		}
 	}
 
-	// Top strip (2 rows) + board + bottom strip (2 rows) + status + keybar.
-	if inner >= bw {
-		if need := bh + 6; rows >= need {
+	// Header, two strips, the board, status and the footer, and the same air.
+	if cw-2*gameplayMargin >= bw {
+		if h >= bh+gameplayChromeRows+2*stackedStripRows+gameplayMinAir {
 			return GameplayLayout{Plan: PlanStacked, Geometry: g}, true
 		}
 	}
@@ -159,31 +195,41 @@ func planFor(g BoardGeometry, inner, rows int) (GameplayLayout, bool) {
 // anywhere that could go stale; nothing here is a match/clock authority, so
 // nothing here needs to survive between renders.
 func ComputeBoardFit(pref theme.BoardSize, w, h int) BoardFit {
+	return computeFit(pref, false, w, h)
+}
+
+// fitFor is the fit for an appearance: ComputeBoardFit with the board size it
+// asks for and the grid its square style needs, which makes the plain board's
+// blocks one row and column larger.
+func fitFor(a theme.Appearance, w, h int) BoardFit {
+	return computeFit(a.Size, a.SquareStyle() == theme.SquareBracketed, w, h)
+}
+
+func computeFit(pref theme.BoardSize, grid bool, w, h int) BoardFit {
 	fit := BoardFit{Requested: pref, Effective: pref}
 	if !Fits(w, h) {
 		// Below the 80x24 floor every renderer shows the resize prompt
 		// instead of calling into the fit at all; this value is never used.
 		return fit
 	}
-	inner, rows := contentWidth(w)-2, h-2
-
 	var chosen BoardGeometry
 	var layout GameplayLayout
 	found := false
-	for _, g := range candidateGeometries(pref) {
-		if pl, ok := planFor(g, inner, rows); ok {
+	for _, g := range candidateGeometries(pref, grid) {
+		if pl, ok := planFor(g, w, h); ok {
 			chosen, layout, found = g, pl, true
 			break
 		}
 	}
 	if !found {
 		// Unreachable at or above the supported 80x24 floor — Compact's
-		// side-by-side minimum (58x14) is looser than the floor guarantees —
+		// side-by-side minimum (62x14) is looser than the floor guarantees —
 		// but a public function never invents a board smaller than Compact
 		// or panics on an unexpected terminal shape.
-		chosen = CompactBoardGeometry()
+		chosen = CompactBoardGeometry().framed(grid)
 		bw, _ := boardBlockSize(chosen)
-		layout = GameplayLayout{Plan: PlanSideBySide, Geometry: chosen, PanelWidth: max(1, inner-bw-BoardGap), ShowMoves: true}
+		layout = GameplayLayout{Plan: PlanSideBySide, Geometry: chosen,
+			PanelWidth: max(1, contentWidth(w)-2*gameplayMargin-bw-BoardGap), ShowMoves: true}
 	}
 
 	fit.Geometry = chosen
@@ -192,7 +238,7 @@ func ComputeBoardFit(pref theme.BoardSize, w, h int) BoardFit {
 
 	if pref != theme.SizeAuto {
 		if want, ok := geometryFor(pref); ok && want.Name != chosen.Name {
-			fit.Reason = reasonFor(pref, fit.Effective, want, rows)
+			fit.Reason = reasonFor(pref, fit.Effective, want, h)
 		}
 	}
 	return fit
@@ -205,10 +251,10 @@ func ComputeBoardFit(pref theme.BoardSize, w, h int) BoardFit {
 // satisfy: a terminal too short for the request is named "height" even
 // though its side-by-side panel would also have been too narrow, since
 // widening it would not have helped either.
-func reasonFor(requested, effective theme.BoardSize, requestedGeom BoardGeometry, rows int) string {
+func reasonFor(requested, effective theme.BoardSize, requestedGeom BoardGeometry, h int) string {
 	_, bh := boardBlockSize(requestedGeom)
 	dim := "width"
-	if rows < bh+6 {
+	if h < bh+gameplayChromeRows+2*stackedStripRows+gameplayMinAir {
 		dim = "height"
 	}
 	return fmt.Sprintf("%s needs more terminal %s; showing %s",

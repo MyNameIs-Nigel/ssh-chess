@@ -8,6 +8,7 @@
 //	go run ./cmd/chess-gallery -screen profile -chrome parchment -board-theme ivory
 //	go run ./cmd/chess-gallery -screen board -board-size large -fixture check
 //	go run ./cmd/chess-gallery -screen board -dialog resign
+//	go run ./cmd/chess-gallery -screen board -colors 256   # what an xterm-256color client sees
 //
 // It exists because deciding what GAMBIT looks like should not require
 // GAMBIT to work — and, since redesign/03, it is the review gate for the
@@ -32,6 +33,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
@@ -60,6 +62,7 @@ type options struct {
 	width      int
 	height     int
 	noColor    bool
+	colors     string
 }
 
 // overrideFlagNames are every flag -scenario cannot be combined with — a
@@ -106,6 +109,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.IntVar(&o.width, "width", 100, "terminal width")
 	fs.IntVar(&o.height, "height", 30, "terminal height")
 	fs.BoolVar(&o.noColor, "no-color", false, "strip all ANSI before writing")
+	fs.StringVar(&o.colors, "colors", "truecolor", "colour depth to write, down-sampled the way Bubble Tea does for a terminal of that depth: "+strings.Join(colorDepths(), ", "))
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -117,6 +121,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 		writeList(stdout)
 		return nil
 	}
+	profile, err := profileByName(o.colors)
+	if err != nil {
+		return err
+	}
 
 	if set["theme"] {
 		if set["chrome"] || set["board-theme"] {
@@ -127,7 +135,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 
 	if o.all {
-		return renderManifest(stdout, o.width, o.height, o.noColor)
+		return renderManifest(stdout, o.width, o.height, o.noColor, profile)
 	}
 
 	if o.scenario != "" {
@@ -145,7 +153,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintln(stdout, finish(out, o.noColor))
+		_, err = fmt.Fprintln(stdout, finish(out, o.noColor, profile))
 		return err
 	}
 
@@ -172,7 +180,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintln(stdout, finish(out, o.noColor))
+	_, err = fmt.Fprintln(stdout, finish(out, o.noColor, profile))
 	return err
 }
 
@@ -247,6 +255,8 @@ func viewFor(screen view.Screen, f fixture) any {
 			return f.result()
 		}
 		return resultScenario("win")
+	case view.ScreenSprites:
+		return view.SpriteSheetView{}
 	}
 	return nil
 }
@@ -290,12 +300,41 @@ func renderScreen(screen view.Screen, f fixture, a theme.Appearance, w, h int, d
 	return view.RenderDialog(dv, out, a, w, h), nil
 }
 
-// finish strips ANSI on the way out when asked.
-func finish(s string, noColor bool) string {
+// colorDepths lists every valid -colors value, richest first.
+func colorDepths() []string { return []string{"truecolor", "256", "16"} }
+
+// profileByName resolves a -colors value to the colour profile a terminal of
+// that depth gets.
+func profileByName(name string) (colorprofile.Profile, error) {
+	switch name {
+	case "", "truecolor":
+		return colorprofile.TrueColor, nil
+	case "256":
+		return colorprofile.ANSI256, nil
+	case "16":
+		return colorprofile.ANSI, nil
+	}
+	return colorprofile.TrueColor, fmt.Errorf("unknown colour depth %q — valid depths are %s", name, strings.Join(colorDepths(), ", "))
+}
+
+// finish strips ANSI on the way out when asked, and otherwise reduces every
+// colour to what a terminal of the given depth would show.
+//
+// Over SSH a client forwards TERM=xterm-256color and almost never COLORTERM, so
+// Bubble Tea settles on ANSI256 and quantises every hex token; "-colors 256"
+// is that, through the same colorprofile conversion, so the gallery can show
+// what those players see.
+func finish(s string, noColor bool, p colorprofile.Profile) string {
 	if noColor {
 		return ansi.Strip(s)
 	}
-	return s
+	if p == colorprofile.TrueColor {
+		return s
+	}
+	var b strings.Builder
+	w := &colorprofile.Writer{Forward: &b, Profile: p}
+	_, _ = w.WriteString(s)
+	return b.String()
 }
 
 func screenByName(name string) (view.Screen, error) {
@@ -314,7 +353,7 @@ func screenByName(name string) (view.Screen, error) {
 // renderManifest writes every scenario in the reviewed manifest, in
 // declaration order, separated by labelled rules so the output is scannable
 // in a pager.
-func renderManifest(w io.Writer, defaultWidth, defaultHeight int, noColor bool) error {
+func renderManifest(w io.Writer, defaultWidth, defaultHeight int, noColor bool, p colorprofile.Profile) error {
 	for _, sc := range scenarios() {
 		out, err := renderScenario(sc)
 		if err != nil {
@@ -331,7 +370,7 @@ func renderManifest(w io.Writer, defaultWidth, defaultHeight int, noColor bool) 
 		if pad := width - lipgloss.Width(label); pad > 0 {
 			label += strings.Repeat(string([]rune(label)[0]), pad)
 		}
-		if _, err := fmt.Fprintf(w, "%s\n%s\n\n", label, finish(out, noColor)); err != nil {
+		if _, err := fmt.Fprintf(w, "%s\n%s\n\n", label, finish(out, noColor, p)); err != nil {
 			return err
 		}
 	}
