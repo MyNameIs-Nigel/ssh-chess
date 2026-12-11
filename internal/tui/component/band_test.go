@@ -8,21 +8,15 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-func clubhouse(t *testing.T) theme.ChromeTheme {
+func clubhouse(t *testing.T) theme.Look {
 	t.Helper()
-	th, ok := theme.ChromeByName("clubhouse")
-	if !ok {
-		t.Fatal("no clubhouse theme")
-	}
+	th := theme.Clubhouse()
 	return th
 }
 
-func brutalist(t *testing.T) theme.ChromeTheme {
+func brutalist(t *testing.T) theme.Look {
 	t.Helper()
-	th, ok := theme.ChromeByName("brutalist")
-	if !ok {
-		t.Fatal("no brutalist theme")
-	}
+	th := theme.PlainLook()
 	return th
 }
 

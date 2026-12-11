@@ -71,10 +71,10 @@ type Deps struct {
 type Session struct {
 	Identity identity.SessionIdentity
 	Handle   string
-	// Appearance is the composed, already-resolved chrome/board/size a
-	// session renders with. Preference is the literal preference it was
-	// resolved from — the model needs it to write back an atomic
-	// SetAppearance when only one field of it changes in memory.
+	// Appearance is the composed, already-resolved look a session renders with.
+	// Preference is the literal preference it was resolved from — the model needs
+	// it to write back an atomic SetAppearance when only one field of it changes
+	// in memory.
 	Appearance theme.Appearance
 	Preference store.AppearancePreference
 	Width      int
@@ -82,6 +82,9 @@ type Session struct {
 	// ResumeID is an unfinished match this player is in, or "".
 	ResumeID string
 	Record   store.Record
+	// Stats is what the Profile page states beyond the record; the zero value is
+	// "nothing known", and the page leaves the facts out.
+	Stats store.PlayerStats
 }
 
 // Game is the root model. One model, screens as an enum, behaviour by method
@@ -109,6 +112,7 @@ type Game struct {
 	helpViaQuestion     bool
 	awaitingResumeFocus bool
 	record              store.Record
+	stats               store.PlayerStats
 
 	// Appearance saves: docs/redesign/04's serialized/coalesced write. See
 	// appearance.go.
@@ -169,6 +173,7 @@ func NewGame(sess Session, deps Deps) *Game {
 		height:     sess.Height,
 		screen:     scrDashboard,
 		record:     sess.Record,
+		stats:      sess.Stats,
 		input:      input.New(28), // e4, the middle of the board
 		reg:        hitbox.New(),
 		matchID:    "",
@@ -252,6 +257,13 @@ func (g *Game) updateScreen(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case appearanceSavedMsg:
 		return g, g.appearanceSaved(m)
+
+	case statsLoadedMsg:
+		// A failed read keeps what the page already had.
+		if m.err == nil {
+			g.stats, g.record = m.stats, m.record
+		}
+		return g, nil
 
 	case errMsg:
 		g.showError(m.err)
@@ -643,13 +655,12 @@ func (g *Game) boardHints() []component.KeyHint {
 	return hints
 }
 
-// backgroundOf gives the terminal the chrome's own ground colour, so the
-// frame does not sit on whatever the player's terminal happens to be.
-// ASCII-only chrome themes deliberately get nothing: they are meant to
-// inherit.
+// backgroundOf gives the terminal the look's own ground colour, so the frame
+// does not sit on whatever the player's terminal happens to be. Plain mode
+// deliberately gets nothing: it is meant to inherit.
 func backgroundOf(a theme.Appearance) color.Color {
-	if a.ASCIIOnly() || a.Chrome.Bg == "" {
+	if a.Plain() || a.Look.Bg == "" {
 		return nil
 	}
-	return lipgloss.Color(string(a.Chrome.Bg))
+	return lipgloss.Color(string(a.Look.Bg))
 }

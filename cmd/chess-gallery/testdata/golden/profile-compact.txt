@@ -1,26 +1,26 @@
-  ♞ GAMBIT v1.0.0                                        IRON BISHOP #7fq3  0W 2L 0D  
+  ♞ GAMBIT v1.0.0                                        IRON BISHOP #7fq3  7W 2L 1D  
                                                                                       
    1 PLAY     2 GAMES     3 PROFILE     ? HELP                                        
 ──────────────────────────────────────────────────────────────────────────────────────
                                                                                       
-  playing since 2026-06-14                                                            
-  12W · 8L · 3D                                                                       
-  GAMES                                                                           23  
-  FAVOURITE TIME CONTROL                                                   3+2 BLITZ  
-  LONGEST GAME                                                              88 moves  
-  FASTEST MATE                                                              11 moves  
-  TOTAL MOVES                                                                  1,204  
+     IRON BISHOP #7fq3  playing since Nov 2026                                        
                                                                                       
-  APPEARANCE                                                                          
-  CHROME                                                                              
-  ┌───────────────┐ ┌──────────────┐ ┌───────────┐ ┌───────────────┐ ┌──────────┐     
-  │ ▸ CLUBHOUSE ✓ │ │   PHOSPHOR   │ │   IVORY   │ │   BRUTALIST   │ │   NEON   │     
-  └───────────────┘ └──────────────┘ └───────────┘ └───────────────┘ └──────────┘     
-  ┌───────────────┐                                                                   
-  │   PARCHMENT   │                                                                   
-  └───────────────┘                                                                   
-  BOARD                                                                               
-  ┌────────────┐ ┌──────────────┐ ┌───────────┐ ┌───────────────┐ ┌──────────┐        
-  │   WALNUT ✓ │ │   PHOSPHOR   │ │   IVORY   │ │   BRUTALIST   │ │   NEON   │        
+     RECORD  7 wins · 2 losses · 1 draw                                               
+     games 10 · favourite 3+2 blitz · longest game 31 moves                           
+                                                                                      
+     BOARD                                                                            
+      ▸  ♞︎  ♟︎  WALNUT ✓      ♞︎  ♟︎  TOURNAMENT        ♞︎  ♟︎  SLATE                      
+                                                                                      
+     PIECES                                 [x] Labels K Q R B N on pixel pieces      
+        PIXEL ✓     FIGURINE       LETTERS                                            
+                                                                                      
+     BOARD SIZE · showing STANDARD at 86x26                                           
+        AUTO ✓     COMPACT       STANDARD       LARGE                                 
+                                                                                      
+     ACCESSIBILITY                                                                    
+       [ ] Plain ASCII, no colour                                                     
+                                                                                      
+                                                                                      
+                                                                                      
 ──────────────────────────────────────────────────────────────────────────────────────
-  tab next region   enter select   ? help   q leave                                   
+  tab next section   arrows move   enter choose   1-3 tabs   ? help   q leave         

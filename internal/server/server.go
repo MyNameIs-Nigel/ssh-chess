@@ -34,6 +34,7 @@ type sessionState struct {
 	pref       store.AppearancePreference
 	resumeID   string
 	record     store.Record
+	stats      store.PlayerStats
 }
 
 // Server wraps the Wish SSH server.
@@ -43,13 +44,9 @@ type Server struct {
 	ssh      *ssh.Server
 	identity *identity.Resolver
 
-	// defaultChrome and defaultSize are the boot-validated config defaults
-	// used by resolveAppearanceFrom. Board has no equivalent field: its
-	// configured default depends on the resolved chrome (the "match"
-	// sentinel), so it is computed per-resolution by configuredBoard rather
-	// than once at boot.
-	defaultChrome theme.ChromeTheme
-	defaultSize   theme.BoardSize
+	// defaults are the boot-validated appearance configuration, the middle step
+	// of resolveAppearanceFrom.
+	defaults appearanceDefaults
 
 	deps tui.Deps
 }
@@ -64,18 +61,9 @@ func New(cfg config.Config, logger *slog.Logger, resolver *identity.Resolver, de
 	if err := ensureHostKeyDir(cfg.HostKeyPath); err != nil {
 		return nil, err
 	}
-	chrome, ok := theme.ChromeByName(cfg.Theme)
-	if !ok {
-		return nil, fmt.Errorf("unknown theme %q", cfg.Theme)
-	}
-	size, ok := theme.ParseBoardSize(cfg.BoardSize)
-	if !ok {
-		return nil, fmt.Errorf("unknown board size %q", cfg.BoardSize)
-	}
-	if cfg.BoardTheme != "match" {
-		if _, ok := theme.BoardByName(cfg.BoardTheme); !ok {
-			return nil, fmt.Errorf("unknown board theme %q", cfg.BoardTheme)
-		}
+	defaults, err := configuredAppearance(cfg)
+	if err != nil {
+		return nil, err
 	}
 
 	limits := NewSessionLimits(cfg.MaxConnections, cfg.MaxSessionsPerKey, resolver)
@@ -85,8 +73,8 @@ func New(cfg config.Config, logger *slog.Logger, resolver *identity.Resolver, de
 	}
 	srv := &Server{
 		cfg: cfg, logger: logger, identity: resolver,
-		defaultChrome: chrome, defaultSize: size,
-		deps: deps,
+		defaults: defaults,
+		deps:     deps,
 	}
 
 	s, err := wish.NewServer(
@@ -198,6 +186,7 @@ func (srv *Server) teaHandler(s ssh.Session) (tui.Model, []tui.ProgramOption) {
 		Height:     height,
 		ResumeID:   state.resumeID,
 		Record:     state.record,
+		Stats:      state.stats,
 	}, srv.deps), nil
 }
 

@@ -255,7 +255,7 @@ func tightColourWidth(c ColourChoice) int { return 1 + 3 + 1 + canvas.Width(c.La
 func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
 	return renderDashboard(a, v.Shell, w, h, r, func(cv *canvas.Canvas, sr shellRects) {
-		sp := setupPainter{cv: cv, a: a, v: v, s: canvas.StylesFor(a.Chrome), reg: r}
+		sp := setupPainter{cv: cv, a: a, v: v, s: canvas.StylesFor(a.Look), reg: r}
 		l := layoutSetup(sr, v)
 		sp.title(l.Title)
 		sp.label(l.OppLabel, "OPPONENT")
@@ -305,7 +305,7 @@ func (p setupPainter) title(r canvas.Rect) {
 	st := p.s.Ink
 	st.Attr |= canvas.Bold
 	x := p.cv.Text(r.X, r.Y, "New game", st)
-	p.cv.Text(x+1, r.Y, p.a.Chrome.Glyph("dot")+" against a bot", p.s.Dim)
+	p.cv.Text(x+1, r.Y, p.a.Look.Glyph("dot")+" against a bot", p.s.Dim)
 }
 
 func (p setupPainter) label(r canvas.Rect, text string) {
@@ -320,7 +320,7 @@ func (p setupPainter) label(r canvas.Rect, text string) {
 // pips draws a bot's strength as n filled squares of total, brass for the ones
 // that count and the dim brass for the rest, and returns how many cells it used.
 func (p setupPainter) pips(x, y, n, total int) int {
-	t := p.a.Chrome
+	t := p.a.Look
 	for i := 0; i < total; i++ {
 		if i < n {
 			p.cv.Text(x+i, y, t.Glyph("pip"), canvas.Style{Fg: t.Accent})
@@ -336,7 +336,7 @@ func (p setupPainter) pips(x, y, n, total int) int {
 func (p setupPainter) opponent(o OpponentChoice, i int, r canvas.Rect) {
 	p.hit(o.ID, r)
 	focused := p.focused(o.ID)
-	t := p.a.Chrome
+	t := p.a.Look
 	total := len(p.v.Opponents)
 	level := "level " + strconv.Itoa(o.Level)
 	if o.LevelName != "" && r.H >= setupCardH {
@@ -387,7 +387,7 @@ func (p setupPainter) opponent(o OpponentChoice, i int, r canvas.Rect) {
 //
 //	▸ [B] BISHOP  Thinks a few moves ahead. A fair fight.   ■■■□  level 3 · normal ✓
 func (p setupPainter) opponentLine(o OpponentChoice, i, total int, level string, name canvas.Style, r canvas.Rect) {
-	t := p.a.Chrome
+	t := p.a.Look
 	focused := p.focused(o.ID)
 	rowFill(p.cv, t, r, focused)
 	y := r.Y
@@ -421,7 +421,7 @@ func (p setupPainter) opponentLine(o OpponentChoice, i, total int, level string,
 
 // rowFill lifts a one-line choice when it has focus: the fill is the card's own,
 // without a border to hold it.
-func rowFill(cv *canvas.Canvas, t theme.ChromeTheme, r canvas.Rect, focused bool) {
+func rowFill(cv *canvas.Canvas, t theme.Look, r canvas.Rect, focused bool) {
 	if focused {
 		cv.FillBG(r, t.Lift)
 	}
@@ -431,7 +431,7 @@ func rowFill(cv *canvas.Canvas, t theme.ChromeTheme, r canvas.Rect, focused bool
 // line of words when there is only a row for it.
 func (p setupPainter) timeChoice(c TimeChoice, r canvas.Rect) {
 	p.hit(c.ID, r)
-	t := p.a.Chrome
+	t := p.a.Look
 	focused := p.focused(c.ID)
 	value := c.Value
 	if value == "" {
@@ -473,7 +473,7 @@ func (p setupPainter) timeChoice(c TimeChoice, r canvas.Rect) {
 // infinity is the untimed value: ∞ where there is Unicode, "--" where there is
 // not.
 func (p setupPainter) infinity() string {
-	if p.a.ASCIIOnly() {
+	if p.a.Plain() {
 		return "--"
 	}
 	return "∞"
@@ -482,7 +482,7 @@ func (p setupPainter) infinity() string {
 // colour draws one side: a card with a king on it, or a line of words.
 func (p setupPainter) colour(c ColourChoice, r canvas.Rect) {
 	p.hit(c.ID, r)
-	t := p.a.Chrome
+	t := p.a.Look
 	focused := p.focused(c.ID)
 	st := p.s.Ink
 	if c.Chosen || focused {
@@ -522,7 +522,7 @@ func (p setupPainter) sideToken(side Side, x, y int) {
 	case SideBlack:
 		drawToken(p.cv, p.a, x, y, sprite.BlackKing, 0)
 	case SideRandom:
-		if !tokenArt(p.cv, p.a) {
+		if p.cv.Plain() {
 			drawPlainToken(p.cv, p.a, x, y, sprite.WhiteKing, false)
 			p.cv.Text(x+2, y+1, "?", canvas.Style{Attr: canvas.Bold})
 			return
@@ -545,7 +545,7 @@ func (p setupPainter) miniSide(side Side, x, y int) int {
 	case SideBlack:
 		return drawMiniToken(p.cv, p.a, x, y, sprite.BlackKing)
 	case SideRandom:
-		if !tokenArt(p.cv, p.a) {
+		if p.cv.Plain() {
 			p.cv.Text(x, y, "[?]", canvas.Style{Attr: canvas.Bold})
 			return 3
 		}
@@ -562,7 +562,7 @@ func (p setupPainter) summary(r canvas.Rect) {
 	if r.Empty() {
 		return
 	}
-	t := p.a.Chrome
+	t := p.a.Look
 	p.cv.Text(r.X, r.Y, ansi.Truncate(p.v.Summary.Line, r.W, t.Ellipsis()), p.s.Ink)
 	if r.H > 1 {
 		p.cv.Text(r.X, r.Y+1, ansi.Truncate(p.v.Summary.Detail, r.W, t.Ellipsis()), p.s.Dim)
@@ -582,7 +582,7 @@ func (p setupPainter) start(r canvas.Rect) {
 		title = "START GAME"
 	}
 	p.hit(c.ID, r)
-	t := p.a.Chrome
+	t := p.a.Look
 	focused := p.focused(c.ID)
 	row := r.Y + r.H/2
 

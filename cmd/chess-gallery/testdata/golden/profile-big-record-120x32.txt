@@ -1,0 +1,32 @@
+  ♞ GAMBIT v1.0.0                                                                    IRON BISHOP #7fq3  128W 1204L 31D  
+                                                                                                                        
+   1 PLAY     2 GAMES     3 PROFILE     ? HELP                                                                          
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                                        
+                                                                                                                        
+         IRON BISHOP #7fq3             │  BOARD · changes apply instantly                                               
+         playing since Nov 2026        │  ┌────────────────────┐ ┌────────────────────┐ ┌────────────────────┐          
+                                       │  │       ▟▟▖          │ │       ▟▟▖          │ │       ▟▟▖          │          
+         RECORD                        │  │     ▗█N█▙  ▐█▌     │ │     ▗█N█▙  ▐█▌     │ │     ▗█N█▙  ▐█▌     │          
+         128 wins                      │  │      ▄▟██  ▄█▄     │ │      ▄▟██  ▄█▄     │ │      ▄▟██  ▄█▄     │          
+         1204 losses                   │  │                    │ │                    │ │                    │          
+         31 draws                      │  │ ▸ WALNUT ✓         │ │   TOURNAMENT       │ │   SLATE            │          
+                                       │  └────────────────────┘ └────────────────────┘ └────────────────────┘          
+                                       │                                                                                
+                                       │  PIECES                         [x] Labels K Q R B N on pixel pieces           
+         games         1363            │  ┌────────────────────┐ ┌────────────────────┐ ┌────────────────────┐          
+         favourite     3+2 blitz       │  │   ▗█▖    ▟▟▖       │ │                    │ │                    │          
+         longest game  31 moves        │  │  ▗▄K▄▖ ▗█N█▙  ▐█▌  │ │    ♚︎     ♞︎     ♟︎   │ │    K     N     P   │          
+                                       │  │  ▗███▖  ▄▟██  ▄█▄  │ │                    │ │                    │          
+                                       │  │   PIXEL ✓          │ │   FIGURINE         │ │   LETTERS          │          
+                                       │  └────────────────────┘ └────────────────────┘ └────────────────────┘          
+                                       │                                                                                
+                                       │  BOARD SIZE · showing LARGE at 120x32                                          
+                                       │     AUTO ✓     COMPACT       STANDARD       LARGE                              
+                                       │                                                                                
+                                       │  ACCESSIBILITY                                                                 
+                                       │    [ ] Plain ASCII, no colour                                                  
+                                            ASCII letters, no colour. Your board returns when it is off.                
+                                                                                                                        
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  tab next section   arrows move   enter choose   1-3 tabs   ? help   q leave                                           

@@ -5,7 +5,9 @@
 //	go run ./cmd/chess-gallery -list
 //	go run ./cmd/chess-gallery -all | less -R
 //	go run ./cmd/chess-gallery -scenario play-fresh-100x30
-//	go run ./cmd/chess-gallery -screen profile -chrome parchment -board-theme ivory
+//	go run ./cmd/chess-gallery -screen profile -board-theme slate -pieces letters
+//	go run ./cmd/chess-gallery -screen board -board-theme tournament -labels=false
+//	go run ./cmd/chess-gallery -screen board -plain
 //	go run ./cmd/chess-gallery -screen board -board-size large -fixture check
 //	go run ./cmd/chess-gallery -screen board -dialog resign
 //	go run ./cmd/chess-gallery -screen board -colors 256   # what an xterm-256color client sees
@@ -22,7 +24,7 @@
 // be previewed here.
 //
 // It is not, and must never become, a Bubble Tea program. It renders and
-// exits. Interactive preview belongs to the real game with CHESS_THEME set.
+// exits. Interactive preview belongs to the real game.
 package main
 
 import (
@@ -55,6 +57,9 @@ type options struct {
 	fixture    string
 	chrome     string
 	boardTheme string
+	pieces     string
+	labels     bool
+	plain      bool
 	boardSize  string
 	mode       string
 	dialog     string
@@ -66,10 +71,10 @@ type options struct {
 }
 
 // overrideFlagNames are every flag -scenario cannot be combined with — a
-// named scenario carries its own screen, fixture, chrome, board, size, mode,
-// width, height and dialog, so any of these being set explicitly alongside
-// -scenario is a contradiction rather than a refinement.
-var overrideFlagNames = []string{"screen", "fixture", "chrome", "board-theme", "board-size", "mode", "dialog", "width", "height"}
+// named scenario carries its own screen, fixture, look, size, mode, width,
+// height and dialog, so any of these being set explicitly alongside -scenario is
+// a contradiction rather than a refinement.
+var overrideFlagNames = []string{"screen", "fixture", "chrome", "board-theme", "theme", "pieces", "labels", "plain", "board-size", "mode", "dialog", "width", "height"}
 
 // modeNames lists every valid -mode value, in display order.
 func modeNames() []string { return []string{"live", "spectator", "playback", "result"} }
@@ -100,8 +105,11 @@ func run(args []string, stdout, stderr io.Writer) error {
 	fs.StringVar(&o.scenario, "scenario", "", "render one named scenario from the manifest")
 	fs.StringVar(&o.screen, "screen", string(view.ScreenPlay), "which screen to render")
 	fs.StringVar(&o.fixture, "fixture", "default", "which fixture to use")
-	fs.StringVar(&o.chrome, "chrome", theme.DefaultChrome().Name, "which chrome theme to render with")
-	fs.StringVar(&o.boardTheme, "board-theme", theme.DefaultBoard().Name, "which board theme to render with")
+	fs.StringVar(&o.chrome, "chrome", "clubhouse", "deprecated: a retired chrome name; brutalist is -plain, every other name is Clubhouse")
+	fs.StringVar(&o.boardTheme, "board-theme", theme.Walnut().Name, "which board to render with: "+strings.Join(theme.BoardChoiceNames(), ", "))
+	fs.StringVar(&o.pieces, "pieces", theme.PiecePixel.String(), "how the men are drawn: "+strings.Join(theme.PieceStyleNames(), ", "))
+	fs.BoolVar(&o.labels, "labels", true, "pixel pieces carry their SAN letter (-labels=false hides it)")
+	fs.BoolVar(&o.plain, "plain", false, "plain mode: no colour, ASCII only")
 	fs.StringVar(&o.boardSize, "board-size", "auto", "preferred board size: "+strings.Join(theme.BoardSizeNames(), ", "))
 	fs.StringVar(&o.mode, "mode", "live", "gameplay presentation mode (board screen only): "+strings.Join(modeNames(), ", "))
 	fs.StringVar(&o.dialog, "dialog", "none", "composite a dialog over the base screen: none, "+strings.Join(dialogKinds, ", "))
@@ -168,7 +176,10 @@ func run(args []string, stdout, stderr io.Writer) error {
 	if !ok {
 		return fmt.Errorf("unknown fixture %q — valid fixtures are %s", o.fixture, strings.Join(fixtureNames(), ", "))
 	}
-	a, err := appearanceFor(o.chrome, o.boardTheme, o.boardSize)
+	a, err := appearanceFor(look{
+		chrome: o.chrome, board: o.boardTheme, pieces: o.pieces,
+		noLabels: !o.labels, plain: o.plain, size: o.boardSize,
+	})
 	if err != nil {
 		return err
 	}
@@ -188,35 +199,73 @@ func run(args []string, stdout, stderr io.Writer) error {
 // the default board when NAME is a chrome with no board of its own (clubhouse's
 // board is walnut). An unknown name passes through so the usual error names it.
 func shorthandBoard(name string) string {
-	if _, ok := theme.BoardByName(name); ok {
+	if _, ok := theme.ParseBoardChoice(name); ok {
 		return name
 	}
-	if _, ok := theme.ChromeByName(name); ok {
-		return theme.DefaultBoard().Name
+	if _, ok := theme.ParseChromeChoice(name); ok {
+		return theme.Walnut().Name
 	}
 	return name
 }
 
-// appearanceFor composes a chrome theme, a board theme and a size into one
-// Appearance, validating each independently so an error names exactly which
-// value was bad.
-func appearanceFor(chromeName, boardName, sizeName string) (theme.Appearance, error) {
-	c, ok := theme.ChromeByName(chromeName)
-	if !ok {
-		return theme.Appearance{}, fmt.Errorf("unknown chrome theme %q — valid chrome themes are %s",
-			chromeName, strings.Join(theme.ChromeSortedNames(), ", "))
+// look is one choice of each part of an appearance, as the gallery's flags and
+// scenarios name them. Empty is the default, so a scenario names only what it
+// is about.
+type look struct {
+	chrome   string // a retired chrome name; "" and "clubhouse" are Clubhouse
+	board    string // a palette, or a retired board name
+	pieces   string // pixel, figurine or letters
+	noLabels bool   // pixel pieces without their SAN letter
+	plain    bool
+	size     string
+}
+
+// appearanceFor composes a look into one Appearance, validating each part
+// independently so an error names exactly which value was bad.
+//
+// Every name that was valid before four themes were retired still is. There is
+// one look now, so a chrome name only decides plain mode: brutalist is plain and
+// every other name is Clubhouse. A board name that is retired maps to the palette
+// it became, and brutalist as a board means plain too.
+func appearanceFor(l look) (theme.Appearance, error) {
+	a := theme.Default()
+
+	plain := l.plain
+	if l.chrome != "" {
+		c, ok := theme.ParseChromeChoice(l.chrome)
+		if !ok {
+			return theme.Appearance{}, fmt.Errorf("unknown chrome %q — valid chrome names are %s",
+				l.chrome, strings.Join(theme.ChromeChoiceNames(), ", "))
+		}
+		plain = plain || c.Plain
 	}
-	b, ok := theme.BoardByName(boardName)
-	if !ok {
-		return theme.Appearance{}, fmt.Errorf("unknown board theme %q — valid board themes are %s",
-			boardName, strings.Join(theme.BoardSortedNames(), ", "))
+	if l.board != "" {
+		b, ok := theme.ParseBoardChoice(l.board)
+		if !ok {
+			return theme.Appearance{}, fmt.Errorf("unknown board theme %q — valid board themes are %s",
+				l.board, strings.Join(theme.BoardChoiceNames(), ", "))
+		}
+		a.Board, _ = theme.PaletteByName(b.Palette)
+		plain = plain || b.Plain
 	}
-	sz, ok := theme.ParseBoardSize(sizeName)
-	if !ok {
-		return theme.Appearance{}, fmt.Errorf("unknown board size %q — valid sizes are %s",
-			sizeName, strings.Join(theme.BoardSizeNames(), ", "))
+	if l.pieces != "" {
+		p, ok := theme.ParsePieceStyle(l.pieces)
+		if !ok {
+			return theme.Appearance{}, fmt.Errorf("unknown piece style %q — valid piece styles are %s",
+				l.pieces, strings.Join(theme.PieceStyleNames(), ", "))
+		}
+		a.Pieces = p
 	}
-	return theme.Appearance{Chrome: c, Board: b, Size: sz}, nil
+	a.Labels = !l.noLabels
+	if l.size != "" {
+		sz, ok := theme.ParseBoardSize(l.size)
+		if !ok {
+			return theme.Appearance{}, fmt.Errorf("unknown board size %q — valid sizes are %s",
+				l.size, strings.Join(theme.BoardSizeNames(), ", "))
+		}
+		a.Size = sz
+	}
+	return a.WithPlain(plain), nil
 }
 
 // viewFor pairs a screen with the right view struct for a fixture, falling
@@ -285,7 +334,11 @@ func renderScreen(screen view.Screen, f fixture, a theme.Appearance, w, h int, d
 	case screen == view.ScreenBoard && mode != view.ModeLive:
 		out = view.RenderGameplay(view.GameplayView{Board: boardFor(f), Mode: mode}, a, w, h)
 	default:
-		out, err = view.Render(screen, viewFor(screen, f), a, w, h)
+		v := viewFor(screen, f)
+		if pv, ok := v.(view.ProfileView); ok {
+			v = chosenFor(pv, a)
+		}
+		out, err = view.Render(screen, v, a, w, h)
 		if err != nil {
 			return "", err
 		}
@@ -377,21 +430,25 @@ func renderManifest(w io.Writer, defaultWidth, defaultHeight int, noColor bool, 
 	return nil
 }
 
-// writeList is the discovery surface: every screen, fixture, chrome/board
-// theme, size, dialog and named scenario, with what each one is.
+// writeList is the discovery surface: every screen, fixture, board, piece
+// style, size, dialog and named scenario, with what each one is.
 func writeList(w io.Writer) {
 	fmt.Fprintln(w, "\nscreens:")
 	for _, s := range view.Screens() {
 		fmt.Fprintf(w, "  %-12s %s\n", s, s.Description())
 	}
-	fmt.Fprintln(w, "\nchrome themes:")
-	for _, t := range theme.ChromeAll() {
-		fmt.Fprintf(w, "  %-12s %s\n", t.Name, t.Description)
-	}
-	fmt.Fprintln(w, "\nboard themes:")
-	for _, b := range theme.BoardAll() {
+	fmt.Fprintln(w, "\nboards (-board-theme):")
+	for _, b := range theme.Palettes() {
 		fmt.Fprintf(w, "  %-12s %s\n", b.Name, b.Description)
 	}
+	fmt.Fprintln(w, "\nretired names, still accepted by -chrome, -board-theme and -theme:")
+	fmt.Fprintf(w, "  %s\n", strings.Join(theme.ChromeChoiceNames(), ", "))
+	fmt.Fprintln(w, "  (brutalist means -plain; every other retired chrome means Clubhouse; ivory and parchment boards are walnut, phosphor and neon are slate)")
+	fmt.Fprintln(w, "\npiece styles (-pieces):")
+	for _, p := range theme.PieceStyleNames() {
+		fmt.Fprintf(w, "  %s\n", p)
+	}
+	fmt.Fprintln(w, "\nswitches: -labels=false hides the SAN letters on pixel pieces; -plain is no colour, ASCII only")
 	fmt.Fprintln(w, "\nboard sizes:")
 	for _, s := range theme.BoardSizeNames() {
 		fmt.Fprintf(w, "  %s\n", s)

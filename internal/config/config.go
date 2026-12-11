@@ -139,17 +139,20 @@ func Load() (Config, error) {
 	if cfg.MatchStaleAfter < time.Minute {
 		return Config{}, fmt.Errorf("CHESS_MATCH_STALE_AFTER must be at least 1m")
 	}
-	if _, ok := theme.ChromeByName(cfg.Theme); !ok {
+	// CHESS_THEME and CHESS_BOARD_THEME still take every name they ever took:
+	// the retired ones map to the nearest thing that exists (theme.Choice), so an
+	// operator's deployment file does not have to change in step with a release.
+	if _, ok := theme.ParseChromeChoice(cfg.Theme); !ok {
 		// Fail fast with the valid names rather than falling back to the
 		// default: silently ignoring a typo in CHESS_THEME would leave an
 		// operator staring at a game that does not look the way they asked.
 		return Config{}, fmt.Errorf("CHESS_THEME must be one of %s, got %q",
-			strings.Join(theme.ChromeSortedNames(), ", "), cfg.Theme)
+			strings.Join(theme.ChromeChoiceNames(), ", "), cfg.Theme)
 	}
 	if cfg.BoardTheme != "match" {
-		if _, ok := theme.BoardByName(cfg.BoardTheme); !ok {
+		if _, ok := theme.ParseBoardChoice(cfg.BoardTheme); !ok {
 			return Config{}, fmt.Errorf("CHESS_BOARD_THEME must be match or one of %s, got %q",
-				strings.Join(theme.BoardSortedNames(), ", "), cfg.BoardTheme)
+				strings.Join(theme.BoardChoiceNames(), ", "), cfg.BoardTheme)
 		}
 	}
 	if _, ok := theme.ParseBoardSize(cfg.BoardSize); !ok {

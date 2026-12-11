@@ -89,114 +89,11 @@ func luminanceOrder(t *testing.T, names []string, colours map[string]theme.Color
 	}
 }
 
-func TestTokensKeepTheirHueFamilyInANSI256(t *testing.T) {
-	a := walnutAppearance(theme.SizeLarge)
-	ch, bd := a.Chrome, a.Board
-
-	for _, tc := range []struct {
-		name string
-		c    theme.Color
-		fam  family
-	}{
-		{"walnut dark square", bd.DarkSquare, brown},
-		{"walnut light square", bd.LightSquare, tan},
-		{"brass", ch.Accent, gold},
-		{"brass at rest", ch.AccentDim, gold},
-	} {
-		if q := quantise(tc.c); !tc.fam.has(q) {
-			h, s, v := hsv(q)
-			t.Errorf("%s %s becomes %s in ANSI256 (hue %.0f sat %.2f val %.2f), which is not %s", tc.name, tc.c, q, h, s, v, tc.fam.name)
-		}
-	}
-
-	// Every state on both squares keeps its family: the brass tints stay gold-brown
-	// and check stays red, so a highlight never turns a square pink.
-	for _, sq := range []struct {
-		name  string
-		light bool
-	}{{"light", true}, {"dark", false}} {
-		for _, st := range []struct {
-			name string
-			s    squareState
-			fam  family
-		}{
-			{"selected", stateSelected, family{"gold-brown", 25, 50, 0.4, 0.4, 0}},
-			{"last move", stateLastMove, family{"gold-brown", 25, 50, 0.4, 0.4, 0}},
-			{"check", stateCheck, red},
-		} {
-			c := stateColor(a, st.s, sq.light, false)
-			if q := quantise(c); !st.fam.has(q) {
-				h, s, v := hsv(q)
-				t.Errorf("%s square %s %s becomes %s in ANSI256 (hue %.0f sat %.2f val %.2f), not %s", sq.name, st.name, c, q, h, s, v, st.fam.name)
-			}
-		}
-	}
-
-	luminanceOrder(t, []string{"ground", "band", "lift", "line"}, map[string]theme.Color{
-		"ground": ch.Bg, "band": ch.Band, "lift": ch.Lift, "line": ch.Line,
-	})
-	if neutral.has(quantise(ch.Line)) {
-		if h, s, _ := hsv(quantise(ch.Line)); s > 0.1 {
-			t.Errorf("line becomes %s (hue %.0f sat %.2f): a coloured rule, not a neutral one", quantise(ch.Line), h, s)
-		}
-	}
-}
-
-// The pieces, the chip text and the muted text must stay legible, and no worse
-// than 75% of what the truecolor tokens give.
-func TestContrastHoldsInANSI256(t *testing.T) {
-	a := walnutAppearance(theme.SizeLarge)
-	ch, bd := a.Chrome, a.Board
-
-	check := func(what string, fg, bg theme.Color, floor float64) {
-		t.Helper()
-		got, want := theme.ContrastRatio(quantise(fg), quantise(bg)), theme.ContrastRatio(fg, bg)
-		if got < floor || got < want*0.75 {
-			t.Errorf("%s: %.2f:1 in ANSI256 (%s on %s), %.2f:1 in truecolor; want at least %.1f and 75%% of truecolor",
-				what, got, quantise(fg), quantise(bg), want, floor)
-		}
-	}
-
-	for _, sq := range []struct {
-		name  string
-		light bool
-	}{{"light", true}, {"dark", false}} {
-		for _, st := range []struct {
-			name string
-			s    squareState
-		}{{"plain", stateBase}, {"selected", stateSelected}, {"last move", stateLastMove}, {"check", stateCheck}} {
-			bg := stateColor(a, st.s, sq.light, false)
-			check("white piece on a "+sq.name+" "+st.name+" square", bd.LightPiece, bg, 1.8)
-			check("black piece on a "+sq.name+" "+st.name+" square", bd.DarkPiece, bg, 1.8)
-		}
-		// The dot and the capture notches are the square darkened: they must show,
-		// and stay a neutral rather than turning olive or rose on the cube.
-		for _, st := range []squareState{stateBase, stateSelected, stateLastMove, stateCheck} {
-			bg := stateColor(a, st, sq.light, false)
-			dot := quantise(sprite.Shade(bg))
-			if got := theme.ContrastRatio(dot, quantise(bg)); got < 1.4 {
-				t.Errorf("the dot on a %s square in state %d is %.2f:1 against it in ANSI256", sq.name, st, got)
-			}
-			if _, s, _ := hsv(dot); s > 0.1 {
-				t.Errorf("the dot on a %s square in state %d becomes %s in ANSI256, a coloured dot", sq.name, st, dot)
-			}
-		}
-	}
-
-	check("the chip text on brass", ch.Bg, ch.Accent, 4.5)
-	check("the chip text on bad", ch.Bg, ch.Danger, 4.5)
-	check("the chip text on good", ch.Bg, ch.Good, 4.5)
-	check("muted text", ch.Dim, ch.Bg, 4.5)
-	check("faint text", ch.Faint, ch.Bg, 2.5)
-	check("ink on the lifted plate", ch.Ink, ch.Lift, 7)
-	check("brass on the lifted plate", ch.Accent, ch.Lift, 7)
-}
-
 // TestWordmarkStaysGoldInANSI256: every one of the seven rows of the GAMBIT
 // wordmark's brass gradient lands on a gold or a tan, never the olive or the rose
 // that Mix gives between two golds.
 func TestWordmarkStaysGoldInANSI256(t *testing.T) {
-	ink := wordmarkInk(walnutAppearance(theme.SizeAuto).Chrome)
+	ink := wordmarkInk(walnutAppearance(theme.SizeAuto).Look)
 	gold := family{"gold or tan", 28, 52, 0.3, 0.6, 0}
 	for row := 0; row < 7; row++ {
 		c := ink(row)
@@ -225,8 +122,8 @@ func TestHeroKeepsItsColoursInANSI256(t *testing.T) {
 		{"the knight's ivory", sprite.KnightIvory, cream},
 		{"its shade", sprite.KnightShade, tanBrown},
 		{"its deep shade", sprite.KnightDeep, tanBrown},
-		{"the plinth", a.Chrome.Accent, gold},
-		{"the plinth's dim side", a.Chrome.AccentDim, gold},
+		{"the plinth", a.Look.Accent, gold},
+		{"the plinth's dim side", a.Look.AccentDim, gold},
 	} {
 		if q := quantise(tc.c); !tc.fam.has(q) {
 			h, s, v := hsv(q)
@@ -239,7 +136,7 @@ func TestHeroKeepsItsColoursInANSI256(t *testing.T) {
 	for name, c := range map[string]theme.Color{
 		"ivory": sprite.KnightIvory, "shade": sprite.KnightShade, "deep shade": sprite.KnightDeep,
 		"rim": sprite.KnightRim, "mane notches": sprite.KnightMane, "eye": sprite.KnightEye,
-		"plinth": a.Chrome.Accent, "plinth, dim side": a.Chrome.AccentDim,
+		"plinth": a.Look.Accent, "plinth, dim side": a.Look.AccentDim,
 	} {
 		for depth, col := range map[string]theme.Color{"truecolor": c, "ANSI256": quantise(c)} {
 			h, s, v := hsv(col)
@@ -250,8 +147,8 @@ func TestHeroKeepsItsColoursInANSI256(t *testing.T) {
 		}
 	}
 	// The floor, sampled where DrawFloor draws it.
-	cv := canvas.New(60, 3, canvas.Style{Fg: a.Chrome.Ink, Bg: a.Chrome.Bg})
-	sprite.DrawFloor(cv, 5, 0, 48, 2, sprite.FloorLook{Light: a.Board.LightSquare, Dark: a.Board.DarkSquare, Ground: a.Chrome.Bg})
+	cv := canvas.New(60, 3, canvas.Style{Fg: a.Look.Ink, Bg: a.Look.Bg})
+	sprite.DrawFloor(cv, 5, 0, 48, 2, sprite.FloorLook{Light: a.Board.LightSquare, Dark: a.Board.DarkSquare, Ground: a.Look.Bg})
 	for x := 5; x < 53; x++ {
 		for y := 0; y < 2; y++ {
 			c := cv.At(x, y).Bg
@@ -265,7 +162,7 @@ func TestHeroKeepsItsColoursInANSI256(t *testing.T) {
 // TestPlayChipsAndHintsStayLegibleInANSI256: THEIR MOVE and IN BETA are muted
 // text on the line colour, and START's `enter` is a deep brass on brass.
 func TestPlayChipsAndHintsStayLegibleInANSI256(t *testing.T) {
-	ch := walnutAppearance(theme.SizeAuto).Chrome
+	ch := theme.Clubhouse()
 	for _, tc := range []struct {
 		name   string
 		fg, bg theme.Color

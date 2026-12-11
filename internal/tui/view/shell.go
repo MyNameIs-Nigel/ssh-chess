@@ -66,7 +66,7 @@ func layoutShell(w, h int) shellRects {
 // drawShell paints the band, the tabs, both rules and the hints, and registers
 // each tab's hitbox. The page is the caller's.
 func drawShell(cv *canvas.Canvas, a theme.Appearance, sh ShellView, r shellRects, reg *hitbox.Registry) {
-	t := a.Chrome
+	t := a.Look
 	s := canvas.StylesFor(t)
 
 	// The band's strip is edge to edge; its text is in the column.
@@ -122,6 +122,6 @@ func renderDashboard(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Reg
 	drawShell(cv, a, sh, r, reg)
 	paint(cv, r)
 	// Fold last, on the composed frame, so nothing that entered from outside
-	// this package can smuggle a non-ASCII rune into an ASCII-only theme.
+	// this package can smuggle a non-ASCII rune into plain mode.
 	return a.Fold(cv.String())
 }

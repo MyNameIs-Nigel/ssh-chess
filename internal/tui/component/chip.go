@@ -19,7 +19,7 @@ func ChipWidth(text string) int { return canvas.Width(text) + 2 }
 // the latest move in a list. It is never inverted video. Where there is no
 // colour to fill it with (a plain canvas) the padding becomes brackets, so
 // the chip is the same width and still reads as a chip.
-func DrawChip(cv *canvas.Canvas, t theme.ChromeTheme, x, y int, text string, v Variant) int {
+func DrawChip(cv *canvas.Canvas, t theme.Look, x, y int, text string, v Variant) int {
 	st := canvas.Style{Attr: canvas.Bold}
 	open, shut := " ", " "
 	if cv.Plain() {
@@ -34,7 +34,7 @@ func DrawChip(cv *canvas.Canvas, t theme.ChromeTheme, x, y int, text string, v V
 
 // chipColour is the fill of a chip. An ordinary chip is quiet: the border
 // colour behind muted text rather than an accent.
-func chipColour(t theme.ChromeTheme, v Variant) theme.Color {
+func chipColour(t theme.Look, v Variant) theme.Color {
 	switch v {
 	case Primary:
 		return t.Accent
@@ -50,7 +50,7 @@ func chipColour(t theme.ChromeTheme, v Variant) theme.Color {
 
 // DrawChipTruncated is DrawChip with the text cut to fit max cells including
 // its padding; it draws nothing when not even a cell of text would fit.
-func DrawChipTruncated(cv *canvas.Canvas, t theme.ChromeTheme, x, y int, text string, v Variant, max int) int {
+func DrawChipTruncated(cv *canvas.Canvas, t theme.Look, x, y int, text string, v Variant, max int) int {
 	if max < 3 {
 		return x
 	}

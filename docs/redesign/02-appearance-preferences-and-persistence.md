@@ -1,5 +1,13 @@
 # Redesign 02 — Appearance Preferences & Persistence
 
+> **Superseded in part.** This is the record of the first appearance contract: independent chrome,
+> board and size, five themes in each registry. [`../redesign-v2`](../redesign-v2/README.md) PR 4
+> retired the chrome as a choice (one look, Clubhouse, plus a Plain switch), replaced the board
+> registry with three palettes, and added a piece style and a Labels flag, with schema v3 and a
+> migration. What still stands from here: preferences are literal stored names that resolve per field
+> through stored, then configured, then built-in; an unrecognised value never costs a login; and the
+> in-session change applies at once and saves through the serialised, coalesced write.
+
 **Phase:** Redesign · **Depends on:** redesign/01 ·
 **Blocks:** redesign/03, redesign/04, redesign/06, redesign/07 ·
 **Parallel-safe with:** nothing (it changes the render argument and session preference contract)

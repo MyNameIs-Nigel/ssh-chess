@@ -361,7 +361,7 @@ func TestResumeCardDegradesByDroppingWholeFacts(t *testing.T) {
 // under ten seconds, muted while you wait; tenths only under ten seconds.
 func TestResumeClockColoursAndTenths(t *testing.T) {
 	a := walnutAppearance(theme.SizeAuto)
-	t1 := a.Chrome
+	t1 := a.Look
 	clockColour := func(c ResumeCard) theme.Color {
 		v := playFixture()
 		*v.Resume = c
@@ -435,7 +435,7 @@ func TestResumeThumbnailIsSeenFromYourSide(t *testing.T) {
 // TestPlainPlayIsReadable: no colour, no pixels: letters in boxes, brackets for
 // chips, every fact present, and only ASCII.
 func TestPlainPlayIsReadable(t *testing.T) {
-	a := appearanceByName(t, "brutalist")
+	a := plainAppearance()
 	for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
 		out := RenderPlay(playFixture(), a, sz.w, sz.h)
 		text := ansi.Strip(out)
@@ -525,7 +525,7 @@ func TestResumeCardsHaveNoDeadRows(t *testing.T) {
 		a     theme.Appearance
 		shape func(*PlayView)
 	}
-	colour, plain := walnutAppearance(theme.SizeAuto), appearanceByName(t, "brutalist")
+	colour, plain := walnutAppearance(theme.SizeAuto), plainAppearance()
 	variants := []variant{
 		{"timed", colour, func(*PlayView) {}},
 		{"untimed", colour, func(v *PlayView) { v.Resume.Untimed, v.Resume.TimeControl = true, "untimed" }},
@@ -539,7 +539,7 @@ func TestResumeCardsHaveNoDeadRows(t *testing.T) {
 			vr.shape(&v)
 			out := RenderPlay(v, vr.a, sz.w, sz.h)
 			cv := canvas.FromANSI(out, sz.w, sz.h)
-			r := layoutPlay(layoutShell(sz.w, sz.h), specOf(v, vr.a.ASCIIOnly())).Resume
+			r := layoutPlay(layoutShell(sz.w, sz.h), specOf(v, vr.a.Plain())).Resume
 			if r.Empty() {
 				t.Fatalf("%s %dx%d: no resume card", vr.name, sz.w, sz.h)
 			}
@@ -567,18 +567,18 @@ func TestResumeCardsHaveNoDeadRows(t *testing.T) {
 // TestLockedCardShowsOneCueNotTwo: Multiplayer's IN BETA badge is its lock cue,
 // so the lock glyph is not drawn beside it — at any size, in colour or plain.
 func TestLockedCardShowsOneCueNotTwo(t *testing.T) {
-	for _, a := range []theme.Appearance{defaultAppearance(), appearanceByName(t, "brutalist")} {
+	for _, a := range []theme.Appearance{defaultAppearance(), plainAppearance()} {
 		for _, sz := range playSizes {
 			out := ansi.Strip(RenderPlay(playFixture(), a, sz.w, sz.h))
 			if strings.Contains(out, "⚿") || strings.Contains(out, "#]") {
-				t.Errorf("%s %dx%d: Multiplayer shows a lock glyph beside its badge:\n%s", a.Chrome.Name, sz.w, sz.h, out)
+				t.Errorf("%s %dx%d: Multiplayer shows a lock glyph beside its badge:\n%s", appName(a), sz.w, sz.h, out)
 			}
 			want := "IN BETA"
-			if a.ASCIIOnly() {
+			if a.Plain() {
 				want = "[IN BETA]"
 			}
 			if !strings.Contains(out, want) {
-				t.Errorf("%s %dx%d: no %s badge", a.Chrome.Name, sz.w, sz.h, want)
+				t.Errorf("%s %dx%d: no %s badge", appName(a), sz.w, sz.h, want)
 			}
 		}
 	}

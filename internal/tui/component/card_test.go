@@ -8,7 +8,7 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 )
 
-func drawCard(th theme.ChromeTheme, c Card, w, h int) (*canvas.Canvas, canvas.Rect) {
+func drawCard(th theme.Look, c Card, w, h int) (*canvas.Canvas, canvas.Rect) {
 	cv := canvas.NewFor(th, w, h)
 	body := DrawCard(cv, th, c, canvas.Rect{W: w, H: h})
 	return cv, body

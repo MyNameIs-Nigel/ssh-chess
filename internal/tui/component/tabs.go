@@ -34,7 +34,7 @@ const (
 //
 // A strip that does not fit drops the keys, then stops after the last whole
 // chip: the labels are the part that is never cut.
-func DrawTabs(cv *canvas.Canvas, t theme.ChromeTheme, tabs []Tab, r canvas.Rect) []TabRect {
+func DrawTabs(cv *canvas.Canvas, t theme.Look, tabs []Tab, r canvas.Rect) []TabRect {
 	if r.Empty() || len(tabs) == 0 {
 		return nil
 	}
@@ -78,7 +78,7 @@ func tabsWidth(tabs []Tab, keys bool) int {
 	return w
 }
 
-func drawTab(cv *canvas.Canvas, t theme.ChromeTheme, s canvas.Styles, tb Tab, text string, chip canvas.Rect) {
+func drawTab(cv *canvas.Canvas, t theme.Look, s canvas.Styles, tb Tab, text string, chip canvas.Rect) {
 	switch {
 	case tb.Active:
 		// The same chip as everywhere else: ground ink on the accent, brackets

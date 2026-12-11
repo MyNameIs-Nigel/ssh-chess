@@ -71,13 +71,14 @@ go test ./...                               # all tests
 go test ./internal/sim -run 'TestPerft'     # single test
 ```
 
-Preview the current Phase 2 look without running the game — every screen, in every theme, from
-fixture data. The planned scenario-based redesign CLI is specified in
+Preview the current look without running the game — every screen, on every board and in every piece
+style, from fixture data. The planned scenario-based redesign CLI is specified in
 [`docs/redesign/03-gallery-and-responsive-prototypes.md`](docs/redesign/03-gallery-and-responsive-prototypes.md).
 
 ```bash
 go run ./cmd/chess-gallery -list
-go run ./cmd/chess-gallery -screen=board -theme=phosphor
+go run ./cmd/chess-gallery -screen=board -board-theme=slate -pieces=letters
+go run ./cmd/chess-gallery -screen=profile -plain
 go run ./cmd/chess-gallery -all
 ```
 

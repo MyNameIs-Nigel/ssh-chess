@@ -46,7 +46,7 @@ const (
 // DrawCardFrame paints only a card's fill and border, for a card whose inside
 // is the caller's own: the fill is the lifted one when focused, the border
 // accent and bold when focused and brass-dim when chosen.
-func DrawCardFrame(cv *canvas.Canvas, t theme.ChromeTheme, c Card, r canvas.Rect) {
+func DrawCardFrame(cv *canvas.Canvas, t theme.Look, c Card, r canvas.Rect) {
 	fill := t.Panel
 	if c.Focused {
 		fill = t.Lift
@@ -68,7 +68,7 @@ func DrawCardFrame(cv *canvas.Canvas, t theme.ChromeTheme, c Card, r canvas.Rect
 // lifted fill, and a ▸ in the marker slot. A chosen card carries ✓ at the
 // right of its title row, and a locked one ⚿ (unless its badge already says
 // why).
-func DrawCard(cv *canvas.Canvas, t theme.ChromeTheme, c Card, r canvas.Rect) canvas.Rect {
+func DrawCard(cv *canvas.Canvas, t theme.Look, c Card, r canvas.Rect) canvas.Rect {
 	if r.Empty() {
 		return canvas.Rect{}
 	}
@@ -116,7 +116,7 @@ func DrawCard(cv *canvas.Canvas, t theme.ChromeTheme, c Card, r canvas.Rect) can
 
 // cardBorder is the border colour: focus wins, then a chosen card's brass-dim,
 // then the quiet line every card rests on.
-func cardBorder(t theme.ChromeTheme, c Card) theme.Color {
+func cardBorder(t theme.Look, c Card) theme.Color {
 	switch {
 	case c.Focused:
 		return t.Accent

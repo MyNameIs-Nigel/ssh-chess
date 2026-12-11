@@ -49,10 +49,10 @@ func RenderSpriteSheet(_ SpriteSheetView, a theme.Appearance, w, h int, reg ...*
 		return ResizePrompt(a, w, h)
 	}
 	cv := newScreen(a, w, h)
-	s := canvas.StylesFor(a.Chrome)
+	s := canvas.StylesFor(a.Look)
 	cw := contentWidth(w)
 	ox := (w - cw) / 2
-	component.DrawBand(cv, a.Chrome, component.Band{Right: "pieces"}, canvas.Rect{X: ox, W: cw, H: 1})
+	component.DrawBand(cv, a.Look, component.Band{Right: "pieces"}, canvas.Rect{X: ox, W: cw, H: 1})
 
 	g := LargeBoardGeometry()
 	painter := func(v BoardView) *boardPainter {

@@ -25,7 +25,7 @@ type DialogActionRect struct {
 // renders sensibly, for an error dialog that only dismisses on Escape.
 //
 // It is the string form of DialogCanvas.
-func RenderDialog(t theme.ChromeTheme, d Dialog, w, h int) (string, []DialogActionRect) {
+func RenderDialog(t theme.Look, d Dialog, w, h int) (string, []DialogActionRect) {
 	cv, rects := DialogCanvas(t, d, w, h)
 	return t.Fold(cv.String()), rects
 }
@@ -33,7 +33,7 @@ func RenderDialog(t theme.ChromeTheme, d Dialog, w, h int) (string, []DialogActi
 // DialogCanvas draws d onto a fresh w-by-h canvas, ready to be placed over a
 // screen with Canvas.Overlay, and returns each action's rectangle relative to
 // that canvas.
-func DialogCanvas(t theme.ChromeTheme, d Dialog, w, h int) (*canvas.Canvas, []DialogActionRect) {
+func DialogCanvas(t theme.Look, d Dialog, w, h int) (*canvas.Canvas, []DialogActionRect) {
 	cv := canvas.NewFor(t, w, h)
 	s := canvas.StylesFor(t)
 	accent := dialogAccent(t, d.Variant)
@@ -73,7 +73,7 @@ func DialogCanvas(t theme.ChromeTheme, d Dialog, w, h int) (*canvas.Canvas, []Di
 	return cv, rects
 }
 
-func dialogAccent(t theme.ChromeTheme, v Variant) theme.Color {
+func dialogAccent(t theme.Look, v Variant) theme.Color {
 	switch v {
 	case Danger:
 		return t.Danger

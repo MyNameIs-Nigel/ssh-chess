@@ -202,7 +202,7 @@ func ComputeBoardFit(pref theme.BoardSize, w, h int) BoardFit {
 // asks for and the grid its square style needs, which makes the plain board's
 // blocks one row and column larger.
 func fitFor(a theme.Appearance, w, h int) BoardFit {
-	return computeFit(a.Size, a.SquareStyle() == theme.SquareBracketed, w, h)
+	return computeFit(a.Size, a.Plain(), w, h)
 }
 
 func computeFit(pref theme.BoardSize, grid bool, w, h int) BoardFit {

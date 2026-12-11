@@ -3,10 +3,10 @@ package canvas
 import "github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 
 // NewFor returns a w-by-h canvas whose ground is the theme's panel colour and
-// ink: the surface every component draws onto. An ASCII-only theme gets a
+// ink: the surface every component draws onto. The plain look gets a
 // plain canvas, so the same drawing code yields the colourless frame.
-func NewFor(t theme.ChromeTheme, w, h int) *Canvas {
-	if t.ASCIIOnly {
+func NewFor(t theme.Look, w, h int) *Canvas {
+	if t.Plain {
 		return NewPlain(w, h)
 	}
 	return New(w, h, Style{Fg: t.Ink, Bg: t.Panel})
@@ -27,16 +27,16 @@ type Styles struct {
 }
 
 // StylesFor resolves t's tokens into Styles.
-func StylesFor(t theme.ChromeTheme) Styles {
+func StylesFor(t theme.Look) Styles {
 	dim := func(c theme.Color) Style {
 		st := Style{Fg: c}
-		if t.ASCIIOnly || c == "" {
+		if t.Plain || c == "" {
 			st.Attr = Faint
 		}
 		return st
 	}
 	sel := Style{Fg: t.Selected, Attr: Bold}
-	if t.ASCIIOnly {
+	if t.Plain {
 		sel = Style{Attr: Reverse}
 	}
 	return Styles{

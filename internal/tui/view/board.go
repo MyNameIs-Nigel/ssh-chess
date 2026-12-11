@@ -97,104 +97,45 @@ func containsSquare(list []int, sq int) bool {
 	return false
 }
 
-// markers are the two frame characters for a state, used by the themes that
-// cannot rely on colour. Each pair is distinct, so all six states survive
-// ansi.Strip — that is the accessibility contract for the brutalist theme,
-// and it is the reason the base dark square is ":" rather than "[", which
-// would collide with the cursor.
-func markers(st squareState, light bool) (string, string) {
-	switch st {
-	case stateCheck:
-		return "*", "*"
-	case stateSelected:
-		return "(", ")"
-	case stateLegal:
-		return "+", "+"
-	case stateLastMove:
-		return "-", "-"
-	case stateCursorOnly:
-		return "[", "]"
-	}
-	if light {
-		return " ", " "
-	}
-	return ":", ":"
-}
-
-// stateColor is the background a tinted board paints for a state. occupied
+// stateColor is the background a coloured board paints for a state. occupied
 // is whether a wash should mark a man standing on a legal destination.
 //
-// A board with TintStates mixes each square toward the state's colour, so the
-// light/dark checker survives under every highlight and the piece glyph keeps
-// the contrast it had on the plain square: selected 55%, last move 38%, check
-// 75%. A legal destination is left alone when empty (it carries a dot) and,
-// on the figurine boards, washed 30% toward LegalMove when a man stands on it,
-// so a capture is still marked. The pixel board marks a capture with corner
-// notches instead and passes occupied=false. Other boards paint the state's
-// flat colour.
+// Every state is a tint of the square itself, so the light/dark checker
+// survives under every highlight and the piece keeps the contrast it had on the
+// plain square: selected 55%, last move 38%, check 75%. A legal destination is
+// left alone when empty (it carries a dot) and, on the figurine and letter
+// boards, washed 30% toward LegalMove when a man stands on it, so a capture is
+// still marked. The pixel board marks a capture with corner notches instead and
+// passes occupied=false.
 func stateColor(a theme.Appearance, st squareState, light, occupied bool) theme.Color {
 	base := a.Board.DarkSquare
 	if light {
 		base = a.Board.LightSquare
 	}
-	if a.Board.TintStates {
-		switch st {
-		case stateCheck:
-			return theme.Mix(base, a.Board.CheckSquare, 0.75)
-		case stateSelected:
-			return theme.Mix(base, a.Board.Selected, 0.55)
-		case stateLastMove:
-			return theme.Mix(base, a.Board.LastMove, 0.38)
-		case stateLegal:
-			if occupied {
-				return theme.Mix(base, a.Board.LegalMove, 0.30)
-			}
-		}
-		return base
-	}
 	switch st {
 	case stateCheck:
-		return a.Board.CheckSquare
+		return theme.Mix(base, a.Board.CheckSquare, 0.75)
 	case stateSelected:
-		return a.Board.Selected
-	case stateLegal:
-		return a.Board.LegalMove
+		return theme.Mix(base, a.Board.Selected, 0.55)
 	case stateLastMove:
-		return a.Board.LastMove
+		return theme.Mix(base, a.Board.LastMove, 0.38)
+	case stateLegal:
+		if occupied {
+			return theme.Mix(base, a.Board.LegalMove, 0.30)
+		}
 	}
 	return base
 }
 
 // legalDotInk is the colour of the dot on an empty legal destination: the
-// board's LegalMove colour on a flat board, and on a tinted one the square
-// itself darkened, which reads on light and dark squares alike. It is the
-// same shade the pixel board draws its dots and capture notches in.
-func legalDotInk(a theme.Appearance, bg theme.Color) theme.Color {
-	if a.Board.TintStates {
-		return sprite.Shade(bg)
-	}
-	return a.Board.LegalMove
-}
+// square darkened, which reads on light and dark squares alike. It is the same
+// shade the pixel board draws its dots and capture notches in.
+func legalDotInk(bg theme.Color) theme.Color { return sprite.Shade(bg) }
 
 // cursorInk is the colour of the cursor's brackets: whichever piece colour
 // reads better on the square, so they show on every tint.
 func cursorInk(a theme.Appearance, bg theme.Color) theme.Color {
 	return theme.Contrasting(bg, a.Board.LightPiece, a.Board.DarkPiece)
-}
-
-// stateAccent is the ink a background-free board uses for a state's frame.
-func stateAccent(a theme.Appearance, st squareState) theme.Color {
-	switch st {
-	case stateCheck:
-		return a.Board.CheckSquare
-	case stateSelected:
-		return a.Board.Selected
-	case stateLegal:
-		return a.Board.LegalMove
-	case stateLastMove:
-		return a.Board.LastMove
-	}
-	return a.Chrome.Dim
 }
 
 // optionalRegistry unwraps the trailing variadic registry the Render*
@@ -215,10 +156,10 @@ func optionalRegistry(reg []*hitbox.Registry) *hitbox.Registry {
 func spread(a theme.Appearance, left, right string, w int) string {
 	lw, rw := lipgloss.Width(left), lipgloss.Width(right)
 	if rw == 0 {
-		return a.Chrome.PadRow(left, w)
+		return a.Look.PadRow(left, w)
 	}
 	if lw+1+rw > w {
-		return a.Chrome.PadRow(left+a.Chrome.Fill(1)+right, w)
+		return a.Look.PadRow(left+a.Look.Fill(1)+right, w)
 	}
-	return left + a.Chrome.Fill(w-lw-rw) + right
+	return left + a.Look.Fill(w-lw-rw) + right
 }

@@ -8,12 +8,12 @@ import (
 )
 
 func TestNewForUsesTheThemeGround(t *testing.T) {
-	th, _ := theme.ChromeByName("clubhouse")
+	th := theme.Clubhouse()
 	c := NewFor(th, 3, 2)
 	if got := c.At(1, 1); got.Bg != th.Panel || got.Fg != th.Ink || c.Plain() {
 		t.Fatalf("clubhouse canvas cell = %+v plain=%v, want ink on the panel", got, c.Plain())
 	}
-	br, _ := theme.ChromeByName("brutalist")
+	br := theme.PlainLook()
 	p := NewFor(br, 3, 2)
 	if !p.Plain() || strings.Contains(p.String(), "38;") || strings.Contains(p.String(), "48;") {
 		t.Fatalf("an ASCII-only theme must give a plain canvas, got %q", p.String())
@@ -31,7 +31,7 @@ func TestNewLikeInheritsGroundAndMode(t *testing.T) {
 }
 
 func TestStylesFor(t *testing.T) {
-	club, _ := theme.ChromeByName("clubhouse")
+	club := theme.Clubhouse()
 	s := StylesFor(club)
 	if s.Dim.Fg != club.Dim || s.Dim.Attr != 0 {
 		t.Errorf("a coloured theme dims by colour alone, got %+v", s.Dim)
@@ -43,7 +43,7 @@ func TestStylesFor(t *testing.T) {
 		t.Errorf("Line = %+v", s.Line)
 	}
 
-	br, _ := theme.ChromeByName("brutalist")
+	br := theme.PlainLook()
 	b := StylesFor(br)
 	if b.Dim.Attr&Faint == 0 || b.Faint.Attr&Faint == 0 {
 		t.Error("with no colour to carry it, dim text must use the faint attribute")

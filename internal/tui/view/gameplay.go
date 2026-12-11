@@ -42,7 +42,7 @@ func RenderGameplay(v GameplayView, a theme.Appearance, w, h int, reg ...*hitbox
 	rc := layoutGameplay(fit.Layout, v.Board, a, w, h)
 	drawGameplay(cv, v, a, rc, r)
 	// Fold last, on the composed frame, so nothing that entered from outside
-	// this package can smuggle a non-ASCII rune into an ASCII-only theme.
+	// this package can smuggle a non-ASCII rune into plain mode.
 	return a.Fold(cv.String())
 }
 
@@ -115,8 +115,8 @@ func layoutGameplay(l GameplayLayout, v BoardView, a theme.Appearance, w, h int)
 	rc.Status = canvas.Rect{X: x0 + gameplayMargin, Y: bodyTop + rows + g2, W: cw - 2*gameplayMargin, H: 1}
 
 	clockW := max(bigClockWidth(a, v.White), bigClockWidth(a, v.Black))
-	rc.Tier = choosePlateTier(rc.Panel.W, rows, clockW, a.ASCIIOnly())
-	ph, seam := rc.Tier.rows(), seamRows(a.ASCIIOnly())
+	rc.Tier = choosePlateTier(rc.Panel.W, rows, clockW, a.Plain())
+	ph, seam := rc.Tier.rows(), seamRows(a.Plain())
 	rc.Top = canvas.Rect{X: panelX, Y: rc.Panel.Y, W: rc.Panel.W, H: ph}
 	rc.Bottom = canvas.Rect{X: panelX, Y: rc.Panel.Y + rows - ph, W: rc.Panel.W, H: ph}
 	rc.Moves = canvas.Rect{X: panelX, Y: rc.Top.Y + ph + seam, W: rc.Panel.W, H: rows - 2*ph - 2*seam}
@@ -127,7 +127,7 @@ func layoutGameplay(l GameplayLayout, v BoardView, a theme.Appearance, w, h int)
 // the board's hitboxes when the mode takes move input.
 func drawGameplay(cv *canvas.Canvas, v GameplayView, a theme.Appearance, rc gameplayRects, reg *hitbox.Registry) {
 	bv := v.Board
-	component.DrawBand(cv, a.Chrome, component.Band{Version: bv.Version, Right: headerMeta(v, a)}, rc.Band)
+	component.DrawBand(cv, a.Look, component.Band{Version: bv.Version, Right: headerMeta(v, a)}, rc.Band)
 
 	drawBoard(cv, rc.Board.X, rc.Board.Y, bv, a, rc.Geometry)
 	if v.Mode.interactive() {
@@ -140,7 +140,7 @@ func drawGameplay(cv *canvas.Canvas, v GameplayView, a theme.Appearance, rc game
 		top, bottom = bv.White, bv.Black
 		topSide, bottomSide = White, Black
 	}
-	s := canvas.StylesFor(a.Chrome)
+	s := canvas.StylesFor(a.Look)
 	lead := materialLead(bv)
 	plateOf := func(c PlayerCard, side Color) plate {
 		ahead := lead
@@ -156,7 +156,7 @@ func drawGameplay(cv *canvas.Canvas, v GameplayView, a theme.Appearance, rc game
 	}
 
 	drawStatus(cv, a, rc.Status, bv)
-	component.DrawKeybar(cv, a.Chrome, bv.Hints, rc.Footer)
+	component.DrawKeybar(cv, a.Look, bv.Hints, rc.Footer)
 }
 
 // headerMeta is the band's right-hand line: who and what is being played, and

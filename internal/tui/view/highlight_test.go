@@ -86,16 +86,16 @@ func TestCursorIsAnOverlay(t *testing.T) {
 		t.Fatal("the cursor was swallowed by the check highlight")
 	}
 
-	// And it shows up in the render at every size and in every theme: as
-	// reverse video on the boards with no square backgrounds to tint, and as
-	// brackets or corner notches (never reverse video, which swaps piece and
-	// square and hides the piece) on tinted ones.
+	// And it shows up in the render at every size and in every appearance: as
+	// reverse video on the plain board, which has no square backgrounds to tint,
+	// and as brackets or corner notches (never reverse video, which swaps piece
+	// and square and hides the piece) on coloured ones.
 	for _, a := range testAppearances() {
 		for _, g := range BoardGeometries() {
 			with := boardCanvas(v, a, g)
 			without := boardCanvas(NewBoardView(), a, g)
 			cells := squareCells(with, v, g, 60)
-			name := a.Chrome.Name + "/" + g.Name
+			name := appName(a) + "/" + g.Name
 			if plainSquare(with, v, g, 60) == plainSquare(without, NewBoardView(), g, 60) &&
 				strings.Join(boardRows(v, a, g), "") == strings.Join(boardRows(NewBoardView(), a, g), "") {
 				t.Errorf("%s: the cursor square is indistinguishable from a plain one", name)
@@ -106,12 +106,12 @@ func TestCursorIsAnOverlay(t *testing.T) {
 					reversed = reversed || c.Attr&canvas.Reverse != 0
 				}
 			}
-			if a.SquareStyle() == theme.SquareTinted {
+			if !a.Plain() {
 				if reversed {
 					t.Errorf("%s: a tinted board's cursor must not be reverse video", name)
 				}
 			} else if !reversed {
-				t.Errorf("%s: the cursor has no reverse video on a board without backgrounds", name)
+				t.Errorf("%s: the cursor has no reverse video on the plain board", name)
 			}
 		}
 	}
@@ -121,7 +121,7 @@ func TestCursorIsAnOverlay(t *testing.T) {
 // contract for the highlight system: with ansi.Strip applied, every state must
 // still be tellable apart by its frame characters alone, at every size.
 func TestBrutalistStatesAreDistinguishableWithoutColour(t *testing.T) {
-	a := appearanceByName(t, "brutalist")
+	a := plainAppearance()
 	const sq = 28 // e4, a light square
 	const dark = 27
 
@@ -177,7 +177,7 @@ func TestEmptyLegalDestinationShowsADot(t *testing.T) {
 	v.LegalTo = []int{28}
 
 	for _, g := range BoardGeometries() {
-		want := a.Chrome.Glyph("dot")
+		want := a.Look.Glyph("dot")
 		if g.pixelSquares() {
 			want = "▐▌"
 		}
@@ -201,18 +201,18 @@ func TestEverySquareIsPaintedEdgeToEdge(t *testing.T) {
 				for sq := 0; sq < 64; sq++ {
 					cells := squareCells(cv, variant, g, sq)
 					if len(cells) != g.CellHeight {
-						t.Fatalf("%s/%s square %s has %d rows, want %d", a.Chrome.Name, g.Name, SquareName(sq), len(cells), g.CellHeight)
+						t.Fatalf("%s/%s square %s has %d rows, want %d", appName(a), g.Name, SquareName(sq), len(cells), g.CellHeight)
 					}
 					for _, row := range cells {
 						if len(row) != g.CellWidth {
-							t.Fatalf("%s/%s/%s square %s is %d columns, want %d", a.Chrome.Name, g.Name, name, SquareName(sq), len(row), g.CellWidth)
+							t.Fatalf("%s/%s/%s square %s is %d columns, want %d", appName(a), g.Name, name, SquareName(sq), len(row), g.CellWidth)
 						}
 						for _, c := range row {
 							if c.Glyph == "" || ansi.StringWidth(c.Glyph) != 1 {
-								t.Fatalf("%s/%s square %s has a cell with glyph %q", a.Chrome.Name, g.Name, SquareName(sq), c.Glyph)
+								t.Fatalf("%s/%s square %s has a cell with glyph %q", appName(a), g.Name, SquareName(sq), c.Glyph)
 							}
-							if a.SquareStyle() == theme.SquareTinted && c.Bg == "" {
-								t.Fatalf("%s/%s/%s square %s has a cell with no background", a.Chrome.Name, g.Name, name, SquareName(sq))
+							if !a.Plain() && c.Bg == "" {
+								t.Fatalf("%s/%s/%s square %s has a cell with no background", appName(a), g.Name, name, SquareName(sq))
 							}
 						}
 					}
@@ -323,9 +323,6 @@ func topRank(flipped bool) byte {
 func pixelState(t *testing.T, sq int, mut func(*BoardView)) (cells [][]canvas.Cell, base theme.Color, a theme.Appearance) {
 	t.Helper()
 	a = walnutAppearance(theme.SizeLarge)
-	if !a.Board.TintStates {
-		t.Fatal("test setup: the default board is expected to tint its states")
-	}
 	v := startingBoard() // e2 holds a white pawn
 	v.Selected, v.LastFrom, v.LastTo, v.CheckAt, v.Cursor = -1, -1, -1, -1, -1
 	mut(&v)
@@ -504,7 +501,7 @@ func TestSmallerBoardsStillWashACapture(t *testing.T) {
 	if got, want := squareCells(cv, v, g, 52)[0][0].Bg, theme.Mix(cbase, a.Board.LegalMove, 0.30); got != want {
 		t.Errorf("an occupied legal square should carry the 30%% wash, got %s want %s", got, want)
 	}
-	if !strings.Contains(plainSquare(cv, v, g, 20), a.Chrome.Glyph("dot")) {
+	if !strings.Contains(plainSquare(cv, v, g, 20), a.Look.Glyph("dot")) {
 		t.Errorf("an empty legal square has no dot: %q", plainSquare(cv, v, g, 20))
 	}
 }

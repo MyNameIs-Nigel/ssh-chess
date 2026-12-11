@@ -11,13 +11,13 @@ import (
 // RenderBadge draws compact status text — "LOCKED", "3 LIVE", "YOUR MOVE" —
 // bracketed so it reads as status rather than a button, since a badge is
 // never itself a hitbox. Text carries the meaning; colour only reinforces
-// it, so brutalist output is still legible.
+// it, so plain output is still legible.
 //
 // It truncates to fit maxWidth and returns "" past that point, since a
 // badge that cannot show its own brackets is not worth any partial render —
 // callers are expected to drop the badge entirely rather than show a
 // fragment.
-func RenderBadge(t theme.ChromeTheme, text string, variant Variant, maxWidth int) string {
+func RenderBadge(t theme.Look, text string, variant Variant, maxWidth int) string {
 	if text == "" || maxWidth < 3 {
 		return ""
 	}
@@ -45,7 +45,7 @@ func BadgeWidth(text string) int { return canvas.Width(text) + 2 }
 // it: the muted ink on the border's own colour, a label for a state that asks
 // nothing of the player ("IN BETA"), where a chip is for one that does. Where
 // there is no colour the padding becomes brackets.
-func DrawBadge(cv *canvas.Canvas, t theme.ChromeTheme, x, y int, text string) int {
+func DrawBadge(cv *canvas.Canvas, t theme.Look, x, y int, text string) int {
 	st := canvas.Style{Fg: t.Dim, Bg: t.Line}
 	open, shut := " ", " "
 	if cv.Plain() {

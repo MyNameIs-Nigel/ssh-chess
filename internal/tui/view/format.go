@@ -48,7 +48,7 @@ func FormatRecord(r RecordLine) string {
 }
 
 func formatRecord(a theme.Appearance, r RecordLine) string {
-	if a.ASCIIOnly() {
+	if a.Plain() {
 		return fmt.Sprintf("%dW / %dL / %dD", r.Wins, r.Losses, r.Draws)
 	}
 	return FormatRecord(r)
@@ -56,7 +56,7 @@ func formatRecord(a theme.Appearance, r RecordLine) string {
 
 // sep is the theme-appropriate inline separator between fields on one row.
 func sep(a theme.Appearance) string {
-	if a.ASCIIOnly() {
+	if a.Plain() {
 		return " | "
 	}
 	return " · "

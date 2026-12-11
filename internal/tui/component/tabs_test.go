@@ -18,7 +18,7 @@ func fourTabs() []Tab {
 	}
 }
 
-func drawTabs(t *testing.T, th theme.ChromeTheme, tabs []Tab, w int) (*canvas.Canvas, []TabRect) {
+func drawTabs(t *testing.T, th theme.Look, tabs []Tab, w int) (*canvas.Canvas, []TabRect) {
 	t.Helper()
 	cv := canvas.NewFor(th, w, 1)
 	return cv, DrawTabs(cv, th, tabs, canvas.Rect{W: w, H: 1})
@@ -73,23 +73,23 @@ func TestTabRectsAreExactlyTheChips(t *testing.T) {
 // TestFocusedTabIsMarkedWithoutColour: focus is a ▸ before the chip and bold
 // text, so it survives a terminal with no colour, and never moves the chip.
 func TestFocusedTabIsMarkedWithoutColour(t *testing.T) {
-	for _, th := range theme.ChromeAll() {
+	for _, th := range []theme.Look{theme.Clubhouse(), theme.PlainLook()} {
 		tabs := fourTabs()
 		_, plain := drawTabs(t, th, tabs, 80)
 		tabs[1].Focused = true
 		cv, focused := drawTabs(t, th, tabs, 80)
 		g := focused[1].Rect
 		if got := cv.At(g.X-1, 0).Glyph; got != th.Glyph("arrow") {
-			t.Errorf("%s: marker cell = %q, want %q", th.Name, got, th.Glyph("arrow"))
+			t.Errorf("%s: marker cell = %q, want %q", lookName(th), got, th.Glyph("arrow"))
 		}
 		if plain[1].Rect != g {
-			t.Errorf("%s: focusing a tab moved its chip: %+v -> %+v", th.Name, plain[1].Rect, g)
+			t.Errorf("%s: focusing a tab moved its chip: %+v -> %+v", lookName(th), plain[1].Rect, g)
 		}
 		if cv.At(g.X+1, 0).Attr&canvas.Bold == 0 {
-			t.Errorf("%s: a focused tab's label is not bold", th.Name)
+			t.Errorf("%s: a focused tab's label is not bold", lookName(th))
 		}
 		if strings.Contains(cv.String(), "\x1b[7") {
-			t.Errorf("%s: a focused tab is reverse video", th.Name)
+			t.Errorf("%s: a focused tab is reverse video", lookName(th))
 		}
 	}
 }

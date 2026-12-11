@@ -128,7 +128,7 @@ func TestSetupHitboxIsTheDrawnCard(t *testing.T) {
 	r, _ := bbox(reg, "setup.start", 120, 32)
 	for y := r.Y; y < r.Y+r.H; y++ {
 		for x := r.X; x < r.X+r.W; x++ {
-			if cv.At(x, y).Bg != a.Chrome.Accent {
+			if cv.At(x, y).Bg != a.Look.Accent {
 				t.Fatalf("START cell %d,%d is not brass (%s)", x, y, cv.At(x, y).Bg)
 			}
 		}
@@ -147,7 +147,7 @@ func TestStartIsTheOnlySolidBrassButton(t *testing.T) {
 		for y := 0; y < sz.h; y++ {
 			for x := 0; x < sz.w; x++ {
 				bg := cv.At(x, y).Bg
-				if bg != a.Chrome.Accent && bg != theme.Mix(a.Chrome.Accent, "#ffffff", 0.18) {
+				if bg != a.Look.Accent && bg != theme.Mix(a.Look.Accent, "#ffffff", 0.18) {
 					continue
 				}
 				inStart := x >= start.X && x < start.X+start.W && y >= start.Y && y < start.Y+start.H
@@ -166,7 +166,7 @@ func TestStartIsTheOnlySolidBrassButton(t *testing.T) {
 			if x >= hero.X && x < hero.X+hero.W && y >= hero.Y && y < hero.Y+hero.H {
 				continue
 			}
-			if cv.At(x, y).Bg == a.Chrome.Accent {
+			if cv.At(x, y).Bg == a.Look.Accent {
 				t.Fatalf("Play has a brass fill at %d,%d; START is the only one", x, y)
 			}
 		}
@@ -194,10 +194,10 @@ func TestChosenAndFocusedAreDifferentThings(t *testing.T) {
 	both, bothText, _ := render("setup.time.c", true)
 
 	border := func(cv *canvas.Canvas) theme.Color { return cv.At(r.X, r.Y).Fg }
-	if border(idle) != a.Chrome.Line || border(chosen) != a.Chrome.AccentDim || border(focused) != a.Chrome.Accent || border(both) != a.Chrome.Accent {
+	if border(idle) != a.Look.Line || border(chosen) != a.Look.AccentDim || border(focused) != a.Look.Accent || border(both) != a.Look.Accent {
 		t.Errorf("borders: idle %s chosen %s focused %s both %s", border(idle), border(chosen), border(focused), border(both))
 	}
-	if idle.At(r.X+2, r.Y+1).Bg == a.Chrome.Lift || focused.At(r.X+2, r.Y+1).Bg != a.Chrome.Lift || chosen.At(r.X+2, r.Y+1).Bg == a.Chrome.Lift {
+	if idle.At(r.X+2, r.Y+1).Bg == a.Look.Lift || focused.At(r.X+2, r.Y+1).Bg != a.Look.Lift || chosen.At(r.X+2, r.Y+1).Bg == a.Look.Lift {
 		t.Error("only a focused choice is lifted")
 	}
 	tick := func(cv *canvas.Canvas) string { return cv.At(r.X+r.W-3, r.Y+1).Glyph }
@@ -217,7 +217,7 @@ func TestChosenAndFocusedAreDifferentThings(t *testing.T) {
 // TestSetupStatesAreDistinctOnEveryLayout: the same distinction holds on the
 // stacked one-line page, and in plain mode.
 func TestSetupStatesAreDistinctOnEveryLayout(t *testing.T) {
-	for _, a := range []theme.Appearance{walnutAppearance(theme.SizeAuto), appearanceByName(t, "brutalist")} {
+	for _, a := range []theme.Appearance{walnutAppearance(theme.SizeAuto), plainAppearance()} {
 		for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
 			base := setupFixture()
 			base.Shell.Focus = focus.State{}
@@ -227,7 +227,7 @@ func TestSetupStatesAreDistinctOnEveryLayout(t *testing.T) {
 				v.Shell.Focus = focus.State{Region: focus.RegionContent, Item: focus.ID(id)}
 				got := ansi.Strip(RenderSetup(v, a, sz.w, sz.h))
 				if got == idle {
-					t.Errorf("%s %dx%d: focusing %s changes nothing without colour", a.Chrome.Name, sz.w, sz.h, id)
+					t.Errorf("%s %dx%d: focusing %s changes nothing without colour", appName(a), sz.w, sz.h, id)
 				}
 			}
 		}
@@ -280,7 +280,7 @@ func TestSetupFitsThreeBotsAsProductionShipsThem(t *testing.T) {
 
 // TestSetupPlainIsAsciiLettersAndBrackets.
 func TestSetupPlainIsAsciiLettersAndBrackets(t *testing.T) {
-	a := appearanceByName(t, "brutalist")
+	a := plainAppearance()
 	for _, sz := range []struct{ w, h int }{{80, 24}, {120, 32}} {
 		out := RenderSetup(setupFixture(), a, sz.w, sz.h)
 		text := ansi.Strip(out)
@@ -319,7 +319,7 @@ func TestStartIsDisabledHonestly(t *testing.T) {
 	reg := hitbox.New()
 	cv := canvas.FromANSI(RenderSetup(v, a, 120, 32, reg), 120, 32)
 	r, _ := bbox(reg, "setup.start", 120, 32)
-	if cv.At(r.X, r.Y).Bg == a.Chrome.Accent {
+	if cv.At(r.X, r.Y).Bg == a.Look.Accent {
 		t.Error("a disabled START is still brass")
 	}
 	if text := ansi.Strip(RenderSetup(v, a, 120, 32)); !strings.Contains(text, "✕ STARTING…") {

@@ -174,21 +174,6 @@ func archiveFixture() ArchiveView {
 	}
 }
 
-func legacyProfileFixture() LegacyProfileView {
-	return LegacyProfileView{
-		Handle: "IRON BISHOP #7fq3",
-		Record: RecordLine{Wins: 12, Losses: 8, Draws: 3},
-		Since:  "2026-06-14",
-		Stats: []StatLine{
-			{Label: "GAMES", Value: "23"},
-			{Label: "FAVOURITE TIME CONTROL", Value: "3+2 BLITZ"},
-			{Label: "LONGEST GAME", Value: "88 moves"},
-			{Label: "FASTEST MATE", Value: "11 moves"},
-			{Label: "TOTAL MOVES", Value: "1,204"},
-		},
-	}
-}
-
 // --- redesign/03 fixtures: the first-class Play/Games/Profile/Help/Setup
 // and boxed-action Result screens. ---
 
@@ -256,29 +241,29 @@ func gamesFixture() GamesView {
 }
 
 func profileFixture() ProfileView {
+	choices := func(group string, chosen string, names ...string) []AppearanceChoice {
+		var out []AppearanceChoice
+		for _, n := range names {
+			out = append(out, AppearanceChoice{ID: focus.ID("profile." + group + "." + n), Name: n, Chosen: n == chosen})
+		}
+		return out
+	}
+	shell := testShell(ScreenProfile, focus.State{Region: "profile.board", Item: "profile.board.walnut"})
+	shell.Record = RecordLine{Wins: 12, Losses: 8, Draws: 3} // the 23 games the facts count
 	return ProfileView{
-		Shell:  testShell(ScreenProfile, focus.State{Region: focus.RegionContent, Item: "appearance.chrome.ivory"}),
+		Shell:  shell,
 		Handle: "IRON BISHOP #7fq3",
-		Since:  "2026-06-14",
-		Record: RecordLine{Wins: 12, Losses: 8, Draws: 3},
+		Since:  "Nov 2026",
 		Stats: []StatLine{
-			{Label: "GAMES", Value: "23"},
-			{Label: "FAVOURITE TIME CONTROL", Value: "3+2 BLITZ"},
+			{Label: "games", Value: "23"},
+			{Label: "favourite", Value: "3+2 blitz"},
+			{Label: "longest game", Value: "31 moves"},
 		},
-		Chrome: []AppearanceChoice{
-			{ID: "appearance.chrome.phosphor", Label: "PHOSPHOR"},
-			{ID: "appearance.chrome.ivory", Label: "IVORY", Chosen: true, Focused: true},
-			{ID: "appearance.chrome.brutalist", Label: "BRUTALIST"},
-		},
-		Board: []AppearanceChoice{
-			{ID: "appearance.board.ivory", Label: "IVORY", Chosen: true},
-			{ID: "appearance.board.parchment", Label: "PARCHMENT"},
-		},
-		Size: []AppearanceChoice{
-			{ID: "appearance.size.auto", Label: "AUTO", Chosen: true},
-			{ID: "appearance.size.large", Label: "LARGE"},
-		},
-		RequestedSize: "AUTO", EffectiveSize: "STANDARD",
+		Boards: choices("board", "walnut", "walnut", "tournament", "slate"),
+		Pieces: choices("pieces", "pixel", "pixel", "figurine", "letters"),
+		Sizes:  choices("size", "auto", "auto", "compact", "standard", "large"),
+		Labels: ProfileToggle{ID: "profile.labels", On: true},
+		Plain:  ProfileToggle{ID: "profile.plain"},
 	}
 }
 

@@ -31,7 +31,7 @@
 // the background that is already there. That is what lets text sit on a card's
 // fill without every call repeating the fill colour.
 //
-// A plain canvas (NewPlain, or any theme with ASCIIOnly set) discards colour
+// A plain canvas (NewPlain, or any look with Plain set) discards colour
 // when it serialises and emits only bold, faint and reverse. That is the
 // accessibility path: the same drawing code produces the colourless frame.
 //

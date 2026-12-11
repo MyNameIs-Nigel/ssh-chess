@@ -7,14 +7,14 @@
   OPPONENT                                                                      
     [P] PAWN    Blunders often. A gentle first game.             #---  level 1  
     [N] KNIGHT  Spots free material and takes it.                ##--  level 2  
-    [B] BISHOP  Thinks a few moves ahead. A fair fight.        ###-  level 3 y  
+    [B] BISHOP  Thinks a few moves ahead. A fair fight.        ###-  level 3 *  
     [Q] QUEEN   Calculates deep and punishes loose pieces.       ####  level 4  
                                                                                 
   TIME CONTROL                                                                  
-   1+0 bullet    >3+2 blitz y   5+3 blitz     10+0 rapid     -- untimed         
+   1+0 bullet    >3+2 blitz *   5+3 blitz     10+0 rapid     -- untimed         
                                                                                 
   PLAY AS                                                                       
-   [K] WHITE y   [k] BLACK     [?] RANDOM                                       
+   [K] WHITE *   [k] BLACK     [?] RANDOM                                       
                                                                                 
   Normal bot . 3+2 blitz . you play white                                       
   About 9 minutes. Unrated; nothing to lose.                                    

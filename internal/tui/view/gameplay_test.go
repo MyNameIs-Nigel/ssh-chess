@@ -92,15 +92,7 @@ var diffCases = []struct {
 	{"standard 80x24", walnutAppearance(theme.SizeAuto), 80, 24},
 	{"compact 80x24", walnutAppearance(theme.SizeCompact), 80, 24},
 	{"stacked 80x40", walnutAppearance(theme.SizeAuto), 80, 40},
-	{"plain 100x30", theme.Appearance{Chrome: mustChrome("brutalist"), Board: theme.DefaultBoard(), Size: theme.SizeAuto}, 100, 30},
-}
-
-func mustChrome(name string) theme.ChromeTheme {
-	c, ok := theme.ChromeByName(name)
-	if !ok {
-		panic("no chrome " + name)
-	}
-	return c
+	{"plain 100x30", plainAppearance(), 100, 30},
 }
 
 // TestAClockTickChangesOnlyClockCells is the cheap-frame contract: between two
@@ -127,7 +119,7 @@ func TestAClockTickChangesOnlyClockCells(t *testing.T) {
 				if len(diff) == 0 {
 					t.Fatalf("%d -> %d ms changed nothing: the clock did not move", tick.from, tick.to)
 				}
-				allowed := append(clockAreas(rc, bv, tc.a, tc.a.ASCIIOnly()), clockAreas(rc, av, tc.a, tc.a.ASCIIOnly())...)
+				allowed := append(clockAreas(rc, bv, tc.a, tc.a.Plain()), clockAreas(rc, av, tc.a, tc.a.Plain())...)
 				for p := range diff {
 					if !allowed.has(p) {
 						t.Fatalf("%d -> %d ms changed cell %d,%d (%+v -> %+v), which is not a clock cell",
@@ -287,7 +279,7 @@ func TestLayoutKeepsEverythingInsideTheScreenAndApart(t *testing.T) {
 	for _, a := range []theme.Appearance{
 		walnutAppearance(theme.SizeAuto), walnutAppearance(theme.SizeLarge),
 		walnutAppearance(theme.SizeStandard), walnutAppearance(theme.SizeCompact),
-		{Chrome: mustChrome("brutalist"), Board: theme.DefaultBoard(), Size: theme.SizeAuto},
+		plainAppearance(),
 	} {
 		for w := MinWidth; w <= 210; w += 7 {
 			for h := MinHeight; h <= 64; h += 3 {
@@ -305,13 +297,13 @@ func TestLayoutKeepsEverythingInsideTheScreenAndApart(t *testing.T) {
 				for n, r := range regions {
 					names = append(names, n)
 					if r.Empty() || r.X < screen.X || r.Y < screen.Y || r.X+r.W > screen.W || r.Y+r.H > screen.H {
-						t.Fatalf("%v %dx%d (%v): %s = %+v is outside the %dx%d screen or empty", a.Chrome.Name, w, h, fit.Effective, n, r, w, h)
+						t.Fatalf("%v %dx%d (%v): %s = %+v is outside the %dx%d screen or empty", appName(a), w, h, fit.Effective, n, r, w, h)
 					}
 				}
 				for i, n := range names {
 					for _, m := range names[i+1:] {
 						if overlaps(regions[n], regions[m]) {
-							t.Fatalf("%v %dx%d (%v): %s %+v overlaps %s %+v", a.Chrome.Name, w, h, fit.Effective, n, regions[n], m, regions[m])
+							t.Fatalf("%v %dx%d (%v): %s %+v overlaps %s %+v", appName(a), w, h, fit.Effective, n, regions[n], m, regions[m])
 						}
 					}
 				}
@@ -333,7 +325,7 @@ func overlaps(a, b canvas.Rect) bool {
 // rows, no row is wider than the terminal, and nothing panics on a zero view.
 func TestEverySizeRendersExactlyItsFrame(t *testing.T) {
 	views := map[string]BoardView{"midgame": midgameBoard(), "start": startingBoard(), "zero": {}}
-	for _, a := range []theme.Appearance{walnutAppearance(theme.SizeAuto), appearanceByName(t, "brutalist"), appearanceByName(t, "parchment")} {
+	for _, a := range []theme.Appearance{walnutAppearance(theme.SizeAuto), plainAppearance(), testAppearance("tournament", "letters", true)} {
 		for _, mode := range []GameplayMode{ModeLive, ModeSpectator, ModePlayback, ModeResult} {
 			for name, bv := range views {
 				for _, sz := range []struct{ w, h int }{{80, 24}, {80, 40}, {95, 24}, {100, 30}, {101, 31}, {120, 32}, {160, 48}, {200, 60}} {
@@ -341,7 +333,7 @@ func TestEverySizeRendersExactlyItsFrame(t *testing.T) {
 					assertRowCount(t, out, sz.h)
 					assertMaxWidth(t, out, sz.w)
 					if got := canvas.FromANSI(out, sz.w, sz.h); got.W() != sz.w {
-						t.Fatalf("%s/%v/%s %dx%d: bad canvas", a.Chrome.Name, mode, name, sz.w, sz.h)
+						t.Fatalf("%s/%v/%s %dx%d: bad canvas", appName(a), mode, name, sz.w, sz.h)
 					}
 				}
 			}
@@ -435,19 +427,19 @@ func TestThePlateOfTheRunningClockIsBrassAndLifted(t *testing.T) {
 	cv, rc := frameOf(t, GameplayView{Board: v}, a, 120, 32)
 	t.Run("active", func(t *testing.T) {
 		corner := cv.At(rc.Bottom.X, rc.Bottom.Y)
-		if corner.Fg != a.Chrome.Accent || corner.Attr&canvas.Bold == 0 {
+		if corner.Fg != a.Look.Accent || corner.Attr&canvas.Bold == 0 {
 			t.Errorf("the running side's border = %+v, want bold brass", corner)
 		}
-		if got := cv.At(rc.Bottom.X+3, rc.Bottom.Y+5-1).Bg; got != a.Chrome.Lift {
-			t.Errorf("the running side's fill = %q, want lift %q", got, a.Chrome.Lift)
+		if got := cv.At(rc.Bottom.X+3, rc.Bottom.Y+5-1).Bg; got != a.Look.Lift {
+			t.Errorf("the running side's fill = %q, want lift %q", got, a.Look.Lift)
 		}
 	})
 	t.Run("idle", func(t *testing.T) {
 		corner := cv.At(rc.Top.X, rc.Top.Y)
-		if corner.Fg != a.Chrome.Line {
+		if corner.Fg != a.Look.Line {
 			t.Errorf("the idle side's border = %+v, want the line colour", corner)
 		}
-		if got := cv.At(rc.Top.X+3, rc.Top.Y+4).Bg; got != a.Chrome.Panel {
+		if got := cv.At(rc.Top.X+3, rc.Top.Y+4).Bg; got != a.Look.Panel {
 			t.Errorf("the idle side's fill = %q, want the panel", got)
 		}
 	})
@@ -473,15 +465,15 @@ func TestClockColoursRunLowAndIdle(t *testing.T) {
 		t.Fatalf("no digit pixels found for %+v", card)
 		return ""
 	}
-	if got := colourOf(PlayerCard{ClockMs: 298000, Active: true, Connected: true}); got != a.Chrome.Accent {
-		t.Errorf("running clock = %q, want brass %q", got, a.Chrome.Accent)
+	if got := colourOf(PlayerCard{ClockMs: 298000, Active: true, Connected: true}); got != a.Look.Accent {
+		t.Errorf("running clock = %q, want brass %q", got, a.Look.Accent)
 	}
-	if got := colourOf(PlayerCard{ClockMs: 298000, Connected: true}); got != a.Chrome.Faint {
-		t.Errorf("idle clock = %q, want faint %q", got, a.Chrome.Faint)
+	if got := colourOf(PlayerCard{ClockMs: 298000, Connected: true}); got != a.Look.Faint {
+		t.Errorf("idle clock = %q, want faint %q", got, a.Look.Faint)
 	}
 	for _, active := range []bool{true, false} {
-		if got := colourOf(PlayerCard{ClockMs: 9400, Active: active, Connected: true}); got != a.Chrome.Danger {
-			t.Errorf("a low clock (active=%v) = %q, want the danger colour %q", active, got, a.Chrome.Danger)
+		if got := colourOf(PlayerCard{ClockMs: 9400, Active: active, Connected: true}); got != a.Look.Danger {
+			t.Errorf("a low clock (active=%v) = %q, want the danger colour %q", active, got, a.Look.Danger)
 		}
 	}
 }
@@ -534,7 +526,7 @@ var leadPattern = regexp.MustCompile(`(^|\s)\+\d`)
 
 func TestTrayShowsTheHeaviestFirstAndWholePiecesOnly(t *testing.T) {
 	a := walnutAppearance(theme.SizeAuto)
-	cv := canvas.New(20, 1, canvas.Style{Fg: a.Chrome.Ink, Bg: a.Chrome.Panel})
+	cv := canvas.New(20, 1, canvas.Style{Fg: a.Look.Ink, Bg: a.Look.Panel})
 	end := drawTray(cv, a, 0, 0, 20, []Piece{BlackPawn, BlackQueen, BlackKnight, BlackPawn, BlackRook})
 	var order []string
 	for x := 0; x < end; x++ {
@@ -629,7 +621,7 @@ func TestMoveListPinsTheLatestAndCountsTheEarlierRows(t *testing.T) {
 	chips := 0
 	for y := rc.Moves.Y + 1; y < rc.Moves.Y+rc.Moves.H-1; y++ {
 		for x := rc.Moves.X; x < rc.Moves.X+rc.Moves.W; x++ {
-			if cv.At(x, y).Bg == a.Chrome.Accent {
+			if cv.At(x, y).Bg == a.Look.Accent {
 				chips++
 				if y != rc.Moves.Y+rc.Moves.H-2 {
 					t.Errorf("a chip on row %d, not the latest", y)
@@ -662,7 +654,7 @@ func TestMoveListChipOnAnOpenPairIsWhitesMove(t *testing.T) {
 	row := rc.Moves.Y + 3
 	chip := ""
 	for x := rc.Moves.X; x < rc.Moves.X+rc.Moves.W; x++ {
-		if cv.At(x, row).Bg == a.Chrome.Accent {
+		if cv.At(x, row).Bg == a.Look.Accent {
 			chip += cv.At(x, row).Glyph
 		}
 	}
@@ -677,8 +669,8 @@ func TestStatusChipToneAndDetail(t *testing.T) {
 		tone Tone
 		bg   theme.Color
 	}{
-		{ToneAccent, a.Chrome.Accent}, {ToneGood, a.Chrome.Good}, {ToneWarn, a.Chrome.Warn},
-		{ToneDanger, a.Chrome.Danger}, {ToneNeutral, a.Chrome.Dim},
+		{ToneAccent, a.Look.Accent}, {ToneGood, a.Look.Good}, {ToneWarn, a.Look.Warn},
+		{ToneDanger, a.Look.Danger}, {ToneNeutral, a.Look.Dim},
 	} {
 		v := midgameBoard()
 		v.Status, v.StatusTone, v.Detail = "HELLO", tc.tone, "some detail"
