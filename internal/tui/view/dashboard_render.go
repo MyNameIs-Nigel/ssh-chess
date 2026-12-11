@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
@@ -77,9 +77,8 @@ func versionMeta(version string) string {
 	return v
 }
 
-// cardGrid lays out controls into a 1- or 2-column grid depending on w's
-// band, and returns both the rendered rows and a focus.Layout in the same
-// order the caller passed.
+// cardGrid draws controls into a 1- or 2-column grid on s, depending on the
+// width's band, and returns the height it used.
 //
 // Row is i/cols and Col is i%cols for every control — which is what keeps
 // Tab/Shift+Tab order identical whether the grid is one column or two:
@@ -89,45 +88,36 @@ func versionMeta(version string) string {
 // two-column grid reflows into one column").
 //
 // Card height is availRows divided among the rows the grid needs, clamped
-// to [3,5] — component.RenderControl already condenses a card's description
+// to [3,5] — component.DrawControl already condenses a card's description
 // before ever losing its title row, so shrinking cardH at the 24-row floor
 // is what makes "optional descriptions condense before controls disappear"
 // (00-ux-vision) fall out of existing behaviour rather than needing new
 // truncation logic here.
-func cardGrid(a theme.Appearance, region focus.Region, controls []component.Control, w, availRows, x0, y0 int, reg *hitbox.Registry) ([]string, focus.Layout) {
+//
+// Cards are drawn straight onto the canvas, so the gap between them is
+// simply the ground: there is no string to forget to paint.
+func cardGrid(s surface, controls []component.Control, r canvas.Rect) int {
 	if len(controls) == 0 {
-		return nil, focus.Layout{}
+		return 0
 	}
-	cols := min(columnsFor(bandFor(w)), len(controls))
+	cols := min(columnsFor(bandFor(r.W)), len(controls))
 	numRows := (len(controls) + cols - 1) / cols
-	cardH := max(3, min(5, availRows/max(1, numRows)))
+	cardH := max(3, min(5, r.H/max(1, numRows)))
 
-	var out []string
-	var items []focus.Item
-	y := y0
+	y := r.Y
 	for i := 0; i < len(controls); i += cols {
-		row := i / cols
 		rowControls := controls[i:min(i+cols, len(controls))]
-		widths := distributeWidths(w, 2, len(rowControls))
-
-		var blocks []string
-		x := x0
+		widths := distributeWidths(r.W, 2, len(rowControls))
+		x := r.X
 		for j, c := range rowControls {
-			blocks = append(blocks, component.RenderControl(a.Chrome, c, widths[j], cardH))
-			if reg != nil {
-				reg.AddRect(string(c.ID), x, y, widths[j], cardH, nil)
-			}
-			items = append(items, focus.Item{ID: c.ID, Region: region, Row: row, Col: j, Disabled: c.Disabled})
+			card := canvas.Rect{X: x, Y: y, W: widths[j], H: cardH}
+			component.DrawControl(s.Canvas, s.chrome, c, card)
+			s.hit(c.ID, card)
 			x += widths[j] + 2
 		}
-		joined := blocks[0]
-		for _, b := range blocks[1:] {
-			joined = lipgloss.JoinHorizontal(lipgloss.Top, joined, a.Chrome.Fill(2), b)
-		}
-		out = append(out, strings.Split(joined, "\n")...)
 		y += cardH
 	}
-	return out, focus.Layout{Items: items}
+	return y - r.Y
 }
 
 // shellOrigin is the top-left of a dashboard page's interior, given the
@@ -143,41 +133,43 @@ func shellOrigin(w int) (x, y int) {
 	return pad + 1, 1
 }
 
+// shellChromeRows is what the shell takes above a page's body: the identity
+// row, the two-row tab strip and a blank row. One more row at the foot holds
+// the key bar.
+const shellChromeRows = 4
+
 // renderShell draws the four dashboard regions every Play/Games/Profile/Help
 // page shares — identity header, tab strip, page body, context bar — and
-// hands the caller the interior width and remaining row budget to draw its
-// body into.
-func renderShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, body func(inner, rows, x0, y0 int) []string) string {
-	return frame(a, "GAMBIT", w, h, func(inner, rows int) []string {
-		x0, y0 := shellOrigin(w)
-		out := []string{}
+// hands the caller a surface for the body.
+func renderShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registry, body func(s surface)) string {
+	return paintFrame(a, "GAMBIT", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
+		st := canvas.StylesFor(a.Chrome)
 
 		handle := sh.Handle
 		if handle == "" {
 			handle = "UNKNOWN"
 		}
-		meta := versionMeta(sh.Version)
-		out = append(out, spread(a, a.Chrome.DimStyle().Render(meta), a.Chrome.AccentStyle().Render(handle), inner))
-
-		tabsOut, rects := component.RenderTabs(a.Chrome, sh.Tabs, inner)
-		tabRows := strings.Split(tabsOut, "\n")
-		if tabsOut == "" {
-			tabRows = []string{"", ""}
+		handle = ansi.Truncate(handle, in.W, a.Chrome.Ellipsis())
+		cv.TextRight(in.X+in.W, in.Y, handle, st.Accent)
+		// The version yields to the handle on a narrow terminal.
+		if meta := versionMeta(sh.Version); canvas.Width(meta)+1+canvas.Width(handle) <= in.W {
+			cv.Text(in.X, in.Y, meta, st.Dim)
 		}
-		out = append(out, tabRows...)
+
+		tabsOut, rects := component.RenderTabs(a.Chrome, sh.Tabs, in.W)
+		cv.PasteANSI(in.X, in.Y+1, tabsOut)
 		if reg != nil {
 			for _, r := range rects {
-				reg.AddRect(string(r.ID), x0+r.X, y0+len(out)-len(tabRows), r.W, 2, nil)
+				reg.AddRect(string(r.ID), in.X+r.X, in.Y+1, r.W, 2, nil)
 			}
 		}
-		out = append(out, "")
 
-		bodyRows := max(0, rows-len(out)-1)
-		out = append(out, padTo(body(inner, bodyRows, x0, y0+len(out)), bodyRows)...)
+		bodyRect := canvas.Rect{X: in.X, Y: in.Y + shellChromeRows, W: in.W, H: max(0, in.H-shellChromeRows-1)}
+		s := newSurface(a, bodyRect.X, bodyRect.Y, bodyRect.W, bodyRect.H, reg)
+		body(s)
+		s.placeOn(cv)
 
-		out = padTo(out, rows-1)
-		out = append(out, component.RenderKeybar(a.Chrome, sh.Hints, inner))
-		return out
+		cv.PasteANSI(in.X, in.Y+in.H-1, component.RenderKeybar(a.Chrome, sh.Hints, in.W))
 	})
 }
 
@@ -185,48 +177,41 @@ func renderShell(a theme.Appearance, sh ShellView, w, h int, reg *hitbox.Registr
 // the Play a Bot / Multiplayer pair.
 func RenderPlay(v PlayView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
-	return renderShell(a, v.Shell, w, h, r, func(inner, rows, x0, y0 int) []string {
-		var out []string
-		y := y0
+	return renderShell(a, v.Shell, w, h, r, func(s surface) {
+		y, rows := 0, s.H()
 		if v.Resume != nil {
 			turn := "their move"
 			if v.Resume.YourMove {
 				turn = "YOUR MOVE"
 			}
-			body := strings.Join([]string{
+			desc := strings.Join([]string{
 				fmt.Sprintf("vs %s", v.Resume.Opponent),
 				v.Resume.TimeControl,
 				fmt.Sprintf("move %d", v.Resume.Move),
 				FormatClock(v.Resume.ClockMs, v.Resume.Untimed, a.ASCIIOnly()),
-				turn,
 			}, sep(a))
 			resumeH := min(4, max(3, rows))
 			c := component.Control{
-				ID: "content.resume", Title: "RESUME", Description: body,
+				ID: "content.resume", Title: "RESUME", Description: desc,
 				Variant: component.Primary, Meta: turn,
 				Focused: v.Shell.Focus.Region == focus.RegionContent && v.Shell.Focus.Item == "content.resume",
 			}
-			out = append(out, strings.Split(component.RenderControl(a.Chrome, c, inner, resumeH), "\n")...)
-			if r != nil {
-				r.AddRect(string(c.ID), x0, y, inner, resumeH, nil)
-			}
+			card := canvas.Rect{Y: y, W: s.W(), H: resumeH}
+			component.DrawControl(s.Canvas, a.Chrome, c, card)
+			s.hit(c.ID, card)
 			y += resumeH
 			rows -= resumeH
 		}
 
-		peers := []component.Control{v.PlayBot, v.Multi}
-		grid, _ := cardGrid(a, focus.RegionContent, peers, inner, rows, x0, y, r)
-		out = append(out, grid...)
-		return out
+		cardGrid(s, []component.Control{v.PlayBot, v.Multi}, canvas.Rect{Y: y, W: s.W(), H: rows})
 	})
 }
 
 // RenderGames draws the Games tab: Archive and Watch Live as a peer pair.
 func RenderGames(v GamesView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
-	return renderShell(a, v.Shell, w, h, r, func(inner, rows, x0, y0 int) []string {
-		grid, _ := cardGrid(a, focus.RegionContent, []component.Control{v.Archive, v.Watch}, inner, rows, x0, y0, r)
-		return grid
+	return renderShell(a, v.Shell, w, h, r, func(s surface) {
+		cardGrid(s, []component.Control{v.Archive, v.Watch}, s.bounds())
 	})
 }
 
@@ -234,22 +219,25 @@ func RenderGames(v GamesView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 // three independent Appearance groups as rows of boxed pills.
 func RenderProfile(v ProfileView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
-	return renderShell(a, v.Shell, w, h, r, func(inner, rows, x0, y0 int) []string {
-		var out []string
-		y := y0
+	return renderShell(a, v.Shell, w, h, r, func(s surface) {
+		y := 0
+		text := func(str string, st canvas.Style) {
+			s.Text(0, y, ansi.Truncate(str, s.W(), a.Chrome.Ellipsis()), st)
+			y++
+		}
 
 		if v.Since != "" {
-			out = append(out, a.Chrome.DimStyle().Render("playing since "+v.Since))
+			text("playing since "+v.Since, s.styles.Dim)
 		}
-		out = append(out, a.Chrome.InkStyle().Render(formatRecord(a, v.Record)))
-		for _, s := range v.Stats {
-			out = append(out, spread(a, a.Chrome.DimStyle().Render(s.Label), a.Chrome.InkStyle().Render(s.Value), inner))
+		text(formatRecord(a, v.Record), s.styles.Ink)
+		for _, st := range v.Stats {
+			s.Text(0, y, st.Label, s.styles.Dim)
+			s.TextRight(s.W(), y, st.Value, s.styles.Ink)
+			y++
 		}
-		out = append(out, "")
-		y += len(out)
-
-		out = append(out, a.Chrome.HeadingStyle().Render(a.Chrome.Headline("APPEARANCE")))
 		y++
+
+		text(a.Chrome.Headline("APPEARANCE"), s.styles.Heading)
 
 		groups := []struct {
 			label string
@@ -261,11 +249,8 @@ func RenderProfile(v ProfileView, a theme.Appearance, w, h int, reg ...*hitbox.R
 			if len(g.items) == 0 {
 				continue
 			}
-			out = append(out, a.Chrome.DimStyle().Render(g.label))
-			y++
-			rowOut, _ := pillRow(a, g.items, inner, x0, y, r)
-			out = append(out, rowOut...)
-			y += len(rowOut)
+			text(g.label, s.styles.Dim)
+			y += pillRow(s, g.items, canvas.Rect{Y: y, W: s.W(), H: max(0, s.H()-y)})
 		}
 
 		if v.RequestedSize != "" {
@@ -273,102 +258,70 @@ func RenderProfile(v ProfileView, a theme.Appearance, w, h int, reg ...*hitbox.R
 			if v.SizeNote != "" {
 				note += " · " + v.SizeNote
 			}
-			out = append(out, a.Chrome.DimStyle().Render(note))
+			text(note, s.styles.Dim)
 		}
-		return out
 	})
 }
 
-// pillRow renders one Appearance group as a run of small boxed choices,
+// pillRow draws one Appearance group as a run of small boxed choices,
 // wrapping onto additional rows when the terminal is too narrow for all of
 // them on one — the same "pack until it doesn't fit" idea RenderTabs and
-// RenderKeybar already use, just row-wrapping instead of dropping.
-func pillRow(a theme.Appearance, choices []AppearanceChoice, w, x0, y0 int, reg *hitbox.Registry) ([]string, focus.Layout) {
+// RenderKeybar already use, just row-wrapping instead of dropping. It returns
+// the height it used.
+func pillRow(s surface, choices []AppearanceChoice, r canvas.Rect) int {
 	const pillH = 3
-	var out []string
-	var items []focus.Item
-	var lineControls []component.Control
-	var lineIDs []focus.ID
-	lineW := 0
-	row := 0
-	x := x0
-
-	flush := func() {
-		if len(lineControls) == 0 {
-			return
-		}
-		blocks := make([]string, len(lineControls))
-		cx := x0
-		for i, c := range lineControls {
-			cw := pillWidth(c.Title)
-			blocks[i] = component.RenderControl(a.Chrome, c, cw, pillH)
-			if reg != nil {
-				reg.AddRect(string(lineIDs[i]), cx, y0+len(out), cw, pillH, nil)
-			}
-			items = append(items, focus.Item{ID: lineIDs[i], Region: focus.RegionContent, Row: row, Col: i})
-			cx += cw + 1
-		}
-		joined := blocks[0]
-		for _, b := range blocks[1:] {
-			joined = lipgloss.JoinHorizontal(lipgloss.Top, joined, a.Chrome.Fill(1), b)
-		}
-		out = append(out, strings.Split(joined, "\n")...)
-		row++
-		lineControls, lineIDs, lineW, x = nil, nil, 0, x0
-	}
-
+	x, y := r.X, r.Y
 	for _, c := range choices {
-		cw := pillWidth(c.Label)
-		if lineW > 0 && lineW+1+cw > w {
-			flush()
+		pw := pillWidth(c.Label)
+		if x > r.X && x+pw > r.X+r.W {
+			x, y = r.X, y+pillH
 		}
-		lineControls = append(lineControls, component.Control{
+		pill := canvas.Rect{X: x, Y: y, W: pw, H: pillH}
+		component.DrawControl(s.Canvas, s.chrome, component.Control{
 			ID: c.ID, Title: c.Label, Chosen: c.Chosen, Focused: c.Focused,
-		})
-		lineIDs = append(lineIDs, c.ID)
-		lineW += cw + 1
-		x += cw + 1
+		}, pill)
+		s.hit(c.ID, pill)
+		x += pw + 1
 	}
-	flush()
-	return out, focus.Layout{Items: items}
+	return y + pillH - r.Y
 }
 
+// pillWidth is a pill's width: border, padding, the two-cell marker slot, the
+// label, a gap and the tick. Wide enough that no state can crowd the label.
 func pillWidth(label string) int {
-	return max(10, lipgloss.Width(label)+6)
+	return max(10, canvas.Width(label)+8)
 }
 
 // RenderHelp draws the Help tab: dashboard/gameplay summaries, version and
 // support data, and a boxed Disconnect action.
 func RenderHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
-	return renderShell(a, v.Shell, w, h, r, func(inner, rows, x0, y0 int) []string {
-		var out []string
-		y := y0
-
+	return renderShell(a, v.Shell, w, h, r, func(s surface) {
 		controls := make([]component.Control, 0, len(v.Sections))
-		for _, s := range v.Sections {
+		for _, sec := range v.Sections {
 			controls = append(controls, component.Control{
-				ID:          focus.ID("help." + strings.ToLower(strings.ReplaceAll(s.Title, " ", "-"))),
-				Title:       s.Title,
-				Description: strings.Join(s.Lines, " "),
+				ID:          focus.ID("help." + strings.ToLower(strings.ReplaceAll(sec.Title, " ", "-"))),
+				Title:       sec.Title,
+				Description: strings.Join(sec.Lines, " "),
 			})
 		}
-		sectionRows := max(3, rows-6)
-		grid, _ := cardGrid(a, focus.RegionContent, controls, inner, sectionRows, x0, y, r)
-		out = append(out, grid...)
-		y += len(grid)
+		sectionRows := max(3, s.H()-6)
+		y := cardGrid(s, controls, canvas.Rect{W: s.W(), H: sectionRows})
 
+		line := func(str string) {
+			s.Text(0, y, ansi.Truncate(str, s.W(), a.Chrome.Ellipsis()), s.styles.Dim)
+			y++
+		}
 		if v.Offset > 0 || len(v.Sections) > 0 && totalHelpLines(v.Sections) > sectionRows {
-			out = append(out, a.Chrome.DimStyle().Render(fmt.Sprintf("position %d", v.Offset)))
+			line(fmt.Sprintf("position %d", v.Offset))
 		}
 
-		meta := versionMeta(v.Version)
-		out = append(out, a.Chrome.DimStyle().Render(strings.TrimSpace("GAMBIT "+meta)))
+		line(strings.TrimSpace("GAMBIT " + versionMeta(v.Version)))
 		support := v.Support
 		if support == "" {
 			support = "no support destination yet — release notes will say where to find one"
 		}
-		out = append(out, a.Chrome.DimStyle().Render(support))
+		line(support)
 
 		d := v.Disconnect
 		if d.ID == "" {
@@ -380,12 +333,9 @@ func RenderHelp(v HelpView, a theme.Appearance, w, h int, reg ...*hitbox.Registr
 		if d.Variant == component.Ordinary {
 			d.Variant = component.Danger
 		}
-		dh := 3
-		out = append(out, strings.Split(component.RenderControl(a.Chrome, d, inner, dh), "\n")...)
-		if r != nil {
-			r.AddRect(string(d.ID), x0, y0+len(out)-dh, inner, dh, nil)
-		}
-		return out
+		card := canvas.Rect{Y: y, W: s.W(), H: 3}
+		component.DrawControl(s.Canvas, a.Chrome, d, card)
+		s.hit(d.ID, card)
 	})
 }
 
@@ -419,8 +369,8 @@ func setupFieldDefaults(c component.Control, id focus.ID, title string) componen
 // change merely because a wide two-column grid reflows into one column."
 func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
-	return frame(a, "PLAY / NEW BOT GAME", w, h, func(inner, rows int) []string {
-		x0, y0 := shellOrigin(w)
+	return paintFrame(a, "PLAY / NEW BOT GAME", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
+		s := newSurface(a, in.X, in.Y, in.W, in.H, r)
 
 		start := setupFieldDefaults(v.Start, "setup.start", "START")
 		if start.Variant == component.Ordinary {
@@ -433,10 +383,9 @@ func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 			start,
 		}
 
-		grid, _ := cardGrid(a, focus.RegionContent, fields, inner, max(1, rows-1), x0, y0, r)
-		out := padTo(grid, rows-1)
-		out = append(out, hint(a, "arrows move", "left/right change", "enter choose", "esc back"))
-		return out
+		cardGrid(s, fields, canvas.Rect{W: s.W(), H: max(1, s.H()-1)})
+		s.Text(0, s.H()-1, hint(a, "arrows move", "left/right change", "enter choose", "esc back"), s.styles.Dim)
+		s.placeOn(cv)
 	})
 }
 
@@ -455,33 +404,31 @@ func RenderSetup(v SetupView, a theme.Appearance, w, h int, reg ...*hitbox.Regis
 func RenderResult(v ResultView, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	r := optionalRegistry(reg)
 	fit := ComputeBoardFit(a.Size, w, h)
-	return frame(a, "GAME OVER", w, h, func(inner, rows int) []string {
-		out := []string{""}
-		out = append(out, centreText(a, a.Chrome.HeadingStyle().Render(a.Chrome.Headline(v.Headline)), inner))
-		out = append(out, centreText(a, a.Chrome.DimStyle().Render(v.Detail), inner))
-		out = append(out, "")
+	return paintFrame(a, "GAME OVER", w, h, func(cv *canvas.Canvas, in canvas.Rect) {
+		s := newSurface(a, in.X, in.Y, in.W, in.H, r)
+
+		s.TextCentred(0, 1, s.W(), a.Chrome.Headline(v.Headline), s.styles.Heading)
+		s.TextCentred(0, 2, s.W(), v.Detail, s.styles.Dim)
+		top := 4
 
 		g := fit.Geometry
 		bw, bh := boardBlockSize(g)
-		side := max(1, inner-bw-BoardGap)
-		colRows := max(bh, rows-len(out)-1)
+		side := max(1, s.W()-bw-BoardGap)
+		colRows := max(bh, s.H()-top-1)
 
-		right := []string{
-			a.Chrome.DimStyle().Render("RECORD"),
-			a.Chrome.InkStyle().Render(formatRecord(a, v.Record)),
-			"",
+		for i, row := range centreRows(RenderBoardGrid(v.Board, a, g), colRows) {
+			s.PasteANSI(0, top+i, row)
 		}
-		actionRows := max(3, colRows-len(right))
-		x0, y0 := shellOrigin(w)
-		grid, _ := cardGrid(a, focus.RegionContent, v.Actions, side, actionRows, x0+bw+BoardGap, y0+len(out)+len(right), r)
-		right = append(right, grid...)
 
-		board := centreRows(RenderBoardGrid(v.Board, a, g), colRows)
-		out = append(out, joinColumns(a, board, padTo(right, colRows), bw, BoardGap)...)
+		rx := bw + BoardGap
+		s.Text(rx, top, "RECORD", s.styles.Dim)
+		s.Text(rx, top+1, ansi.Truncate(formatRecord(a, v.Record), side, a.Chrome.Ellipsis()), s.styles.Ink)
+		const recordRows = 3
+		actionRows := max(3, colRows-recordRows)
+		cardGrid(s, v.Actions, canvas.Rect{X: rx, Y: top + recordRows, W: side, H: actionRows})
 
-		out = padTo(out, rows-1)
-		out = append(out, hint(a, "arrows choose", "enter select"))
-		return out
+		s.Text(0, s.H()-1, hint(a, "arrows choose", "enter select"), s.styles.Dim)
+		s.placeOn(cv)
 	})
 }
 
@@ -512,9 +459,12 @@ func dialogSize(v DialogView, w, h int) (dw, dh int) {
 // rendered w-by-h screen, and the dialog wins overlap per 00-ux-vision's
 // "Overlays render last and therefore win overlap" rule.
 //
+// base is read back into a canvas and the dialog, drawn on a canvas of its
+// own, is overlaid whole: no cell of the dialog is ever a splice of the two.
+//
 // When reg is given, every action's complete box is registered as a hitbox
 // at its true screen position — the panel's own centred origin plus the
-// rect component.RenderDialog returned — so a click on a dialog action
+// rect component.DialogCanvas returned — so a click on a dialog action
 // resolves exactly like Enter on it (00-ux-vision, "Every visible action
 // also has a full-control mouse target"). Unlike every other Render*
 // function's reg parameter, this one deliberately does *not* clear the
@@ -525,53 +475,18 @@ func dialogSize(v DialogView, w, h int) (dw, dh int) {
 func RenderDialog(v DialogView, base string, a theme.Appearance, w, h int, reg ...*hitbox.Registry) string {
 	dw, dh := dialogSize(v, w, h)
 	d := component.Dialog{Title: v.Title, Body: v.Body, Variant: v.Variant, Actions: v.Actions, Columns: v.Columns}
-	rendered, rects := component.RenderDialog(a.Chrome, d, dw, dh)
-	panel := a.Chrome.Fold(rendered)
+	panel, rects := component.DialogCanvas(a.Chrome, d, dw, dh)
+	x0 := max(0, (w-dw)/2)
+	y0 := max(0, (h-dh)/2)
 
 	if len(reg) > 0 && reg[0] != nil {
-		x0 := max(0, (w-dw)/2)
-		y0 := max(0, (h-dh)/2)
 		for _, rect := range rects {
 			reg[0].AddRect(string(rect.ID), x0+rect.X, y0+rect.Y, rect.W, rect.H, nil)
 		}
 	}
-	return compositeCentered(base, panel, w, h)
-}
 
-// compositeCentered splices overlay, centred, on top of base — both already
-// exactly w columns by h rows. It uses ansi.Cut rather than plain string
-// slicing so an ANSI escape spanning the splice point is never broken.
-func compositeCentered(base, overlay string, w, h int) string {
-	baseLines := strings.Split(base, "\n")
-	overlayLines := strings.Split(overlay, "\n")
-	if len(overlayLines) == 0 {
-		return base
-	}
-	ow := lipgloss.Width(overlayLines[0])
-	oh := len(overlayLines)
-	x := max(0, (w-ow)/2)
-	y := max(0, (h-oh)/2)
-
-	out := make([]string, len(baseLines))
-	copy(out, baseLines)
-	for i := 0; i < oh && y+i < len(out); i++ {
-		line := out[y+i]
-		left := cutSafe(line, 0, x)
-		right := cutSafe(line, x+ow, w)
-		out[y+i] = left + overlayLines[i] + right
-	}
-	return strings.Join(out, "\n")
-}
-
-// cutSafe is ansi.Cut with clamping — right below left, or either past the
-// line's own width, returns "" instead of ansi.Cut's own edge-case panics.
-func cutSafe(s string, left, right int) string {
-	if right <= left {
-		return ""
-	}
-	w := lipgloss.Width(s)
-	if left >= w {
-		return ""
-	}
-	return ansi.Cut(s, left, min(right, w))
+	cv := newScreen(a, w, h)
+	cv.PasteANSI(0, 0, base)
+	cv.Overlay(panel, x0, y0)
+	return a.Fold(cv.String())
 }

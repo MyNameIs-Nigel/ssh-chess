@@ -48,7 +48,7 @@ func appearanceByName(t *testing.T, name string) theme.Appearance {
 	return theme.Appearance{Chrome: c, Board: b, Size: theme.SizeAuto}
 }
 
-// defaultAppearance is Ivory/Ivory/Auto, the fresh-account default.
+// defaultAppearance is Clubhouse/Walnut/Auto, the fresh-account default.
 func defaultAppearance() theme.Appearance {
 	return theme.Appearance{Chrome: theme.DefaultChrome(), Board: theme.DefaultBoard(), Size: theme.SizeAuto}
 }

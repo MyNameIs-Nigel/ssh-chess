@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"flag"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/theme"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
@@ -39,6 +41,7 @@ func TestGalleryDependsOnOnlyTheViewSeam(t *testing.T) {
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/component": true,
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/focus":     true,
 		"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox":    true,
+		"github.com/mynameis-nigel/ssh-chess/internal/tui/canvas":    true,
 	}
 	allowedCharm := map[string]bool{
 		"charm.land/lipgloss/v2": true,
@@ -307,14 +310,15 @@ func TestNoColorStripsEverything(t *testing.T) {
 	}
 }
 
-// TestDefaultAdHocRenderIsPlayIvoryAuto100x30 is the CLI contract: "The
-// default ad hoc render is the Play page in Ivory/Ivory/Auto at 100x30."
-func TestDefaultAdHocRenderIsPlayIvoryAuto100x30(t *testing.T) {
+// TestDefaultAdHocRenderIsPlayClubhouseAuto100x30 is the CLI contract: the
+// default ad hoc render is the Play page in the look a new player gets —
+// Clubhouse chrome, Walnut board, Auto size — at 100x30.
+func TestDefaultAdHocRenderIsPlayClubhouseAuto100x30(t *testing.T) {
 	def := mustRun(t, "-no-color")
-	explicit := mustRun(t, "-screen", "play", "-chrome", "ivory", "-board-theme", "ivory",
+	explicit := mustRun(t, "-screen", "play", "-chrome", "clubhouse", "-board-theme", "walnut",
 		"-board-size", "auto", "-width", "100", "-height", "30", "-no-color")
 	if def != explicit {
-		t.Fatal("the no-flag default render does not match -screen play -chrome ivory -board-theme ivory -board-size auto -width 100 -height 30")
+		t.Fatal("the no-flag default render does not match -screen play -chrome clubhouse -board-theme walnut -board-size auto -width 100 -height 30")
 	}
 }
 
@@ -419,7 +423,7 @@ func TestLongCopyFixturesStayBoundedAndKeepPrimaryActions(t *testing.T) {
 	}
 
 	profile := mustRun(t, "-screen", "profile", "-fixture", "long-copy", "-no-color", "-width", "80", "-height", "24")
-	if !strings.Contains(profile, "IVORY") && !strings.Contains(profile, "PARCHMENT") {
+	if !strings.Contains(profile, "CLUBHOUSE") && !strings.Contains(profile, "PARCHMENT") {
 		t.Error("the long-copy Profile fixture lost its Appearance choices")
 	}
 }
@@ -428,7 +432,7 @@ func TestLongCopyFixturesStayBoundedAndKeepPrimaryActions(t *testing.T) {
 // a zero-valued view struct directly through the dispatcher, independent of
 // any fixture — the totality requirement.
 func TestZeroValueScreensRenderBounded(t *testing.T) {
-	a, err := appearanceFor("ivory", "ivory", "auto")
+	a, err := appearanceFor(lookChrome, lookBoard, "auto")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -505,6 +509,63 @@ func compareGolden(t *testing.T, name, got string) {
 	if string(want) != got {
 		t.Fatalf("%s differs from its golden file.\n--- got ---\n%s\n--- want ---\n%s\n"+
 			"if the change is intended: go test ./cmd/chess-gallery -update", name, got, string(want))
+	}
+}
+
+// TestEveryCellHasAnExplicitBackground is the no-unpainted-cells guarantee.
+// A cell with no background of its own shows whatever colour the player's
+// terminal happens to use — cream stripes between cards on a dark terminal,
+// black bars on a light one — so every cell of every frame must say what
+// colour it is. It reads the frame back out of the string the terminal would
+// receive, not out of any intermediate, so a renderer that bypasses the canvas
+// cannot pass by accident.
+//
+// Every scenario is rendered under every coloured chrome theme and every
+// board theme, since a hole usually hides in one combination (the bracketed
+// and dotted boards paint no square backgrounds of their own). ASCII-only
+// chrome is the plain mode and is deliberately colourless, so it is excluded.
+func TestEveryCellHasAnExplicitBackground(t *testing.T) {
+	for _, sc := range scenarios() {
+		if c, _ := theme.ChromeByName(sc.Chrome); c.ASCIIOnly {
+			continue
+		}
+		for _, chrome := range theme.ChromeAll() {
+			if chrome.ASCIIOnly {
+				continue
+			}
+			for _, board := range theme.BoardNames() {
+				sc := sc
+				sc.Chrome, sc.Board = chrome.Name, board
+				w, h := sc.Width, sc.Height
+				if w <= 0 {
+					w = 100
+				}
+				if h <= 0 {
+					h = 30
+				}
+				out, err := renderScenario(sc)
+				if err != nil {
+					t.Fatal(err)
+				}
+				cv := canvas.FromANSI(out, w, h)
+				var holes []string
+				for y := 0; y < h; y++ {
+					for x := 0; x < w; x++ {
+						if cv.At(x, y).Bg == "" {
+							holes = append(holes, fmt.Sprintf("(%d,%d)", x, y))
+						}
+					}
+				}
+				if len(holes) > 0 {
+					first := holes
+					if len(first) > 8 {
+						first = first[:8]
+					}
+					t.Errorf("%s under %s chrome with the %s board: %d of %d cells have no background, first at %s\n%s",
+						sc.Name, chrome.Name, board, len(holes), w*h, strings.Join(first, " "), ansi.Strip(out))
+				}
+			}
+		}
 	}
 }
 

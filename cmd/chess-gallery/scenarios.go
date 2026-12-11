@@ -6,6 +6,13 @@ import (
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/view"
 )
 
+// The look every scenario renders in unless it is specifically about another:
+// the same defaults a new player gets.
+const (
+	lookChrome = "clubhouse"
+	lookBoard  = "walnut"
+)
+
 // scenario is one named, reviewable combination out of the much larger
 // Cartesian product independent chrome/board/size/width/fixture/dialog
 // choices would otherwise produce. -list documents every one; -all renders
@@ -41,12 +48,12 @@ func scenarios() []scenario {
 		out = append(out,
 			scenario{
 				Name: "play-fresh-" + sz.label, Desc: "Play, no active match, at " + sz.label,
-				Screen: view.ScreenPlay, Fixture: "fresh", Chrome: "ivory", Board: "ivory", Size: "auto",
+				Screen: view.ScreenPlay, Fixture: "fresh", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 				Width: sz.w, Height: sz.h,
 			},
 			scenario{
 				Name: "play-resume-" + sz.label, Desc: "Play, resuming with the clock running, at " + sz.label,
-				Screen: view.ScreenPlay, Fixture: "resume-your-move", Chrome: "ivory", Board: "ivory", Size: "auto",
+				Screen: view.ScreenPlay, Fixture: "resume-your-move", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 				Width: sz.w, Height: sz.h,
 			},
 		)
@@ -62,12 +69,12 @@ func scenarios() []scenario {
 		out = append(out,
 			scenario{
 				Name: page.name + "-compact", Desc: page.name + " tab, one-column compact band",
-				Screen: page.screen, Fixture: "populated", Chrome: "ivory", Board: "ivory", Size: "auto",
+				Screen: page.screen, Fixture: "populated", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 				Width: 86, Height: 26,
 			},
 			scenario{
 				Name: page.name + "-comfortable", Desc: page.name + " tab, two-column comfortable band",
-				Screen: page.screen, Fixture: "populated", Chrome: "ivory", Board: "ivory", Size: "auto",
+				Screen: page.screen, Fixture: "populated", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 				Width: 104, Height: 30,
 			},
 		)
@@ -77,7 +84,7 @@ func scenarios() []scenario {
 	for _, f := range []string{"setup-opponent-focus", "setup-time-focus", "setup-colour-focus", "setup-start-focus"} {
 		out = append(out, scenario{
 			Name: f, Desc: "Setup, " + f,
-			Screen: view.ScreenSetup, Fixture: f, Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.ScreenSetup, Fixture: f, Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 100, Height: 30,
 		})
 	}
@@ -85,7 +92,7 @@ func scenarios() []scenario {
 	// The incoming draw offer, as the inline board strip rather than a modal.
 	out = append(out, scenario{
 		Name: "board-draw-offer", Desc: "An incoming draw offer over the live board — an inline strip, not a modal",
-		Screen: view.ScreenBoard, Fixture: "draw-offer", Chrome: "ivory", Board: "ivory", Size: "auto",
+		Screen: view.ScreenBoard, Fixture: "draw-offer", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 		Width: 100, Height: 30,
 	})
 
@@ -106,7 +113,7 @@ func scenarios() []scenario {
 	} {
 		out = append(out, scenario{
 			Name: "dialog-" + d.kind, Desc: "The " + d.kind + " dialog over " + d.screen,
-			Screen: view.Screen(d.screen), Fixture: d.fixture, Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.Screen(d.screen), Fixture: d.fixture, Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 100, Height: 30, Dialog: d.kind,
 		})
 	}
@@ -115,7 +122,7 @@ func scenarios() []scenario {
 	for _, kind := range []string{"win", "loss", "draw"} {
 		out = append(out, scenario{
 			Name: "result-" + kind, Desc: "Result screen after a " + kind,
-			Screen: view.ScreenResult, Fixture: "result-" + kind, Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.ScreenResult, Fixture: "result-" + kind, Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 100, Height: 30,
 		})
 	}
@@ -127,7 +134,7 @@ func scenarios() []scenario {
 		for _, fix := range []string{"default", "check", "promotion"} {
 			out = append(out, scenario{
 				Name: "board-" + size + "-" + fix, Desc: size + " board geometry, " + fix + " position",
-				Screen: view.ScreenBoard, Fixture: fix, Chrome: "ivory", Board: "ivory", Size: size,
+				Screen: view.ScreenBoard, Fixture: fix, Chrome: lookChrome, Board: lookBoard, Size: size,
 				Width: 100, Height: 30,
 			})
 		}
@@ -139,7 +146,7 @@ func scenarios() []scenario {
 	for _, m := range []string{"live", "spectator", "playback", "result"} {
 		out = append(out, scenario{
 			Name: "gameplay-mode-" + m, Desc: "GameplayView.Mode " + m + " over the same position",
-			Screen: view.ScreenBoard, Fixture: "default", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.ScreenBoard, Fixture: "default", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 100, Height: 30, Mode: m,
 		})
 	}
@@ -149,7 +156,7 @@ func scenarios() []scenario {
 	// example of BoardFit.Reason rather than only unit-test coverage of it.
 	out = append(out, scenario{
 		Name: "board-large-downshifts-at-80x24", Desc: "Large requested at 80x24 safely downshifts to Standard",
-		Screen: view.ScreenBoard, Fixture: "default", Chrome: "ivory", Board: "ivory", Size: "large",
+		Screen: view.ScreenBoard, Fixture: "default", Chrome: lookChrome, Board: lookBoard, Size: "large",
 		Width: 80, Height: 24,
 	})
 
@@ -168,7 +175,7 @@ func scenarios() []scenario {
 	)
 
 	// Brutalist chrome over every board theme.
-	for _, board := range []string{"phosphor", "ivory", "brutalist", "neon", "parchment"} {
+	for _, board := range []string{"walnut", "phosphor", "ivory", "brutalist", "neon", "parchment"} {
 		out = append(out, scenario{
 			Name: "brutalist-chrome-" + board + "-board", Desc: "Brutalist chrome over the " + board + " board",
 			Screen: view.ScreenBoard, Fixture: "default", Chrome: "brutalist", Board: board, Size: "auto",
@@ -180,27 +187,27 @@ func scenarios() []scenario {
 	out = append(out,
 		scenario{
 			Name: "long-copy-play", Desc: "Play with the longest handle and label overflow",
-			Screen: view.ScreenPlay, Fixture: "long-copy", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.ScreenPlay, Fixture: "long-copy", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 80, Height: 24,
 		},
 		scenario{
 			Name: "long-copy-profile", Desc: "Profile with the longest handle and a stepped-down size note",
-			Screen: view.ScreenProfile, Fixture: "long-copy", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.ScreenProfile, Fixture: "long-copy", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 80, Height: 24,
 		},
 		scenario{
 			Name: "long-copy-help", Desc: "Help with overflowing content and a viewport position",
-			Screen: view.ScreenHelp, Fixture: "long-copy", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.ScreenHelp, Fixture: "long-copy", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 80, Height: 24,
 		},
 		scenario{
 			Name: "fresh-play-empty", Desc: "Play with no resume card — the honest empty state",
-			Screen: view.ScreenPlay, Fixture: "fresh", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.ScreenPlay, Fixture: "fresh", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 80, Height: 24,
 		},
 		scenario{
 			Name: "fresh-games-empty", Desc: "Games with zero archive games — the honest empty state",
-			Screen: view.ScreenGames, Fixture: "fresh", Chrome: "ivory", Board: "ivory", Size: "auto",
+			Screen: view.ScreenGames, Fixture: "fresh", Chrome: lookChrome, Board: lookBoard, Size: "auto",
 			Width: 80, Height: 24,
 		},
 	)

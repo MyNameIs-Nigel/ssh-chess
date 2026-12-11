@@ -3,20 +3,20 @@
 │  PLAY    GAMES    PROFILE  ┌ HELP ┐                                                │
 │────────────────────────────        ────────────────────────────────────────────────│
 │                                                                                    │
-│┌ DASHBOARD NAVIGATION ────────────────────────────────────────────────────────────┐│
-││tab / shift+tab move between regions arrows move within a region enter or space   ││
-││activates the focused control ? opens this page, esc returns to where you were    ││
-││                                                                                  ││
+│┌──────────────────────────────────────────────────────────────────────────────────┐│
+││   DASHBOARD NAVIGATION                                                           ││
+││   tab / shift+tab move between regions arrows move within a region enter or      ││
+││   space activates the focused control ? opens this page, esc returns to where…   ││
 │└──────────────────────────────────────────────────────────────────────────────────┘│
-│┌ GAMEPLAY ────────────────────────────────────────────────────────────────────────┐│
-││arrows move the cursor, enter picks a piece up and drops it type a move in        ││
-││algebraic notation and press enter f flips the board, d offers a draw, r resigns  ││
-││                                                                                  ││
+│┌──────────────────────────────────────────────────────────────────────────────────┐│
+││   GAMEPLAY                                                                       ││
+││   arrows move the cursor, enter picks a piece up and drops it type a move in     ││
+││   algebraic notation and press enter f flips the board, d offers a draw, r…      ││
 │└──────────────────────────────────────────────────────────────────────────────────┘│
 │GAMBIT v1.0.0                                                                       │
 │no support destination yet — release notes will say where to find one               │
-│┌ ▸ DISCONNECT ────────────────────────────────────────────────────────────────────┐│
-││End this session and return to the arcade lobby.                                  ││
+│┌──────────────────────────────────────────────────────────────────────────────────┐│
+││ ▸ DISCONNECT                                                                     ││
 │└──────────────────────────────────────────────────────────────────────────────────┘│
 │                                                                                    │
 │                                                                                    │

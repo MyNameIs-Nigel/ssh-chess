@@ -3,10 +3,10 @@
 │┌ PLAY ┐  GAMES    PROFILE    HELP                                                                                    │
 │        ──────────────────────────────────────────────────────────────────────────────────────────────────────────────│
 │                                                                                                                      │
-│┌ ▸ PLAY A BOT ──────────────────────────────────────────┐  ┌ ⚿ MULTIPLAYER ─────────────────────────────────────────┐│
-││Six strengths and five time controls to choose from.    │  │Quick match, a challenge, or a friend code.             ││
+│┌────────────────────────────────────────────────────────┐  ┌────────────────────────────────────────────────────────┐│
+││ ▸ PLAY A BOT                                           │  │   MULTIPLAYER            arrives in a future release ⚿ ││
+││   Six strengths and five time controls to choose from. │  │   Quick match, a challenge, or a friend code.          ││
 ││                                                        │  │                                                        ││
-││                                                        │  │arrives in a future release                             ││
 │└────────────────────────────────────────────────────────┘  └────────────────────────────────────────────────────────┘│
 │                                                                                                                      │
 │                                                                                                                      │

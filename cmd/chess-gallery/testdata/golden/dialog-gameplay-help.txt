@@ -8,15 +8,15 @@
 │                                                      3. Bb5      a6                              │
 │                                                      4. Ba4      Nf6                             │
 │6                ♟︎ ┌ GAMEPLAY HELP ───────────────────────────────────────────┐                   │
-│                   │Arrows move the cursor. Enter picks a piece up and drops  │                   │
-│                   │it. Type a move in algebraic notation and press enter to  │                   │
-│5          ♟︎       │submit it.                                                │                   │
+│                   │ Arrows move the cursor. Enter picks a piece up and drops │                   │
+│                   │ it. Type a move in algebraic notation and press enter to │                   │
+│5          ♟︎       │ submit it.                                               │                   │
 │                   │                                                          │                   │
 │                   │                                                          │                   │
 │4                  │                                                          │                   │
 │                   │                                                          │                   │
-│                   │┌ ▸ CLOSE ───────────────────────────────────────────────┐│                   │
-│3                ♞︎ ││                                                        ││                   │
+│                   │┌────────────────────────────────────────────────────────┐│                   │
+│3                ♞︎ ││ ▸ CLOSE                                                ││                   │
 │                   │└────────────────────────────────────────────────────────┘│                   │
 │                   └──────────────────────────────────────────────────────────┘                   │
 │2    ♟︎     ♟︎     ♝︎                 ♟︎     ♟︎           17. Rad1     Qc7                             │

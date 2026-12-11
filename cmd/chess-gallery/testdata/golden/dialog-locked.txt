@@ -3,20 +3,20 @@
 │┌ PLAY ┐  GAMES    PROFILE    HELP                                                                │
 │        ──────────────────────────────────────────────────────────────────────────────────────────│
 │                                                                                                  │
-│┌ ▸ PLAY A BOT ────────────────────────────────┐  ┌ ⚿ MULTIPLAYER ───────────────────────────────┐│
-││Six strengths and five time controls to choose│  │Quick match, a challenge, or a friend code.   ││
-││from.                                         │  │                                              ││
-││                                              │  │arrives in a future release                   ││
+│┌──────────────────────────────────────────────┐  ┌──────────────────────────────────────────────┐│
+││ ▸ PLAY A BOT                                 │  │   MULTIPLAYER  arrives in a future release ⚿ ││
+││   Six strengths and five time controls to    │  │   Quick match, a challenge, or a friend      ││
+││   choose from.                               │  │   code.                                      ││
 │└──────────────────┌ MULTIPLAYER — LOCKED ────────────────────────────────────┐──────────────────┘│
-│                   │Multiplayer arrives in a future release. It will offer a  │                   │
-│                   │quick match against the next available player, a challenge│                   │
-│                   │you can send a specific opponent, and a friend code you   │                   │
-│                   │can share directly. None of that exists yet — this        │                   │
-│                   │explains what is coming rather than pretending the button │                   │
-│                   │does nothing.                                             │                   │
+│                   │ Multiplayer arrives in a future release. It will offer a │                   │
+│                   │ quick match against the next available player, a         │                   │
+│                   │ challenge you can send a specific opponent, and a friend │                   │
+│                   │ code you can share directly. None of that exists yet —   │                   │
+│                   │ this explains what is coming rather than pretending the  │                   │
+│                   │ button does nothing.                                     │                   │
 │                   │                                                          │                   │
-│                   │┌ ▸ CLOSE ───────────────────────────────────────────────┐│                   │
-│                   ││                                                        ││                   │
+│                   │┌────────────────────────────────────────────────────────┐│                   │
+│                   ││ ▸ CLOSE                                                ││                   │
 │                   │└────────────────────────────────────────────────────────┘│                   │
 │                   └──────────────────────────────────────────────────────────┘                   │
 │                                                                                                  │

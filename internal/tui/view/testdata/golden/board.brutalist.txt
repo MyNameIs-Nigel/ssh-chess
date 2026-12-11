@@ -24,7 +24,7 @@
 |  :    :      :    :      :    :      :    :        [2m3+2 BLITZ[m                           [2m2 watching[m|
 |[2m1[m :  R :      :    :      :  K :      :    :   R    ----------------------------------------------|
 |  :    :      :    :      :    :      :    :        * [1mWHITE[m                               [1m>[m [1m0:09.4[m|
-|  [2m   a  [m[2m   b  [m[2m   c  [m[2m   d  [m[2m   e  [m[2m   f  [m[2m   g  [m[2m   h  [m    IRON BISHOP #7fq3                         bp|
+|  [2m   a     b     c     d     e     f     g     h  [m    IRON BISHOP #7fq3                         bp|
 | YOUR MOVE                                                                                        |
 | [2marrows move . enter select . / type . ? help[m                                                     |
 +--------------------------------------------------------------------------------------------------+

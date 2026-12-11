@@ -2,7 +2,6 @@ package view
 
 import (
 	"reflect"
-	"sort"
 	"strings"
 	"testing"
 
@@ -11,23 +10,23 @@ import (
 
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/component"
 	"github.com/mynameis-nigel/ssh-chess/internal/tui/focus"
+	"github.com/mynameis-nigel/ssh-chess/internal/tui/hitbox"
 )
 
-// readingOrder sorts a focus.Layout's items into Tab/Shift+Tab order —
-// top-to-bottom, left-to-right — the same rule internal/tui/focus itself
-// uses, so a test on this package's own Layout output stays honest about
-// what actually drives navigation.
-func readingOrder(l focus.Layout) []focus.ID {
-	items := append([]focus.Item(nil), l.Items...)
-	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].Row != items[j].Row {
-			return items[i].Row < items[j].Row
+// readingOrder reads the order a player scanning the drawn grid meets its
+// cards in — top to bottom, left to right — straight off the hitboxes it
+// registered, which is what the rule "focus order is reading order" is about:
+// the order on screen, not the order in any slice.
+func readingOrder(reg *hitbox.Registry, w, h int) []focus.ID {
+	var ids []focus.ID
+	seen := map[string]bool{}
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			if b, ok := reg.At(x, y); ok && !seen[b.ID] {
+				seen[b.ID] = true
+				ids = append(ids, focus.ID(b.ID))
+			}
 		}
-		return items[i].Col < items[j].Col
-	})
-	ids := make([]focus.ID, len(items))
-	for i, it := range items {
-		ids[i] = it.ID
 	}
 	return ids
 }
@@ -35,8 +34,8 @@ func readingOrder(l focus.Layout) []focus.ID {
 // TestCardGridFocusOrderStableAcrossReflow is the acceptance criterion
 // verbatim: "Focus order by semantic id is identical before and after
 // one/two-column reflow." Compact (80) forces one column, Comfortable (100)
-// forces two — cardGrid's own doc comment explains why Row=i/cols, Col=i%cols
-// keeps the two identical; this is what proves it.
+// forces two; cards are laid out in input order, row by row, so the order the
+// player reads them in never depends on the column count.
 func TestCardGridFocusOrderStableAcrossReflow(t *testing.T) {
 	controls := []component.Control{
 		{ID: "a", Title: "A"}, {ID: "b", Title: "B"}, {ID: "c", Title: "C"}, {ID: "d", Title: "D"},
@@ -45,14 +44,17 @@ func TestCardGridFocusOrderStableAcrossReflow(t *testing.T) {
 		t.Fatal("test setup bug: 80 and 100 must fall in different bands")
 	}
 
-	_, compact := cardGrid(defaultAppearance(), focus.RegionContent, controls, 80, 20, 0, 0, nil)
-	_, comfortable := cardGrid(defaultAppearance(), focus.RegionContent, controls, 100, 20, 0, 0, nil)
-
+	order := func(w int) []focus.ID {
+		reg := hitbox.New()
+		s := newSurface(defaultAppearance(), 0, 0, w, 20, reg)
+		cardGrid(s, controls, s.bounds())
+		return readingOrder(reg, w, 20)
+	}
 	want := []focus.ID{"a", "b", "c", "d"}
-	if got := readingOrder(compact); !reflect.DeepEqual(got, want) {
+	if got := order(80); !reflect.DeepEqual(got, want) {
 		t.Fatalf("compact (1-column) reading order = %v, want %v", got, want)
 	}
-	if got := readingOrder(comfortable); !reflect.DeepEqual(got, want) {
+	if got := order(100); !reflect.DeepEqual(got, want) {
 		t.Fatalf("comfortable (2-column) reading order = %v, want %v", got, want)
 	}
 }

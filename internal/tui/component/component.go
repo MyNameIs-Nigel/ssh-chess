@@ -5,7 +5,11 @@
 // takes a struct and an allocated width/height and returns exactly that many
 // display columns and rows, styled by an internal/tui/theme.ChromeTheme —
 // this package renders chrome and frame elements only, never the board, so
-// it needs no board theme or size. Nothing
+// it needs no board theme or size.
+//
+// Controls and dialogs are drawn onto an internal/tui/canvas: the Draw and
+// *Canvas functions paint into a canvas a screen is already composing, and
+// the Render functions are the same drawing serialised on its own. Nothing
 // in this package reads a terminal, dispatches an action or imports Bubble
 // Tea — the gallery and the live model call the same renderers from the same
 // literals, which is what keeps a screen previewable without a running game.

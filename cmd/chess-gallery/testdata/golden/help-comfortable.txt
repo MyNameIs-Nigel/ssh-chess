@@ -3,15 +3,15 @@
 │  PLAY    GAMES    PROFILE  ┌ HELP ┐                                                                  │
 │────────────────────────────        ──────────────────────────────────────────────────────────────────│
 │                                                                                                      │
-│┌ DASHBOARD NAVIGATION ──────────────────────────┐  ┌ GAMEPLAY ──────────────────────────────────────┐│
-││tab / shift+tab move between regions arrows move│  │arrows move the cursor, enter picks a piece up  ││
-││within a region enter or space activates the…   │  │and drops it type a move in algebraic notation… ││
-││                                                │  │                                                ││
+│┌────────────────────────────────────────────────┐  ┌────────────────────────────────────────────────┐│
+││   DASHBOARD NAVIGATION                         │  │   GAMEPLAY                                     ││
+││   tab / shift+tab move between regions arrows  │  │   arrows move the cursor, enter picks a piece  ││
+││   move within a region enter or space…         │  │   up and drops it type a move in algebraic…    ││
 │└────────────────────────────────────────────────┘  └────────────────────────────────────────────────┘│
 │GAMBIT v1.0.0                                                                                         │
 │no support destination yet — release notes will say where to find one                                 │
-│┌ ▸ DISCONNECT ──────────────────────────────────────────────────────────────────────────────────────┐│
-││End this session and return to the arcade lobby.                                                    ││
+│┌────────────────────────────────────────────────────────────────────────────────────────────────────┐│
+││ ▸ DISCONNECT                                                                                       ││
 │└────────────────────────────────────────────────────────────────────────────────────────────────────┘│
 │                                                                                                      │
 │                                                                                                      │

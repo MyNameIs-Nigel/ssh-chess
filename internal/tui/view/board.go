@@ -433,10 +433,10 @@ func sidePanel(v BoardView, a theme.Appearance, w, rows int, showTray, showSpect
 
 	out := make([]string, 0, rows)
 	out = append(out, head...)
-	out = append(out, a.Chrome.Rule(w, a.Chrome.Dim))
+	out = append(out, a.Chrome.Rule(w, a.Chrome.Line))
 	out = append(out, padTo(moveListRows(a, v.Moves, w, listRows), listRows)...)
 	out = append(out, meta)
-	out = append(out, a.Chrome.Rule(w, a.Chrome.Dim))
+	out = append(out, a.Chrome.Rule(w, a.Chrome.Line))
 	out = append(out, foot...)
 	return padTo(out, rows)
 }
