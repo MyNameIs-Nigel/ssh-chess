@@ -49,8 +49,9 @@ const matchColumns = `id, white_fp, black_fp, white_bot, black_bot, time_control
 
 // CreateMatch inserts a new match.
 func (st *Store) CreateMatch(ctx context.Context, m MatchRow) error {
-	const insertMatch = `
-		INSERT INTO matches (` + matchColumns + `)
+	const insertMatch = `INSERT INTO matches (id, white_fp, black_fp, white_bot, black_bot, time_control, moves,
+		white_ms, black_ms, turn_started_at, last_seen_at, private,
+		started_at, ended_at, result, termination)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	if m.ID == "" {
 		return ErrInvalidKey
@@ -68,7 +69,9 @@ func (st *Store) CreateMatch(ctx context.Context, m MatchRow) error {
 
 // LoadMatch reads one match by id.
 func (st *Store) LoadMatch(ctx context.Context, id string) (MatchRow, error) {
-	const selectMatchByID = `SELECT ` + matchColumns + ` FROM matches WHERE id = ?`
+	const selectMatchByID = `SELECT id, white_fp, black_fp, white_bot, black_bot, time_control, moves,
+		white_ms, black_ms, turn_started_at, last_seen_at, private,
+		started_at, ended_at, result, termination FROM matches WHERE id = ?`
 	if id == "" {
 		return MatchRow{}, ErrInvalidKey
 	}
@@ -164,8 +167,9 @@ func (st *Store) CreditDowntime(ctx context.Context, id string, turnStartedAtMs,
 
 // ActiveFor returns a player's in-progress match, whichever seat they hold.
 func (st *Store) ActiveFor(ctx context.Context, fingerprint string) (MatchRow, bool, error) {
-	const selectActiveMatch = `
-		SELECT ` + matchColumns + ` FROM matches
+	const selectActiveMatch = `SELECT id, white_fp, black_fp, white_bot, black_bot, time_control, moves,
+		white_ms, black_ms, turn_started_at, last_seen_at, private,
+		started_at, ended_at, result, termination FROM matches
 		WHERE (white_fp = ?1 OR black_fp = ?1) AND ended_at IS NULL
 		ORDER BY started_at DESC LIMIT 1`
 	if fingerprint == "" {

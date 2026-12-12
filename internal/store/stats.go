@@ -20,23 +20,20 @@ type PlayerStats struct {
 	LongestMoves int
 }
 
-// finishedWhere selects a player's finished games with a result. An abandoned
-// match ('*') is not a game played, which is the same line Record draws.
-const finishedWhere = `(white_fp = ?1 OR black_fp = ?1) AND ended_at IS NOT NULL
-	AND result IN ('1-0', '0-1', '1/2-1/2')`
-
 // PlayerStats reads a player's stats. A player with no finished games gets the
 // zero values for the last two, not an error.
 func (st *Store) PlayerStats(ctx context.Context, fingerprint string) (PlayerStats, error) {
-	const selectFavouriteTimeControl = `
-		SELECT time_control FROM matches WHERE ` + finishedWhere + `
+	// As in Record, abandoned matches have no result to count.
+	const selectFavouriteTimeControl = `SELECT time_control FROM matches
+		WHERE (white_fp = ?1 OR black_fp = ?1) AND ended_at IS NOT NULL
+		AND result IN ('1-0', '0-1', '1/2-1/2')
 		GROUP BY time_control
 		ORDER BY COUNT(*) DESC, MAX(ended_at) DESC, time_control
 		LIMIT 1`
-	const selectLongestGame = `
-		SELECT COALESCE(MAX(CASE WHEN moves = '' THEN 0
-			ELSE LENGTH(moves) - LENGTH(REPLACE(moves, ' ', '')) + 1 END), 0)
-		FROM matches WHERE ` + finishedWhere
+	const selectLongestGame = `SELECT COALESCE(MAX(CASE WHEN moves = '' THEN 0
+		ELSE LENGTH(moves) - LENGTH(REPLACE(moves, ' ', '')) + 1 END), 0)
+		FROM matches WHERE (white_fp = ?1 OR black_fp = ?1) AND ended_at IS NOT NULL
+		AND result IN ('1-0', '0-1', '1/2-1/2')`
 	if fingerprint == "" {
 		return PlayerStats{}, ErrInvalidKey
 	}
