@@ -49,12 +49,14 @@ const matchColumns = `id, white_fp, black_fp, white_bot, black_bot, time_control
 
 // CreateMatch inserts a new match.
 func (st *Store) CreateMatch(ctx context.Context, m MatchRow) error {
+	const insertMatch = `INSERT INTO matches (id, white_fp, black_fp, white_bot, black_bot, time_control, moves,
+		white_ms, black_ms, turn_started_at, last_seen_at, private,
+		started_at, ended_at, result, termination)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	if m.ID == "" {
 		return ErrInvalidKey
 	}
-	_, err := st.db.ExecContext(ctx, `
-		INSERT INTO matches (`+matchColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := st.db.ExecContext(ctx, insertMatch,
 		m.ID, nullString(m.WhiteFP), nullString(m.BlackFP), m.WhiteBot, m.BlackBot,
 		m.TimeControl, m.Moves, m.WhiteMs, m.BlackMs, m.TurnStartedAtMs, m.LastSeenAtMs,
 		boolInt(m.Private), m.StartedAt, nullInt(m.EndedAt), nullString(m.Result),
@@ -67,10 +69,13 @@ func (st *Store) CreateMatch(ctx context.Context, m MatchRow) error {
 
 // LoadMatch reads one match by id.
 func (st *Store) LoadMatch(ctx context.Context, id string) (MatchRow, error) {
+	const selectMatchByID = `SELECT id, white_fp, black_fp, white_bot, black_bot, time_control, moves,
+		white_ms, black_ms, turn_started_at, last_seen_at, private,
+		started_at, ended_at, result, termination FROM matches WHERE id = ?`
 	if id == "" {
 		return MatchRow{}, ErrInvalidKey
 	}
-	row := st.db.QueryRowContext(ctx, `SELECT `+matchColumns+` FROM matches WHERE id = ?`, id)
+	row := st.db.QueryRowContext(ctx, selectMatchByID, id)
 	m, err := scanMatch(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MatchRow{}, ErrNotFound
@@ -162,13 +167,15 @@ func (st *Store) CreditDowntime(ctx context.Context, id string, turnStartedAtMs,
 
 // ActiveFor returns a player's in-progress match, whichever seat they hold.
 func (st *Store) ActiveFor(ctx context.Context, fingerprint string) (MatchRow, bool, error) {
+	const selectActiveMatch = `SELECT id, white_fp, black_fp, white_bot, black_bot, time_control, moves,
+		white_ms, black_ms, turn_started_at, last_seen_at, private,
+		started_at, ended_at, result, termination FROM matches
+		WHERE (white_fp = ?1 OR black_fp = ?1) AND ended_at IS NULL
+		ORDER BY started_at DESC LIMIT 1`
 	if fingerprint == "" {
 		return MatchRow{}, false, ErrInvalidKey
 	}
-	row := st.db.QueryRowContext(ctx, `
-		SELECT `+matchColumns+` FROM matches
-		WHERE (white_fp = ?1 OR black_fp = ?1) AND ended_at IS NULL
-		ORDER BY started_at DESC LIMIT 1`, fingerprint)
+	row := st.db.QueryRowContext(ctx, selectActiveMatch, fingerprint)
 	m, err := scanMatch(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return MatchRow{}, false, nil
